@@ -23,7 +23,7 @@ Gizli bilgi taraması: kodda gömülü gerçek anahtar **bulunmadı** (eşleşme
 |---|---|---|
 | `solana/helius_client.py` | `nexora/helius_client.py` | Anahtarsız hata mesajları; salt okunur metod listesi (+ `getSignatureStatuses`) |
 | `solana/swap_decoder.py` | `nexora/swap_decoder.py` | USDT adresi düzeltildi; stablecoin filtresi; hesap aç/kapa doğrulaması eklendi |
-| `solana/transaction_parser.py` | `nexora/transaction_parser.py` | Olduğu gibi |
+| `solana/transaction_parser.py` | (kaldırıldı 29.11.2026, kullanılmıyordu) | — |
 | `core/amounts.py` | `nexora/amounts.py` | Olduğu gibi |
 | `core/runtime_guard.py` | `nexora/runtime_guard.py` | Gerçek işlem ortam değişkeni açıksa istemciyi durdurur |
 | `paper/fifo_matcher.py` | `nexora/fifo_matcher.py` | SOL/WSOL tek kuyruk |
