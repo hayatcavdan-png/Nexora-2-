@@ -24,6 +24,33 @@ class SembolTests(unittest.TestCase):
         self.assertEqual(r, [{"token": "X", "sembol": ""}])
 
 
+class ArkaplanTests(unittest.TestCase):
+    """5.37.3: sunucu isteği ağ sorgusunu beklemez; eksik semboller ayrı iş parçacığında gelir."""
+    def setUp(self):
+        self.d = tempfile.mkdtemp(); self.eski = os.getcwd(); os.chdir(self.d); S._BELLEK = None; S._DENENDI.clear(); S._ARKA["is"] = None
+    def tearDown(self): os.chdir(self.eski)
+
+    def test_istek_beklemez_sonra_dolar(self):
+        import threading, time
+        basla, bitti = threading.Event(), threading.Event()
+        def yavas_toplu(ms):
+            basla.set(); bitti.wait(5); return {"A": {"symbol": "WIF"}}
+        t0 = time.time()
+        self.assertEqual(S.bul(["A"], yavas_toplu, arkaplan=True), {})          # hemen döner, ağ beklenmez
+        self.assertLess(time.time() - t0, 1.0)
+        self.assertTrue(basla.wait(2))
+        self.assertEqual(S.bul(["A"], yavas_toplu, arkaplan=True), {})          # iş sürüyor: ikinci iş başlatılmaz
+        bitti.set(); S._ARKA["is"].join(2)
+        self.assertEqual(S.bul(["A"], yavas_toplu, arkaplan=True), {"A": "WIF"})
+        self.assertEqual(S.ekle([{"token": "A"}], None, arkaplan=True), [{"token": "A", "sembol": "WIF"}])
+
+    def test_hata_veren_ag_istegi_dusurmez(self):
+        def bozuk(ms): raise OSError("ağ yok")
+        self.assertEqual(S.bul(["Z"], bozuk, arkaplan=True), {})
+        S._ARKA["is"].join(2)
+        self.assertEqual(S.bul(["Z"], bozuk, arkaplan=True), {})                # 1 saat içinde yeniden denenmez
+
+
 class TradesKopyaTests(unittest.TestCase):
     def test_reddedilenler_kopyalari_itmez(self):
         p = Paper(":memory:")
