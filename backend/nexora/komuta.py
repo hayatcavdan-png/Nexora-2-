@@ -48,6 +48,7 @@ def _paper(yol, bas, now):
         poz = _q(c, "SELECT token, qty, cost, last_price, wallet FROM positions")
         st = {r["k"]: r["v"] for r in _q(c, "SELECT k, v FROM state")}
         iz = _q(c, "SELECT token, wallet, cost, pnl, closed_ts FROM pos_iz WHERE status='closed' AND closed_ts >= ?", (bas,))
+        tum = _q(c, "SELECT ts, side, pnl, fee FROM trades WHERE decision='KOPYALANDI' ORDER BY id")    # değer eğrisi için
     finally:
         c.close()
     gunluk = {}
@@ -59,8 +60,9 @@ def _paper(yol, bas, now):
                  kz=(p["qty"] or 0) * (p["last_price"] or 0) - (p["cost"] or 0), deger=(p["qty"] or 0) * (p["last_price"] or 0)) for p in poz]
     kapanan = [dict(token=r["token"], wallet=r["wallet"], ts=r["closed_ts"], pct=(r["pnl"] or 0) / r["cost"] * 100 if r["cost"] else 0.0,
                     kz=r["pnl"] or 0.0) for r in iz]
+    olay = [(t["ts"], (t["pnl"] or 0.0) if t["side"] == "sell" else -(t["fee"] or 0.0)) for t in tum]
     return dict(gunluk=gunluk, acik=acik, kapanan=kapanan, islemler=[t for t in tr if t["decision"] == "KOPYALANDI"],
-                sinyaller=[t for t in tr if t["side"] == "buy"], st=st)
+                sinyaller=[t for t in tr if t["side"] == "buy"], st=st, olay=olay)
 
 
 def _hl(yol, bas):
@@ -70,6 +72,16 @@ def _hl(yol, bas):
         poz = _q(c, "SELECT * FROM hlp_poz WHERE durum='acik' OR kapanis_ts >= ? OR acilis_ts >= ? ORDER BY id", (bas, bas))
         kopya = len(_q(c, "SELECT wallet FROM hl_kadro WHERE durum='kopya'"))
         nakit = next((r["v"] for r in _q(c, "SELECT v FROM hlp_durum WHERE k='nakit'")), None)
+        kapali = _q(c, "SELECT kapanis_ts, pnl FROM hlp_poz WHERE durum='kapandi' AND kapanis_ts IS NOT NULL")
+        say = lambda sql: next(iter(_q(c, sql)), {}).get("n", 0)
+        lab = dict(analiz=say("SELECT COUNT(*) n FROM hl_dna WHERE puan IS NOT NULL"),
+                   kopyalanabilir=say("SELECT COUNT(*) n FROM hl_dna WHERE karar='kopyalanabilir'"),
+                   deneniyor=say("SELECT COUNT(*) n FROM hl_kadro WHERE durum='deneniyor'"),
+                   kopya=say("SELECT COUNT(*) n FROM hl_kadro WHERE durum='kopya'"),
+                   takip=say("SELECT COUNT(DISTINCT wallet) n FROM hl_sinyal WHERE giris_ts >= strftime('%s','now') - 86400"))
+        hareket = _q(c, """SELECT s.wallet, s.coin, s.yon, s.giris_ts, d.puan FROM hl_sinyal s LEFT JOIN hl_dna d ON d.wallet = s.wallet
+                           ORDER BY s.giris_ts DESC LIMIT 3""")
+        if not hareket: hareket = _q(c, "SELECT wallet, coin, yon, giris_ts, NULL AS puan FROM hl_sinyal ORDER BY giris_ts DESC LIMIT 3")
     finally:
         c.close()
     gunluk = {}
@@ -78,7 +90,9 @@ def _hl(yol, bas):
             g = gun_bas(p["kapanis_ts"]); gunluk[g] = gunluk.get(g, 0.0) + (p["pnl"] or 0.0)
     pct = lambda p, k: k / p["teminat"] * 100 if p["teminat"] else 0.0
     varlik = None if nakit is None else nakit + sum((p["teminat"] or 0) + (p["anlik_pnl"] or 0) for p in poz if p["durum"] == "acik")
-    return dict(gunluk=gunluk, kopya=kopya, varlik=varlik,
+    return dict(gunluk=gunluk, kopya=kopya, varlik=varlik, lab=lab, kapali=[(r["kapanis_ts"], r["pnl"] or 0.0) for r in kapali],
+                hareketler=[dict(wallet=_kisa(r["wallet"]), coin=r["coin"], yon="LONG" if (r["yon"] or 0) > 0 else "SHORT", ts=r["giris_ts"],
+                                 puan=r["puan"]) for r in hareket],
                 acik=[dict(token=p["coin"], wallet=p["wallet"], kz=p["anlik_pnl"] or 0.0, pct=pct(p, p["anlik_pnl"] or 0.0),
                            yon=p["yon"]) for p in poz if p["durum"] == "acik"],
                 kapanan=[dict(token=p["coin"], wallet=p["wallet"], ts=p["kapanis_ts"], kz=p["pnl"] or 0.0, pct=pct(p, p["pnl"] or 0.0),
@@ -92,6 +106,7 @@ def _v2(yol, bas):
     try:
         isl = _q(c, "SELECT * FROM v2_islem WHERE ts >= ? ORDER BY id", (bas,))
         gun = _q(c, "SELECT * FROM v2_gun ORDER BY gun DESC LIMIT 1")
+        tum_gun = _q(c, "SELECT ts, varlik FROM v2_gun ORDER BY gun")
         st = {r["k"]: float(r["v"]) for r in _q(c, "SELECT k, v FROM v2_durum")}
     finally:
         c.close()
@@ -101,7 +116,7 @@ def _v2(yol, bas):
             g = gun_bas(x["ts"]); gunluk[g] = gunluk.get(g, 0.0) + x["kz"]
     son = gun[0] if gun else None
     acik_kz = (st.get("adet", 0) * son["fiyat"] - st.get("maliyet", 0)) if son and st.get("adet") else 0.0
-    return dict(gunluk=gunluk, islemler=isl, son=son, acik_kz=acik_kz)
+    return dict(gunluk=gunluk, islemler=isl, son=son, acik_kz=acik_kz, egri=[(r["ts"], r["varlik"]) for r in tum_gun])
 
 
 # ---------------------------------------------------------------- birleşik özet
@@ -202,9 +217,40 @@ def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=Non
     erken = sum(1 for t in sin if t["decision"] != "KOPYALANDI" and (t["reason"] or "").startswith(ERKEN_RED))
     huni = dict(gelen=len(sin), guvenlik=len(sin) - erken, kopyalanan=sum(1 for t in sin if t["decision"] == "KOPYALANDI"))
 
-    return dict(ts=now, uye=uye, bugun=dict(kz=bugun_kz, acik_kz=round(acik_kz, 4), hesaplar=hesap_bugun), seri=seri,
+    toplam = deger_serisi(s, h, b, sol_varlik, now)
+    return dict(ts=now, uye=uye, bugun=dict(kz=bugun_kz, acik_kz=round(acik_kz, 4), hesaplar=hesap_bugun), seri=seri, toplam=toplam,
+                hl_radar=None if h is None else dict(h["lab"], hareketler=h["hareketler"],
+                                                    varlik=None if h["varlik"] is None else round(h["varlik"], 2), acik=len(h["acik"])),
                 zarar_siniri=zs, motorlar=motorlar, calisan=sum(1 for m in motorlar if m["durum"] == "çalışıyor"),
                 akis=akis, nexo=nexo_yorum(bugun_kz, seri, motorlar, akis, zs, durdu), hafta=hafta, huni=huni)
+
+
+ARALIKLAR = {"1G": (86400, 3600), "7G": (7 * 86400, 6 * 3600), "30G": (30 * 86400, 86400)}
+
+
+def deger_serisi(s, h, b, sol_varlik, now):
+    """Tüm paper hesapların toplam değer eğrisi (5.38 ana sayfa grafiği). Geçmiş noktalar gerçekleşen K/Z'den geriye doğru
+    hesaplanır (değer(t) = şimdiki değer − t'den sonra gerçekleşenler − şimdiki açık K/Z); son nokta şimdiki toplam değerdir.
+    BTC rejim hesabı günlük değerlerinden. Dönüş: dict(deger, seriler={aralık: [[ts, değer], ...]})."""
+    sol_acik = sum(x["kz"] for x in s["acik"])
+    hl_acik = sum(x["kz"] for x in (h or {}).get("acik", []))
+    def sol(t):
+        if sol_varlik is None: return 0.0
+        return sol_varlik if t >= now else sol_varlik - sum(v for ts, v in s.get("olay", []) if ts > t) - sol_acik
+    def hlv(t):
+        if not h or h.get("varlik") is None: return 0.0
+        return h["varlik"] if t >= now else h["varlik"] - sum(v for ts, v in h.get("kapali", []) if ts > t) - hl_acik
+    def btc(t):
+        e = (b or {}).get("egri") or []
+        if not e: return 0.0
+        onceki = [v for ts, v in e if ts <= t]
+        return onceki[-1] if onceki else e[0][1]
+    toplam = round(sol(now) + hlv(now) + btc(now), 2)
+    seriler = {}
+    for ad, (sure, adim) in ARALIKLAR.items():
+        noktalar = [now - sure + i * adim for i in range(int(sure // adim))] + [now]
+        seriler[ad] = [[round(t), round(sol(t) + hlv(t) + btc(t), 4)] for t in noktalar]
+    return dict(deger=toplam, seriler=seriler)
 
 
 def nexo_yorum(kz, seri, motorlar, akis, zs, durdu):

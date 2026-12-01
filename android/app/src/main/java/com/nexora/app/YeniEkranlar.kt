@@ -185,13 +185,7 @@ fun LazyListScope.uyeAnaSayfa(v: Veri, gizle: Boolean, gizleDegis: () -> Unit, a
                 Logo(20.sp)
                 Text(if (v.kurucu && url.isNotBlank()) "Paper kopya işlem" else "Solana kopya işlem", color = Nx.Soluk, fontSize = 12.sp, modifier = Modifier.padding(start = 2.dp))
             }
-            Box {
-                IconButton({ git("islemler") }, Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Nx.Yuzey2)) {
-                    Icon(Icons.Filled.Notifications, "İşlemler", tint = Nx.Metin)
-                }
-                if (v.islemler.any { it.karar == "KOPYALANDI" && System.currentTimeMillis() / 1000.0 - it.ts < 3600 })
-                    Box(Modifier.align(Alignment.TopEnd).padding(top = 11.dp, end = 12.dp).size(8.dp).clip(CircleShape).background(Nx.Pembe))
-            }
+            CanliHap(v) { git("islemler") }     // 5.38: zil yerine canlılık etiketi (son yenilemeden geçen saniye)
         }
     }
     val ikili = v.kurucu && url.isNotBlank()     // 5.35.0: kurucu ana sayfası iki paper hesap kutusuyla başlar
@@ -231,7 +225,7 @@ fun LazyListScope.uyeAnaSayfa(v: Veri, gizle: Boolean, gizleDegis: () -> Unit, a
             }
         }
     }
-    kokpit(v, git, durdur, devam)        // 5.37: Kokpit (yön B, mevcut renkler): hologram NEXO, kadranlar, huni, günlük, eylemler
+    anaPanorama(v, ikili, git, durdur, devam)   // 5.38: fiyat şeridi, toplam değer, Solana · HL radar · BTC rejim kartları, Bugün (NEXO yok)
 }
 
 @Composable
