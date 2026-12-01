@@ -106,12 +106,20 @@ fun App() {
     LaunchedEffect(Unit) { if (bildirim) BildirimServisi.baslat(ctx) }
     val scope = rememberCoroutineScope()
 
-    suspend fun yukleSessiz() {
+    val tur = remember { intArrayOf(0) }
+    suspend fun yukleSessiz(hepsi: Boolean = false) {
         if (key.isEmpty() && Oturum.deger.isEmpty()) return
+        // 5.37: ağır uçlar her 4. turda (≈60 sn), ilk yüklemede ve elle yenilemede; tek bir kopma "bağlantı yok" sayılmaz
+        val tam = hepsi || v.guncelleme == 0.0 || tur[0] % 4 == 0
+        tur[0]++
         try {
-            withContext(Dispatchers.IO) { v.yukle(url, key) }
-            v.bagli = true; v.hata = ""; v.guncelleme = System.currentTimeMillis() / 1000.0
+            withContext(Dispatchers.IO) { v.yukle(url, key, tam) }
+            v.bagli = true; v.hata = ""; v.guncelleme = System.currentTimeMillis() / 1000.0; v.ardisikHata = 0
         } catch (e: Exception) {
+            v.ardisikHata++
+            if (v.guncelleme > 0 && v.ardisikHata < 3 && e.message?.contains("401") != true) {
+                v.hata = "Bağlantı zayıf, yeniden deneniyor… (son veriler gösteriliyor)"; return
+            }
             v.bagli = false
             v.hata = when {
                 e.message?.contains("401") == true && key.isEmpty() -> "Oturum süresi doldu: Profil › Hesabım'dan yeniden giriş yapın."
@@ -126,7 +134,7 @@ fun App() {
     fun cekYenile() = scope.launch {
         yenileniyor = true
         val bas = System.currentTimeMillis()
-        yukleSessiz()
+        yukleSessiz(hepsi = true)
         val kalan = 600 - (System.currentTimeMillis() - bas)
         if (kalan > 0) delay(kalan)
         yenileniyor = false

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -62,6 +63,43 @@ fun Modifier.koseli(kose: Dp = 14.dp): Modifier = this
         drawArc(Nx.Gok, 0f, 90f, false, Offset(size.width - 2 * r - s / 2, size.height - 2 * r - s / 2), Size(2 * r, 2 * r), style = st)
     }
 
+/** Sunucu /komuta'yı tanımıyorsa (güncellenmemiş) ya da henüz gelmediyse: elimizdeki Solana verisinden aynı biçimde kokpit
+ *  verisi (bugün ve hafta gerçekleşen K/Z, seri, Solana kadranı, son işlemler, NEXO yorumu). Hyperliquid/BTC ve huni yalnızca sunucudan. */
+fun yerelKomuta(v: Veri): JSONObject {
+    val simdi = System.currentTimeMillis() / 1000.0
+    val c = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val bugunBas = c.timeInMillis / 1000.0
+    val satis = v.islemler.filter { it.karar == "KOPYALANDI" && it.yon == "sell" }
+    val bugun = satis.filter { it.ts >= bugunBas }.sumOf { it.kz }
+    val hafta = satis.filter { it.ts >= bugunBas - 6 * 86400 }.sumOf { it.kz }
+    var seri = 0
+    var g = if (bugun > 0) bugunBas else bugunBas - 86400
+    while (seri < 30) {
+        val gun = g
+        if (satis.filter { it.ts >= gun && it.ts < gun + 86400 }.sumOf { it.kz } > 0) { seri++; g -= 86400 } else break
+    }
+    val ref = degerAni(v.gecmis, simdi - 86400, v.baslangic)
+    val (ifade, poz, metin) = nexoDurum(v, if (ref > 0) (v.toplam - ref) / ref * 100 else 0.0, v.toplam - ref)
+    val akis = JSONArray()
+    v.islemler.filter { it.karar == "KOPYALANDI" }.take(5).forEach { i ->
+        val o = JSONObject().put("ts", i.ts).put("hesap", "SOL")
+            .put("metin", i.sembol.ifEmpty { kisa(i.token) } + if (i.yon == "sell") " satıldı" else " alındı")
+        if (i.yon == "sell") o.put("kz", i.kz)
+        akis.put(o)
+    }
+    val motor = JSONObject().put("kod", "solana").put("ad", "Solana").put("acik", v.pozisyonlar.size)
+        .put("kapasite", v.ayarlar.optInt("max_positions", 8)).put("bugun", bugun).put("varlik", v.toplam)
+        .put("durum", if (v.acilDurdurma) "durduruldu" else "çalışıyor")
+    return JSONObject().put("yerel", true).put("bugun", JSONObject().put("kz", bugun)).put("seri", seri)
+        .put("hafta", JSONObject().put("toplam", hafta)).put("motorlar", JSONArray().put(motor))
+        .put("calisan", if (v.acilDurdurma) 0 else 1).put("akis", akis)
+        .put("nexo", JSONObject().put("metin", metin).put("ifade", ifade.name).put("poz", poz.name))
+}
+
+private fun kk(v: Veri): JSONObject = v.komuta ?: yerelKomuta(v)
+
 @Composable
 private fun KpEtiket(metin: String, renk: Color = Nx.Soluk) {
     Text(metin, color = renk, fontFamily = MONO, fontSize = 10.sp, letterSpacing = 1.6.sp, maxLines = 1)
@@ -69,16 +107,22 @@ private fun KpEtiket(metin: String, renk: Color = Nx.Soluk) {
 
 fun LazyListScope.kokpit(v: Veri, git: (String) -> Unit, durdur: () -> Unit, devam: () -> Unit) {
     item(key = "kp_holo") { HologramPaneli(v) }
+    if (v.komutaYok && v.kurucu) item(key = "kp_eski") {
+        Column(Modifier.fillMaxWidth().belir().koseli().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            KpEtiket("SUNUCU GÜNCEL DEĞİL", Nx.Kehribar)
+            Text("Kokpit şimdilik yalnızca Solana verisini gösteriyor. Hyperliquid ve BTC kadranları, sinyal hunisi ve zarar sınırı için " +
+                 "PR'ları birleştirip sunucuda çalıştırın: sudo bash /opt/nexora/deploy/guncelle.sh", color = Nx.Metin, fontSize = 12.sp, lineHeight = 17.sp)
+        }
+    }
     item(key = "kp_nexo") {
-        val metin = v.komuta?.optJSONObject("nexo")?.str("metin")?.ifEmpty { null }
-            ?: if (v.komuta == null) "Sunucudan veriler geliyor…" else "Sinyalleri tartıyorum."
+        val metin = kk(v).optJSONObject("nexo")?.str("metin")?.ifEmpty { null } ?: "Sinyalleri tartıyorum."
         Column(Modifier.fillMaxWidth().belir().koseli().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             KpEtiket("NEXO ›", Nx.Nane)
             Text(metin, color = Nx.Metin, fontFamily = MONO, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
     item(key = "kp_kadran") {
-        val m = v.komuta?.optJSONArray("motorlar")
+        val m = kk(v).optJSONArray("motorlar")
         if (m != null && m.length() > 0) Row(Modifier.fillMaxWidth().belir().koseli().padding(horizontal = 8.dp, vertical = 12.dp),
                                               horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
             for (i in 0 until m.length()) {
@@ -90,7 +134,7 @@ fun LazyListScope.kokpit(v: Veri, git: (String) -> Unit, durdur: () -> Unit, dev
         }
     }
     item(key = "kp_huni") {
-        v.komuta?.optJSONObject("huni")?.let { h ->
+        kk(v).optJSONObject("huni")?.let { h ->
             Column(Modifier.fillMaxWidth().belir().koseli().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 KpEtiket("SİNYAL HUNİSİ · BUGÜN")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -104,7 +148,7 @@ fun LazyListScope.kokpit(v: Veri, git: (String) -> Unit, durdur: () -> Unit, dev
         }
     }
     item(key = "kp_gunluk") {
-        val a = v.komuta?.optJSONArray("akis")
+        val a = kk(v).optJSONArray("akis")
         if (a != null && a.length() > 0) Column(Modifier.fillMaxWidth().belir().koseli().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             KpEtiket("GÜNLÜK")
             val f = SimpleDateFormat("HH:mm", TR)
@@ -137,14 +181,14 @@ fun LazyListScope.kokpit(v: Veri, git: (String) -> Unit, durdur: () -> Unit, dev
 /** Ortada hologram NEXO (radar halkaları, ızgara), dört köşede bugün · seri · hafta · zarar sınırı; altta zarar sınırı şeridi. */
 @Composable
 private fun HologramPaneli(v: Veri) {
-    val k = v.komuta
-    val nx = k?.optJSONObject("nexo")
+    val k = kk(v)
+    val nx = k.optJSONObject("nexo")
     val ifade = runCatching { NexoIfade.valueOf(nx?.str("ifade") ?: "") }.getOrDefault(NexoIfade.GULUS)
     val poz = runCatching { NexoPoz.valueOf(nx?.str("poz") ?: "") }.getOrDefault(NexoPoz.SELAM)
-    val kz = k?.optJSONObject("bugun")?.optDouble("kz", 0.0) ?: 0.0
-    val seri = k?.optInt("seri") ?: 0
-    val hafta = k?.optJSONObject("hafta")?.optDouble("toplam", 0.0) ?: 0.0
-    val zs = k?.optJSONObject("zarar_siniri")
+    val kz = k.optJSONObject("bugun")?.optDouble("kz", 0.0) ?: 0.0
+    val seri = k.optInt("seri")
+    val hafta = k.optJSONObject("hafta")?.optDouble("toplam", 0.0) ?: 0.0
+    val zs = k.optJSONObject("zarar_siniri")
     val pay = zs?.optDouble("uzaklik_pct", 100.0)?.coerceIn(0.0, 100.0)
     val durdu = v.acilDurdurma
     Column(Modifier.fillMaxWidth().belir().neonIsik(Nx.Lila, 24.dp).clip(RoundedCornerShape(24.dp))
@@ -153,7 +197,7 @@ private fun HologramPaneli(v: Veri) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("NEXORA // KOMUTA", color = Nx.Gok, fontFamily = MONO, fontSize = 11.sp, letterSpacing = 1.sp, modifier = Modifier.weight(1f), maxLines = 1)
             NabizNokta(if (durdu) Nx.Kirmizi else Nx.Nane, 5.dp)
-            Text(if (durdu) "DURDURULDU" else "${k?.optInt("calisan") ?: 0} MOTOR AKTİF", color = if (durdu) Nx.Kirmizi else Nx.Nane,
+            Text(if (durdu) "DURDURULDU" else "${k.optInt("calisan")} MOTOR AKTİF", color = if (durdu) Nx.Kirmizi else Nx.Nane,
                  fontFamily = MONO, fontSize = 11.sp, letterSpacing = 1.sp, maxLines = 1)
         }
         Box(Modifier.fillMaxWidth().height(245.dp).clip(RoundedCornerShape(14.dp)).drawBehind {
