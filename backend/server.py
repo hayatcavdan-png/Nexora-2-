@@ -112,22 +112,43 @@ def _btc_halka():
     v2 = btc_v2.ozet()
     if v2["ana_motor"] == "v2" or not os.path.exists(os.getenv("BTC_TREND_DB", "nexora_btc_trend.db")):
         return dict(ana=v2["ana_motor"], maruziyet=v2.get("maruziyet"), kz_pct=v2.get("kz_pct"), tut_pct=v2.get("btc_tut_pct"),
-                    oy=v2.get("oy"), oy_sayisi=btc_v2.OY_SAYISI, varlik=v2.get("varlik"))
+                    oy=v2.get("oy"), oy_sayisi=btc_v2.OY_SAYISI, varlik=v2.get("varlik"), sonraki_karar_ts=sonraki_karar(v2.get("gun")))
     t = btc_trend_motor.ozet(Paper(os.getenv("BTC_TREND_DB", "nexora_btc_trend.db"), ekosistem="btc_trend", dagit=False))
-    return dict(ana="sma100", maruziyet=1.0 if t["piyasada"] else 0.0, kz_pct=t["kz_pct"], tut_pct=t["btc_tut_pct"], varlik=t["toplam"])
+    return dict(ana="sma100", maruziyet=1.0 if t["piyasada"] else 0.0, kz_pct=t["kz_pct"], tut_pct=t["btc_tut_pct"], varlik=t["toplam"],
+                oy=v2.get("oy"), oy_sayisi=btc_v2.OY_SAYISI, sonraki_karar_ts=sonraki_karar(v2.get("gun")))
+
+
+def sonraki_karar(son_gun, now=None):
+    """BTC motorunun bir sonraki karar zamanı (UTC zamanlayıcı 00/06/12/18:19). Günün kararı verildiyse (son kapanmış gün = dün)
+    ertesi gün 00:19; verilmediyse sıradaki deneme saati."""
+    import datetime as _dt
+    now = now or time.time()
+    su = _dt.datetime.fromtimestamp(now, _dt.timezone.utc)
+    dun = (su - _dt.timedelta(days=1)).strftime("%Y-%m-%d")
+    gun0 = su.replace(hour=0, minute=19, second=0, microsecond=0)
+    if son_gun == dun:
+        return (gun0 + _dt.timedelta(days=1)).timestamp()
+    for saat in (0, 6, 12, 18, 24):
+        aday = gun0 + _dt.timedelta(hours=saat)
+        if aday.timestamp() > now: return aday.timestamp()
+    return (gun0 + _dt.timedelta(days=1)).timestamp()
 
 
 def _komuta(uye_id=None):
-    from nexora import komuta, sembol
+    from nexora import komuta, sembol, piyasa_canli
     bul = lambda ms: sembol.bul(ms, _toplu_bilgi, arkaplan=True)
     if uye_id is None:
-        return komuta.ozet(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("HL_DB", "nexora_hl.db"),
-                           os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), btc=_btc_halka(), sembol_bul=bul,
-                           gunluk_limit=paper.limit("daily_loss_pct"), maks_poz=paper.limit("max_positions"))
-    from nexora import hesap as _hs
-    if not _hs.durum(uye_id)["var"]: return komuta.ozet(None, uye=True)
-    p = _hs._hesap(uye_id)
-    return komuta.ozet(p.path, uye=True, sembol_bul=bul, gunluk_limit=p.limit("daily_loss_pct"), maks_poz=p.limit("max_positions"))
+        k = komuta.ozet(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("HL_DB", "nexora_hl.db"),
+                        os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), btc=_btc_halka(), sembol_bul=bul,
+                        gunluk_limit=paper.limit("daily_loss_pct"), maks_poz=paper.limit("max_positions"))
+    else:
+        from nexora import hesap as _hs
+        if not _hs.durum(uye_id)["var"]: k = komuta.ozet(None, uye=True)
+        else:
+            p = _hs._hesap(uye_id)
+            k = komuta.ozet(p.path, uye=True, sembol_bul=bul, gunluk_limit=p.limit("daily_loss_pct"), maks_poz=p.limit("max_positions"))
+    k["piyasa"] = piyasa_canli.oku()                         # 5.38: canlı fiyat şeridi (arka planda yenilenir, istek beklemez)
+    return k
 
 
 def _yz_ozet():
@@ -545,6 +566,8 @@ if __name__ == "__main__":
     if not KEY: raise SystemExit("NEXORA_API_KEY ayarlanmadı")
     if HOST not in ("127.0.0.1", "localhost") and len(KEY) < 16:
         raise SystemExit("Dışarıya açık adreste en az 16 karakterlik NEXORA_API_KEY gerekir.")
+    from nexora import piyasa_canli
+    piyasa_canli.baslat()                                    # 5.38: canlı fiyat şeridi arka planda (Hyperliquid, 30 sn)
     try:
         srv = Sunucu((HOST, PORT), H)
     except OSError:
