@@ -25,12 +25,12 @@ def _toplu_bilgi(mints):
 
 def _sembollu_portfoy():
     from nexora import sembol
-    p = paper.portfolio(); sembol.ekle(p["positions"], _toplu_bilgi); return p
+    p = paper.portfolio(); sembol.ekle(p["positions"], _toplu_bilgi, arkaplan=True); return p
 
 
 def _sembollu_islemler():                                   # 5.26.1: son 50 kayıt + son 100 kopya; token sembolleriyle
     from nexora import sembol
-    return sembol.ekle(paper.trades(50, kopya=100), _toplu_bilgi)
+    return sembol.ekle(paper.trades(50, kopya=100), _toplu_bilgi, arkaplan=True)
 
 
 def servis(ad):
@@ -119,7 +119,7 @@ def _btc_halka():
 
 def _komuta(uye_id=None):
     from nexora import komuta, sembol
-    bul = lambda ms: sembol.bul(ms, _toplu_bilgi)
+    bul = lambda ms: sembol.bul(ms, _toplu_bilgi, arkaplan=True)
     if uye_id is None:
         return komuta.ozet(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("HL_DB", "nexora_hl.db"),
                            os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), btc=_btc_halka(), sembol_bul=bul,
@@ -140,8 +140,27 @@ def _yz_ozet():
         return None
 
 
+YAVAS_SN = 3.0
+_YAVAS = __import__("collections").deque(maxlen=30)      # son yavaş istekler (sistem ekranı ve günlük)
+
+
 class H(BaseHTTPRequestHandler):
+    # 5.37.3: HTTP/1.1 ile telefon bağlantıyı yeniden kullanır (Tailscale üzerinden her istekte yeni bağlantı kurmak mobil
+    # ağda kopmalara yol açıyordu). Boşta kalan bağlantı 60 sn sonra kapanır.
+    protocol_version = "HTTP/1.1"
+    timeout = 60
+
+    def _sure_kaydet(self, code):
+        t0 = getattr(self, "_t0", None)
+        if t0 is None: return
+        sn = time.time() - t0; self._t0 = None
+        if sn >= YAVAS_SN:
+            yol = urlsplit(self.path).path
+            _YAVAS.append(dict(ts=round(time.time()), yol=yol, sn=round(sn, 2), kod=code))
+            print(f"[yavaş istek] {self.command} {yol} {sn:.1f} sn ({code})", flush=True)
+
     def _send(self, code, obj):
+        self._sure_kaydet(code)
         b = json.dumps(obj).encode()
         k = getattr(self, "_onb", None)
         if k is not None and code == 200:
@@ -268,6 +287,7 @@ class H(BaseHTTPRequestHandler):
         except ValueError: self._send(500, {"hata": "sunucu kasası okunamadı"})        # ayrıntı (anahtar vb.) yanıta yazılmaz
 
     def do_GET(self):
+        self._t0 = time.time()
         parts = urlsplit(self.path)
         izin, yetki = self._izin(parts.path, False)
         if not izin: return
@@ -398,7 +418,8 @@ class H(BaseHTTPRequestHandler):
         if parts.path == "/sistem":                         # 5.22.0: servisler, sürüm, zamanlar, paper durumu (yalnızca kurucu)
             from nexora import saglik
             self._send(200, dict(saglik.durum(paper), panel=panel.saglik(os.getenv("NEXORA_DB", "nexora_paper.db"),
-                                                                        os.getenv("TRACKER_DB", "nexora_tracker.db")))); return
+                                                                        os.getenv("TRACKER_DB", "nexora_tracker.db")),
+                                 yavas_istekler=list(_YAVAS)[-10:])); return
         if parts.path == "/tutarlilik":                     # 5.22.0: canlı defter vs deney masası (yalnızca kurucu)
             from nexora import saglik
             self._send(200, saglik.tutarlilik()); return
@@ -460,6 +481,7 @@ class H(BaseHTTPRequestHandler):
             self._send(200, build_report(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("TRACKER_DB", "nexora_tracker.db")))
         else: self._send(404, {"hata": "yok"})
     def do_POST(self):
+        self._t0 = time.time()
         izin, _ = self._izin(urlsplit(self.path).path, True)
         if not izin: return
         n = int(self.headers.get("Content-Length", 0) or 0)
@@ -513,12 +535,18 @@ class H(BaseHTTPRequestHandler):
         else: self._send(404, {"hata": "yok"})
     def log_message(self, *a): pass
 
+class Sunucu(ThreadingHTTPServer):
+    """Bekleme kuyruğu 5 → 64: telefon aynı anda birkaç istek açınca bağlantılar reddedilmesin."""
+    request_queue_size = 64
+    daemon_threads = True
+
+
 if __name__ == "__main__":
     if not KEY: raise SystemExit("NEXORA_API_KEY ayarlanmadı")
     if HOST not in ("127.0.0.1", "localhost") and len(KEY) < 16:
         raise SystemExit("Dışarıya açık adreste en az 16 karakterlik NEXORA_API_KEY gerekir.")
     try:
-        srv = ThreadingHTTPServer((HOST, PORT), H)
+        srv = Sunucu((HOST, PORT), H)
     except OSError:
         raise SystemExit(f"{PORT} portu kullanımda: sunucu zaten başka bir oturumda çalışıyor olabilir.")
     print(f"NEXORA çalışıyor: http://{HOST}:{PORT}  (PAPER modu)")

@@ -22,11 +22,18 @@ fun api(base: String, key: String, path: String, post: Boolean = false, govde: S
         c.setRequestProperty("Content-Type", "application/json")
         c.outputStream.write(govde.toByteArray())
     }
-    if (c.responseCode != 200) {
-        val neden = try { JSONObject(c.errorStream?.bufferedReader()?.readText() ?: "").optString("hata") } catch (e: Exception) { "" }
-        error("HTTP ${c.responseCode}" + if (neden.isNotEmpty()) ": $neden" else "")
+    // 5.37.3: yanıt akışları sonuna kadar okunup KAPATILIR; böylece bağlantı havuza döner ve sonraki istekte yeniden kullanılır
+    // (sunucu artık HTTP/1.1). Ağ hatasında bağlantı atılır.
+    try {
+        val kod = c.responseCode
+        if (kod != 200) {
+            val neden = try { JSONObject(c.errorStream?.bufferedReader()?.use { it.readText() } ?: "").optString("hata") } catch (e: Exception) { "" }
+            error("HTTP $kod" + if (neden.isNotEmpty()) ": $neden" else "")
+        }
+        return c.inputStream.bufferedReader().use { it.readText() }
+    } catch (e: java.io.IOException) {
+        c.disconnect(); throw e
     }
-    return c.inputStream.bufferedReader().readText()
 }
 
 fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString(k, "")
@@ -100,6 +107,7 @@ class Veri {
     var komuta by mutableStateOf<JSONObject?>(null)          // 5.37: ana ekran kokpit (/komuta); eski sunucuda null → yerel yedek
     var komutaYok by mutableStateOf(false)                   // sunucu /komuta'yı tanımıyor (404): güncellenmemiş
     var ardisikHata = 0                                      // art arda başarısız yenileme (tek kopma "bağlantı yok" sayılmaz)
+    var sonBasari = 0.0                                      // son başarılı yenileme (sn); 2 dk dolmadan "bağlantı yok" denmez
     var eksikUclar by mutableStateOf(listOf<String>())
 
     /** Kapanan paper işlemlerin özeti. */
@@ -116,7 +124,7 @@ class Veri {
         val eksik = mutableListOf<String>()
         // 5.25.3: uçlar SIRAYLA değil AYNI ANDA istenir (toplam süre ≈ en yavaş uç, toplam değil)
         val agir = setOf("/rapor", "/cuzdanlar", "/kanit", "/hazirlik", "/defter", "/radar")
-        val yavas = agir + setOf("/asamalar", "/borsa", "/strateji", "/yonlendirici", "/ekosistemler")
+        val yavas = agir + setOf("/asamalar", "/borsa", "/strateji", "/yonlendirici", "/ekosistemler", "/saglik", "/bildirim")
         val tum = listOf("/durum", "/portfoy", "/islemler", "/takip", "/gecmis", "/cuzdanlar", "/asamalar", "/rapor", "/saglik",
                          "/defter", "/hazirlik", "/borsa", "/strateji", "/yonlendirici", "/kanit", "/bildirim", "/ekosistemler", "/radar", "/komuta")
         val yollar = if (hepsi) tum else tum.filter { it !in yavas }
@@ -126,7 +134,8 @@ class Veri {
         fun istendi(y: String) = y in gelecek
         fun al(y: String): String = try { gelecek.getValue(y).get() }
             catch (e: java.util.concurrent.ExecutionException) { throw (e.cause as? Exception) ?: e }
-        val d = JSONObject(al("/durum"))
+        // Bağlantı ölçütü yalnızca /durum: bir kez yeniden denenir (mobil ağda tek kopma). Diğer uçların hatası önceki veriyi korur.
+        val d = JSONObject(try { al("/durum") } catch (e: java.io.IOException) { api(url, key, "/durum", zamanAsimi = 15_000) })
         rol = d.optString("rol", "kurucu")
         acilDurdurma = d.optBoolean("acil_durdurma")
         ayarlar = d.optJSONObject("ayarlar") ?: JSONObject()
@@ -134,22 +143,26 @@ class Veri {
         yz = d.optJSONObject("yz")
         baslangic = ayarlar.optDouble("start_cash", 100.0)
 
-        val p = JSONObject(al("/portfoy"))
-        if (!p.isNull("baslangic")) baslangic = p.optDouble("baslangic", baslangic)   // 5.27: üye kendi başlangıç değerini kullanır
-        nakit = p.optDouble("cash"); toplam = p.optDouble("equity"); kz = p.optDouble("pnl")
-        val pos = p.getJSONArray("positions")
-        pozisyonlar = (0 until pos.length()).map {
-            val x = pos.getJSONObject(it)
-            Pozisyon(x.str("token"), x.str("wallet"), x.optDouble("cost", 0.0), x.optDouble("qty", 0.0) * x.optDouble("last_price", 0.0),
-                     x.str("durum").ifEmpty { "ACIK" }, x.dbl("opened_ts"), x.dbl("min_pct"), x.dbl("max_pct"),
-                     x.str("ekosistem").ifEmpty { "solana" }, x.str("sembol"))
-        }
-        val t = JSONArray(al("/islemler"))
-        islemler = (0 until t.length()).map {
-            val x = t.getJSONObject(it)
-            Islem(x.optDouble("ts", 0.0), x.str("side"), x.str("token"), x.str("wallet"), x.str("decision"), x.str("reason"), x.optDouble("pnl", 0.0),
-                  x.str("ekosistem").ifEmpty { "solana" }, x.str("sembol"))
-        }
+        try {
+            val p = JSONObject(al("/portfoy"))
+            if (!p.isNull("baslangic")) baslangic = p.optDouble("baslangic", baslangic)   // 5.27: üye kendi başlangıç değerini kullanır
+            nakit = p.optDouble("cash"); toplam = p.optDouble("equity"); kz = p.optDouble("pnl")
+            val pos = p.getJSONArray("positions")
+            pozisyonlar = (0 until pos.length()).map {
+                val x = pos.getJSONObject(it)
+                Pozisyon(x.str("token"), x.str("wallet"), x.optDouble("cost", 0.0), x.optDouble("qty", 0.0) * x.optDouble("last_price", 0.0),
+                         x.str("durum").ifEmpty { "ACIK" }, x.dbl("opened_ts"), x.dbl("min_pct"), x.dbl("max_pct"),
+                         x.str("ekosistem").ifEmpty { "solana" }, x.str("sembol"))
+            }
+        } catch (e: Exception) { eksik += "portföy" }
+        try {
+            val t = JSONArray(al("/islemler"))
+            islemler = (0 until t.length()).map {
+                val x = t.getJSONObject(it)
+                Islem(x.optDouble("ts", 0.0), x.str("side"), x.str("token"), x.str("wallet"), x.str("decision"), x.str("reason"), x.optDouble("pnl", 0.0),
+                      x.str("ekosistem").ifEmpty { "solana" }, x.str("sembol"))
+            }
+        } catch (e: Exception) { eksik += "işlemler" }
 
         try {
             val tk = JSONObject(al("/takip"))
@@ -205,14 +218,14 @@ class Veri {
         try { komuta = JSONObject(al("/komuta")); komutaYok = false }
         catch (e: Exception) { eksik += "komuta"; if (e.message?.contains("404") == true) { komuta = null; komutaYok = true } }
         if (istendi("/rapor")) try { rapor = JSONObject(al("/rapor")) } catch (e: Exception) { eksik += "rapor" }
-        try { saglik = JSONObject(al("/saglik")) } catch (e: Exception) { eksik += "saglik" }
+        if (istendi("/saglik")) try { saglik = JSONObject(al("/saglik")) } catch (e: Exception) { eksik += "saglik" }
         if (istendi("/defter")) try { defter = JSONObject(al("/defter")) } catch (e: Exception) { eksik += "defter" }
         if (istendi("/hazirlik")) try { hazirlik = JSONObject(al("/hazirlik")) } catch (e: Exception) { eksik += "hazırlık" }
         if (istendi("/borsa")) try { borsa = JSONObject(al("/borsa")) } catch (e: Exception) { eksik += "borsa" }
         if (istendi("/strateji")) try { strateji = JSONObject(al("/strateji")) } catch (e: Exception) { eksik += "strateji" }
         if (istendi("/yonlendirici")) try { yonlendirici = JSONObject(al("/yonlendirici")) } catch (e: Exception) { }
         if (istendi("/kanit")) try { kanit = JSONObject(al("/kanit")) } catch (e: Exception) { }
-        try { bildirim = JSONObject(al("/bildirim")) } catch (e: Exception) { }
+        if (istendi("/bildirim")) try { bildirim = JSONObject(al("/bildirim")) } catch (e: Exception) { }
         if (istendi("/ekosistemler")) try { ekosistemler = JSONObject(al("/ekosistemler")).optJSONArray("ekosistemler") } catch (e: Exception) { eksik += "ekosistem" }
         if (istendi("/radar")) try {
             val r = JSONObject(al("/radar"))

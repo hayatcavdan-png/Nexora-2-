@@ -114,12 +114,12 @@ fun App() {
         tur[0]++
         try {
             withContext(Dispatchers.IO) { v.yukle(url, key, tam) }
-            v.bagli = true; v.hata = ""; v.guncelleme = System.currentTimeMillis() / 1000.0; v.ardisikHata = 0
+            v.bagli = true; v.hata = ""; v.guncelleme = System.currentTimeMillis() / 1000.0; v.ardisikHata = 0; v.sonBasari = v.guncelleme
         } catch (e: Exception) {
             v.ardisikHata++
-            if (v.guncelleme > 0 && v.ardisikHata < 3 && e.message?.contains("401") != true) {
-                v.hata = "Bağlantı zayıf, yeniden deneniyor… (son veriler gösteriliyor)"; return
-            }
+            // 5.37.3: son başarılı yenilemeden bu yana 2 dk dolmadıysa uyarı gösterilmez; son veriler kalır, sessizce yeniden denenir
+            val gecen = System.currentTimeMillis() / 1000.0 - v.sonBasari
+            if (v.sonBasari > 0 && gecen < 120 && e.message?.contains("401") != true) { if (tam) tur[0] = 0; return }
             v.bagli = false
             v.hata = when {
                 e.message?.contains("401") == true && key.isEmpty() -> "Oturum süresi doldu: Profil › Hesabım'dan yeniden giriş yapın."
@@ -134,7 +134,8 @@ fun App() {
     fun cekYenile() = scope.launch {
         yenileniyor = true
         val bas = System.currentTimeMillis()
-        yukleSessiz(hepsi = true)
+        tur[0] = 0                                   // ağır uçlar bir sonraki otomatik turda (arka planda) gelir
+        yukleSessiz(hepsi = false)                   // 5.37.3: aşağı çekince yalnızca hızlı uçlar: gösterge hemen kapanır
         val kalan = 600 - (System.currentTimeMillis() - bas)
         if (kalan > 0) delay(kalan)
         yenileniyor = false
