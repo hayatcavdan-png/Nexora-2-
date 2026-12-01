@@ -63,10 +63,11 @@ fun Modifier.koseli(kose: Dp = 14.dp): Modifier = this
         drawArc(Nx.Gok, 0f, 90f, false, Offset(size.width - 2 * r - s / 2, size.height - 2 * r - s / 2), Size(2 * r, 2 * r), style = st)
     }
 
-/** Sunucu /komuta'yı tanımıyorsa (güncellenmemiş) ya da henüz gelmediyse: elimizdeki Solana verisinden aynı biçimde kokpit
- *  verisi (bugün ve hafta gerçekleşen K/Z, seri, Solana kadranı, son işlemler, NEXO yorumu). Hyperliquid/BTC ve huni yalnızca sunucudan. */
+/** Sunucu /komuta'yı tanımıyorsa (güncellenmemiş) ya da henüz gelmediyse: elimizdeki Solana verisinden AYNI düzende kokpit verisi.
+ *  Bugün/hafta gerçekleşen K/Z, seri, zarar sınırına uzaklık (gün başı değeri değer eğrisinden), bugünün sinyal hunisi (son
+ *  işlem kayıtlarından), son işlemler ve aynı rakamlarla NEXO yorumu. Kurucuda Hyperliquid ve BTC kadranları yer tutucu ("—")
+ *  olarak durur; böylece ekran sunucu güncellenmeden de kokpit tasarımıyla aynı görünür. */
 fun yerelKomuta(v: Veri): JSONObject {
-    val simdi = System.currentTimeMillis() / 1000.0
     val c = java.util.Calendar.getInstance().apply {
         set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
     }
@@ -80,8 +81,25 @@ fun yerelKomuta(v: Veri): JSONObject {
         val gun = g
         if (satis.filter { it.ts >= gun && it.ts < gun + 86400 }.sumOf { it.kz } > 0) { seri++; g -= 86400 } else break
     }
-    val ref = degerAni(v.gecmis, simdi - 86400, v.baslangic)
-    val (ifade, poz, metin) = nexoDurum(v, if (ref > 0) (v.toplam - ref) / ref * 100 else 0.0, v.toplam - ref)
+    val gunBasi = degerAni(v.gecmis, bugunBas, v.baslangic)
+    val limit = v.ayarlar.optDouble("daily_loss_pct", 0.05).takeIf { it > 0 } ?: 0.05
+    val kayip = if (gunBasi > 0) ((gunBasi - v.toplam) / gunBasi).coerceAtLeast(0.0) else 0.0
+    val uzaklik = 100.0 * (1 - (kayip / limit).coerceAtMost(1.0))
+    val erken = listOf("token ", "likidite", "fiyat etkisi", "al-sat kaybı", "geri satış teklifi", "teklif tutarsız", "alış teklifi yok",
+                       "sinyal bayat", "model olasılığı")
+    val sin = v.islemler.filter { it.yon == "buy" && it.ts >= bugunBas && it.neden != "cüzdan yalnızca izleniyor" }
+    val erkenRed = sin.count { it.karar != "KOPYALANDI" && erken.any { e -> it.neden.startsWith(e) } }
+    val acik = v.pozisyonlar.size; val kap = v.ayarlar.optInt("max_positions", 8)
+    val son = v.islemler.firstOrNull { it.karar == "KOPYALANDI" }
+    val durdu = v.acilDurdurma
+    val metin = if (durdu) "Acil durdurma açık: yeni alım yapmıyorum. Açık pozisyonlar yerinde, başlatınca nöbete dönerim." else buildString {
+        append(when { bugun > 0.004 -> "Bugün ${dolar(bugun)} öndeyiz!"; bugun < -0.004 -> "Bugün ${dolar(bugun)} gerideyiz; risk sınırları devrede."
+                      else -> "Bugün henüz kapanan işlem yok." })
+        append(" $acik/$kap pozisyon açık.")
+        if (son != null) append(" Son: " + son.sembol.ifEmpty { kisa(son.token) } + if (son.yon == "sell") " satıldı." else " alındı.")
+        if (seri >= 2) append(" $seri gündür artıdayız.")
+    }
+    val ifade = when { durdu -> "UYKU"; bugun > 0.004 -> "SEVINC"; bugun < -0.004 -> "ENDISE"; else -> "GULUS" }
     val akis = JSONArray()
     v.islemler.filter { it.karar == "KOPYALANDI" }.take(5).forEach { i ->
         val o = JSONObject().put("ts", i.ts).put("hesap", "SOL")
@@ -89,13 +107,19 @@ fun yerelKomuta(v: Veri): JSONObject {
         if (i.yon == "sell") o.put("kz", i.kz)
         akis.put(o)
     }
-    val motor = JSONObject().put("kod", "solana").put("ad", "Solana").put("acik", v.pozisyonlar.size)
-        .put("kapasite", v.ayarlar.optInt("max_positions", 8)).put("bugun", bugun).put("varlik", v.toplam)
-        .put("durum", if (v.acilDurdurma) "durduruldu" else "çalışıyor")
-    return JSONObject().put("yerel", true).put("bugun", JSONObject().put("kz", bugun)).put("seri", seri)
-        .put("hafta", JSONObject().put("toplam", hafta)).put("motorlar", JSONArray().put(motor))
-        .put("calisan", if (v.acilDurdurma) 0 else 1).put("akis", akis)
-        .put("nexo", JSONObject().put("metin", metin).put("ifade", ifade.name).put("poz", poz.name))
+    val motorlar = JSONArray().put(JSONObject().put("kod", "solana").put("ad", "Solana").put("acik", acik).put("kapasite", kap)
+        .put("bugun", bugun).put("varlik", v.toplam).put("durum", if (durdu) "durduruldu" else "çalışıyor"))
+    if (v.kurucu) {
+        motorlar.put(JSONObject().put("kod", "hl").put("ad", "Hyperliquid").put("yok", true))
+        motorlar.put(JSONObject().put("kod", "btc").put("ad", "BTC").put("yok", true))
+    }
+    val k = JSONObject().put("yerel", true).put("bugun", JSONObject().put("kz", bugun)).put("seri", seri)
+        .put("hafta", JSONObject().put("toplam", hafta)).put("motorlar", motorlar)
+        .put("calisan", if (durdu) 0 else 1).put("akis", akis)
+        .put("huni", JSONObject().put("gelen", sin.size).put("guvenlik", sin.size - erkenRed).put("kopyalanan", sin.count { it.karar == "KOPYALANDI" }))
+        .put("nexo", JSONObject().put("metin", metin).put("ifade", ifade).put("poz", if (bugun > 0.004) "SEVINC" else "SELAM"))
+    if (v.gecmis.isNotEmpty()) k.put("zarar_siniri", JSONObject().put("uzaklik_pct", uzaklik).put("limit_pct", 100 * limit))
+    return k
 }
 
 private fun kk(v: Veri): JSONObject = v.komuta ?: yerelKomuta(v)
@@ -107,13 +131,6 @@ private fun KpEtiket(metin: String, renk: Color = Nx.Soluk) {
 
 fun LazyListScope.kokpit(v: Veri, git: (String) -> Unit, durdur: () -> Unit, devam: () -> Unit) {
     item(key = "kp_holo") { HologramPaneli(v) }
-    if (v.komutaYok && v.kurucu) item(key = "kp_eski") {
-        Column(Modifier.fillMaxWidth().belir().koseli().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            KpEtiket("SUNUCU GÜNCEL DEĞİL", Nx.Kehribar)
-            Text("Kokpit şimdilik yalnızca Solana verisini gösteriyor. Hyperliquid ve BTC kadranları, sinyal hunisi ve zarar sınırı için " +
-                 "PR'ları birleştirip sunucuda çalıştırın: sudo bash /opt/nexora/deploy/guncelle.sh", color = Nx.Metin, fontSize = 12.sp, lineHeight = 17.sp)
-        }
-    }
     item(key = "kp_nexo") {
         val metin = kk(v).optJSONObject("nexo")?.str("metin")?.ifEmpty { null } ?: "Sinyalleri tartıyorum."
         Column(Modifier.fillMaxWidth().belir().koseli().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -175,6 +192,10 @@ fun LazyListScope.kokpit(v: Veri, git: (String) -> Unit, durdur: () -> Unit, dev
             KokpitDugmesi("İŞLEMLER", Modifier.weight(1f)) { git("islemler") }
             KokpitDugmesi(if (v.kurucu) "TRADER'LAR" else "CÜZDANLAR", Modifier.weight(1f)) { git(if (v.kurucu) "hlana" else "cuzdanlar") }
         }
+    }
+    if (v.komutaYok && v.kurucu) item(key = "kp_eski") {          // tek satır: sunucu güncellenince HL/BTC kadranları dolar
+        Text("⚠ Sunucu güncel değil: Hyperliquid ve BTC kadranları için sunucuda guncelle.sh çalıştırın.", color = Nx.Kehribar,
+             fontFamily = MONO, fontSize = 10.5.sp, lineHeight = 14.sp)
     }
 }
 
@@ -240,7 +261,9 @@ private fun Kadran(m: JSONObject, mod: Modifier, tikla: (String) -> Unit) {
     val renk = when (kod) { "hl" -> Nx.Pembe; "btc" -> Nx.Kehribar; else -> Nx.Gok }
     val btc = kod == "btc"
     val oran: Float; val merkez: String; val alt: String
-    if (btc) {
+    if (m.optBoolean("yok")) {
+        oran = 0f; merkez = "—"; alt = "sunucu güncellenince"
+    } else if (btc) {
         val mz = m.dbl("maruziyet")
         oran = (mz ?: 0.0).toFloat(); merkez = if (mz == null) "—" else "%" + (mz * 100).roundToInt()
         alt = (m.dbl("kz_pct")?.let { yuzdeTr(it) } ?: "—") + " · tut " + (m.dbl("tut_pct")?.let { yuzdeTr(it) } ?: "—")
