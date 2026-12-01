@@ -42,7 +42,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {   // BiometricPr
 private val ANA_SEKMELER = setOf("ana", "cuzdanlar", "islemler", "profil")
 private val YONETICI = setOf("yonetici", "karne", "kesfet", "portfoy", "bot", "sistem", "hl", "rapor", "yol", "hazir", "takip")
 private val ALT_EKRAN = mapOf("rapor" to "Günlük Rapor", "yol" to "Yol Haritası", "takip" to "Takip Edilen Cüzdanlar", "uye" to "Hesabım", "hazir" to "Hazırlık Karnesi",
-                                    "hl" to "Hyperliquid Takibi", "hlana" to "Hyperliquid", "sistem" to "Sistem Sağlığı", "ayarlar" to "Ayarlar")
+                                    "hl" to "Hyperliquid Takibi", "hlana" to "Hyperliquid", "sistem" to "Sistem Sağlığı", "ayarlar" to "Ayarlar",
+                                    "btc" to "BTC Motoru")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,7 +77,6 @@ fun App() {
     var islemSonuc by remember { mutableStateOf("") }
     var islemMesgul by remember { mutableStateOf(false) }
     var islemFiltre by rememberSaveable { mutableIntStateOf(0) }
-    var nexoMetni by remember { mutableStateOf<String?>(null) }
 
     // kilit
     var kilitli by remember { mutableStateOf(Kilit.var_(sp)) }
@@ -191,14 +191,6 @@ fun App() {
         islemMesgul = false
     }
     LaunchedEffect(key, url) { while (true) { yukleSessiz(); delay(15_000) } }
-    LaunchedEffect(key, url) {                                    // NEXO'nun ana sayfa cümlesi (günün özeti, 30 dk'da bir)
-        while (true) {
-            if (key.isNotEmpty() || Oturum.deger.isNotEmpty()) try {
-                nexoMetni = JSONObject(withContext(Dispatchers.IO) { api(url, key, "/asistan", zamanAsimi = 60_000) }).optString("metin").ifBlank { null }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { }
-            delay(30 * 60_000L)
-        }
-    }
     fun ust(e: String) = when (e) {
         "yonetici" -> "profil"; in YONETICI -> "yonetici"; "uye", "ayarlar" -> "profil"; else -> "ana" }
     BackHandler(enabled = ekran != "ana") { ekran = if (ekran in ANA_SEKMELER) "ana" else ust(ekran) }
@@ -219,7 +211,7 @@ fun App() {
     }
 
     val yonetici = ekran in YONETICI
-    val menuSecili = if (ekran in ANA_SEKMELER) ekran else if (ekran == "asistan" || ekran == "hlana") "ana" else "profil"
+    val menuSecili = if (ekran in ANA_SEKMELER) ekran else if (ekran == "btc" || ekran == "hlana") "ana" else "profil"
     Box(Modifier.fillMaxSize()) {
     AiArkaplan()
     Scaffold(containerColor = Color.Transparent,
@@ -232,7 +224,7 @@ fun App() {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (ekran in ALT_EKRAN) item(key = "alt_bas") {
-                    SayfaBasligi(ALT_EKRAN[ekran]!!, when (ekran) { "takip" -> "Analiz ve takip durumu"; "uye" -> "Giriş, güvenlik ve bağlantılar"; "hazir" -> "Gerçek paraya geçiş ölçütleri"; "hl" -> "Büyük trader'lar · gölge ölçüm"; "hlana" -> "Paper kopya · long/short"; "sistem" -> "Servisler, sürüm ve canlı tutarlılık"; "ayarlar" -> "Bildirimler, kilit, görünüm, sunucu"; else -> "NEXORA" }, geri = { ekran = ust(ekran) })
+                    SayfaBasligi(ALT_EKRAN[ekran]!!, when (ekran) { "takip" -> "Analiz ve takip durumu"; "uye" -> "Giriş, güvenlik ve bağlantılar"; "hazir" -> "Gerçek paraya geçiş ölçütleri"; "hl" -> "Trader Laboratuvarı · DNA, gölge yarış, sosyal nabız"; "hlana" -> "Trader Laboratuvarı · paper kopya"; "btc" -> "Rejim motoru · paper"; "sistem" -> "Servisler, sürüm ve canlı tutarlılık"; "ayarlar" -> "Bildirimler, kilit, görünüm, sunucu"; else -> "NEXORA" }, geri = { ekran = ust(ekran) })
                 }
                 val bagliDegil = !v.bagli && v.guncelleme == 0.0
                 if (v.hata.isNotEmpty() && !(bagliDegil && ekran == "ana")) item(key = "hata") { Text(v.hata, color = Nx.Kirmizi, fontSize = 13.sp) }
@@ -246,11 +238,11 @@ fun App() {
                 else when (ekran) {
                     // ---- üye görünümü
                     "ana" -> uyeAnaSayfa(v, gizle, { gizle = !gizle; sp.edit().putBoolean("gizle", gizle).apply() }, aralik, { aralik = it },
-                                         { ekran = it }, nexoMetni, url, key)
+                                         { ekran = it }, url, key, { durdurOnay = true }, { komut("/devam") })
                     "cuzdanlar" -> item(key = "cz") { KopyaCuzdanlarEkrani(url, key) }
                     "islemler" -> uyeIslemler(v, islemFiltre) { islemFiltre = it }
                     "profil" -> uyeProfil(v, url, key) { ekran = it }
-                    "asistan" -> item(key = "asistan") { AsistanEkrani(url, key) { ekran = "ana" } }
+                    "btc" -> if (v.kurucu) item(key = "btc") { BtcDetayEkrani(url, key) } else item(key = "btc_yok") { BilgiKutusu("BTC motoru yalnızca kurucuya açık.") }
                     "uye" -> item(key = "uye") { UyeEkrani(url, key, sp, v.kurucu) { cekYenile() } }
                     "ayarlar" -> {
                         item(key = "ayarlar") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -338,7 +330,7 @@ fun App() {
                         items(v.asamalar, key = { "a_" + it.kod }) { AsamaKarti(it) }
                     }
                 }
-                if (v.guncelleme > 0 && ekran != "asistan") item(key = "son") {
+                if (v.guncelleme > 0) item(key = "son") {
                     Text("Son güncelleme ${saat(v.guncelleme)} · aşağı çekerek yenileyin", color = Nx.Soluk, fontSize = 11.sp,
                          modifier = Modifier.fillMaxWidth())
                 }

@@ -97,6 +97,7 @@ class Veri {
     var bildirim by mutableStateOf<JSONObject?>(null)
     var ekosistemler by mutableStateOf<org.json.JSONArray?>(null)
     var radarOzet by mutableStateOf("")
+    var komuta by mutableStateOf<JSONObject?>(null)          // 5.37: ana ekran Canlı Komuta + Haftanın nabzı (/komuta)
     var eksikUclar by mutableStateOf(listOf<String>())
 
     /** Kapanan paper işlemlerin özeti. */
@@ -112,7 +113,7 @@ class Veri {
         // 5.25.3: uçlar SIRAYLA değil AYNI ANDA istenir (toplam süre ≈ en yavaş uç, toplam değil)
         val agir = setOf("/rapor", "/cuzdanlar", "/kanit", "/hazirlik", "/defter", "/radar")
         val yollar = listOf("/durum", "/portfoy", "/islemler", "/takip", "/gecmis", "/cuzdanlar", "/asamalar", "/rapor", "/saglik",
-                            "/defter", "/hazirlik", "/borsa", "/strateji", "/yonlendirici", "/kanit", "/bildirim", "/ekosistemler", "/radar")
+                            "/defter", "/hazirlik", "/borsa", "/strateji", "/yonlendirici", "/kanit", "/bildirim", "/ekosistemler", "/radar", "/komuta")
         val havuz = java.util.concurrent.Executors.newFixedThreadPool(8)
         val gelecek = yollar.associateWith { y -> havuz.submit<String> { api(url, key, y, zamanAsimi = if (y in agir) 25_000 else 10_000) } }
         havuz.shutdown()
@@ -194,6 +195,7 @@ class Veri {
             }
         } catch (e: Exception) { eksik += "yol haritası" }
 
+        try { komuta = JSONObject(al("/komuta")) } catch (e: Exception) { eksik += "komuta" }
         try { rapor = JSONObject(al("/rapor")) } catch (e: Exception) { eksik += "rapor" }
         try { saglik = JSONObject(al("/saglik")) } catch (e: Exception) { eksik += "saglik" }
         try { defter = JSONObject(al("/defter")) } catch (e: Exception) { eksik += "defter" }
