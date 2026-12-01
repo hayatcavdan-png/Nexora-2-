@@ -2,8 +2,9 @@
 imza, yatırım yok. Yalnızca gölge ölçümün (hl.Olcer, hl_sinyal tablosu) gördüğü sinyalleri sanal bir hesapta kopyalar.
 
 Kurallar (kendi risk kurallarımız; trader'ın kaldıracı KOPYALANMAZ):
-- Uygun trader: son 14 günde en az MIN_OLCUM ölçüm, açıklar şu anki fiyatla dahil toplam ortalama > 0 ve kapanan
-  ölçümlerin (fonlama dahil net) ortalaması > 0. Karar, sinyalin geldiği andaki geçmişe göre verilir (geleceği görmez).
+- Uygun trader (5.37 · 01.12.2026 sahip onayı): kadroda 'kopya' durumunda olan trader (hl_kadro: Trader DNA ≥ 70 ve gölge
+  yarışta ≥ 10 kapanan işlem, artı getiri, düşüş < %8). Karar sinyalin işlendiği andaki kadroya göre verilir. Eski kural
+  (≥ 30 ileriye dönük ölçüm) 9 günde hiç trader çıkarmadığı için kaldırıldı; trader_ozet/uygun yalnızca raporda kalır.
 - Trader long açarsa long, short açarsa short; trader kapatınca (ya da 7 gün zaman aşımında) kapatılır.
 - Teminat = toplam varlığın POZ_PCT'si, kaldıraç KALDIRAC (pozisyon büyüklüğü = teminat × kaldıraç).
 - Aynı anda en fazla MAKS_POZ pozisyon; aynı coin'de ikinci pozisyon açılmaz.
@@ -12,6 +13,7 @@ Kurallar (kendi risk kurallarımız; trader'ın kaldıracı KOPYALANMAZ):
 Hesap 100 $ ile başlar; memecoin defterinden ayrıdır (aynı nexora_hl.db içinde hlp_* tabloları)."""
 import math, os, sqlite3, time
 
+from nexora import hl_kadro
 from nexora.hl import TAKER_PCT
 
 BASLANGIC = float(os.getenv("HLP_BASLANGIC", "100"))
@@ -95,8 +97,8 @@ class HlPaper:
         for sg in self.db.execute("SELECT * FROM hl_sinyal WHERE id>? ORDER BY id", (son,)).fetchall():
             son = sg["id"]
             if now - sg["giris_ts"] > BAYAT_SN: self._atla(sg, now, "bayat sinyal (servis kesintisi)"); continue
-            if not uygun(self._trader(sg["wallet"], sg["giris_ts"])):
-                continue                                   # uygun olmayan trader: sessizce geç (çoğunluk)
+            if hl_kadro.durum(self.db, sg["wallet"]) != "kopya":
+                continue                                   # kadroda 'kopya' değil: sessizce geç (çoğunluk)
             acik = self._acik()
             if len(acik) >= MAKS_POZ: self._atla(sg, now, f"en fazla {MAKS_POZ} pozisyon"); continue
             if any(p["coin"] == sg["coin"] for p in acik): self._atla(sg, now, "aynı coin'de açık pozisyon var"); continue
@@ -177,16 +179,22 @@ def ozet(db_yol, now=None):
     acik = [p for p in poz if p["durum"] == "acik"]; kap = [p for p in poz if p["durum"] == "kapandi"]
     varlik = d.get("nakit", BASLANGIC) + sum(p["teminat"] + (p["anlik_pnl"] or 0) for p in acik)
     uy = []
-    for w, rows in cz.items():
-        o = trader_ozet(rows)
-        if uygun(o): uy.append(dict(wallet=w, n=o["n"], toplam_ort=round(o["toplam_ort"], 3), kapanan_ort=round(o["kapanan_ort"], 3)))
+    c = sqlite3.connect(f"file:{db_yol}?mode=ro", uri=True); c.row_factory = sqlite3.Row
+    try:                                                          # 5.37: kopyalanan = kadroda 'kopya' olanlar
+        kopya = [w for w, d_ in hl_kadro.durumlar(c).items() if d_["durum"] == "kopya"]
+    finally:
+        c.close()
+    for w in kopya:
+        o = trader_ozet(cz.get(w, []))
+        uy.append(dict(wallet=w, n=o["n"], toplam_ort=None if o["toplam_ort"] is None else round(o["toplam_ort"], 3),
+                       kapanan_ort=None if o["kapanan_ort"] is None else round(o["kapanan_ort"], 3)))
     al = ("coin", "yon", "wallet", "acilis_ts", "kapanis_ts", "giris_px", "cikis_px", "teminat", "buyukluk", "pnl", "anlik_pnl", "neden")
     return dict(mod="PAPER", acik=acik_mi(), baslangic=BASLANGIC, varlik=round(varlik, 2), nakit=round(d.get("nakit", BASLANGIC), 2),
                 kz=round(varlik - BASLANGIC, 2), kz_pct=round((varlik / BASLANGIC - 1) * 100, 2), baslangic_ts=d.get("baslangic_ts"),
                 kapanan=_istat([p["pnl"] for p in kap]), tasfiye=sum(1 for p in kap if (p["neden"] or "").startswith("TASFİYE")),
                 pozisyonlar=[{a: p[a] for a in al} for p in acik], son_kapanan=[{a: p[a] for a in al} for p in kap[:20]],
-                uygun=sorted(uy, key=lambda x: -x["toplam_ort"]), atlanan=atla,
-                kurallar=dict(kaldirac=KALDIRAC, poz_pct=POZ_PCT * 100, maks_poz=MAKS_POZ, min_olcum=MIN_OLCUM,
+                uygun=sorted(uy, key=lambda x: -(x["toplam_ort"] or 0)), atlanan=atla,
+                kurallar=dict(kaldirac=KALDIRAC, poz_pct=POZ_PCT * 100, maks_poz=MAKS_POZ, secim="kadro: kopya",
                               tasfiye_pct=round(tasfiye_esigi() * 100, 1), taker_pct=TAKER_PCT, pencere_gun=PENCERE_GUN))
 
 
@@ -196,7 +204,7 @@ def satirlar(r):
     L = [f"Hyperliquid PAPER kopya (kaldıraç {r['kurallar']['kaldirac']:.0f}x, pozisyon başı %{r['kurallar']['poz_pct']:.0f} teminat): "
          f"varlık {r['varlik']} $ ({r['kz_pct']:+.2f}%), nakit {r['nakit']} $",
          f"    kapanan {k['n']} · toplam {k['toplam']} $ · ort {k['ort']} $ · kazanma %{k['kazanma']} · t {k['t']} · tasfiye {r['tasfiye']}",
-         f"    açık {len(r['pozisyonlar'])} · uygun trader {len(r['uygun'])} (≥{r['kurallar']['min_olcum']} ölçüm, toplam ort > 0)"]
+         f"    açık {len(r['pozisyonlar'])} · kopyalanan trader {len(r['uygun'])} (kadro: DNA ≥ 70 + gölge yarış)"]
     for p in r["pozisyonlar"]:
         L.append(f"    AÇIK {p['coin']} {'LONG' if p['yon'] > 0 else 'SHORT'} {p['buyukluk']:.2f}$ · anlık {p['anlik_pnl']:+.3f} $ · {p['wallet'][:8]}")
     for a in r["atlanan"]: L.append(f"    atlanan: {a['neden']} ({a['n']})")

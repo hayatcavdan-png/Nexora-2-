@@ -123,6 +123,7 @@ class KararTest(unittest.TestCase):
 class CalistirTest(unittest.TestCase):
     def setUp(self):
         self._env = dict(os.environ)
+        os.environ["BTC_YZ_ISLEM"] = "1"                  # eski davranışın testleri (01.12'den beri varsayılan: yalnızca gölge)
         self.d = tempfile.mkdtemp()
         self.paper = Paper(os.path.join(self.d, "btc.db"), ekosistem="btc", dagit=False)
         self.durum = os.path.join(self.d, "durum.json")
@@ -155,6 +156,20 @@ class CalistirTest(unittest.TestCase):
         self.assertEqual(oz["yz"]["n"], 1); self.assertEqual(oz["yz"]["isabet_pct"], 100.0)
         self.assertEqual(oz["kapanan"], 1); self.assertGreater(oz["kz"], 0)
         self.assertIsNotNone(oz["btc_tut_pct"])
+
+    def test_varsayilan_yz_alim_yapmaz_ama_satar(self):
+        os.environ["BTC_ONGORU"] = "1"
+        mum = _mum(adim=0.001); f = mum[-1][2]
+        d = self._tur('{"yon":"YUKARI","guven":80,"gerekce":"x"}', mum, f, mum[-1][1] + 10)      # eski davranışla pozisyon aç
+        self.assertEqual(d["islem"], "KOPYALANDI")
+        os.environ.pop("BTC_YZ_ISLEM")
+        d = self._tur('{"yon":"ASAGI","guven":80,"gerekce":"y"}', mum, f, mum[-1][1] + 3700)
+        self.assertEqual((d["karar"], d["islem"]), ("sat", "KOPYALANDI"))                    # açık pozisyon kapanabilir
+        d = self._tur('{"yon":"YUKARI","guven":95,"gerekce":"z"}', mum, f, mum[-1][1] + 7300)
+        self.assertEqual(d["karar"], "bekle"); self.assertIn("yalnızca gölgede", d["neden"])
+        self.assertIsNone(self.paper.position(b.BTC_MINT))
+        self.assertEqual(self.paper.db.execute("SELECT COUNT(*) FROM btc_tahmin WHERE yon='YUKARI'").fetchone()[0], 2)  # tahmin kaydı sürer
+        self.assertFalse(b.ozet(self.paper)["yz_islem"])
 
     def test_ozet_son_gecerli_tahmin(self):
         os.environ["BTC_ONGORU"] = "1"

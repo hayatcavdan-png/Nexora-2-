@@ -9,9 +9,12 @@ class Bos:
     def ortalar(self): return {}
 
 
-def kur():
+def kur(kopya=(IYI,)):
     yol = os.path.join(tempfile.mkdtemp(), "h.db")
     o = hl.Olcer(yol, Bos(), saat=lambda: 1_000_000.0)
+    for w in kopya:                                     # 5.37: kopyalanan trader'ı kadro belirler
+        o.db.execute("INSERT INTO hl_kadro VALUES(?, 'kopya', 0, 'test')", (w,))
+    o.db.commit()
     return yol, o.db
 
 
@@ -59,6 +62,11 @@ class PaperTest(unittest.TestCase):
         kapat(self.db, sid, 9.0)
         self.p.adim({"ETH": 9.0}, now=1_000_100.0)
         self.assertGreater(self.db.execute("SELECT pnl FROM hlp_poz").fetchone()[0], 1.4)   # short %10 düşüşte kazanır
+
+    def test_kadroda_deneniyor_olan_kopyalanmaz(self):
+        self.db.execute("INSERT INTO hl_kadro VALUES(?, 'deneniyor', 0, 'test')", (KOTU,)); self.db.commit()
+        sinyal(self.db, KOTU, "BTC", 1, 100.0, 1_000_000.0)
+        self.assertEqual(self.p.adim({"BTC": 100.0}, now=1_000_010.0)["acilan"], 0)
 
     def test_uygun_olmayan_ve_az_olcumlu_trader_kopyalanmaz(self):
         sinyal(self.db, KOTU, "BTC", 1, 100.0, 1_000_000.0)

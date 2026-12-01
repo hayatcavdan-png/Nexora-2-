@@ -78,7 +78,8 @@ KEY = os.getenv("NEXORA_API_KEY", "").strip()
 # 22.11: yenileme yavaşlığı. Tüm işlem geçmişini okuyan raporlar (her redle büyüyen tablo) her çekişte baştan hesaplanıyordu.
 # Bunlar kısa süre önbellekte tutulur; portföy, işlemler, durum ve bildirimler önbelleksizdir (anlık).
 ONBELLEK_SN = {"/rapor": 60, "/cuzdanlar": 60, "/kanit": 60, "/hazirlik": 60, "/defter": 30, "/tutarlilik": 60,
-               "/sistem": 15, "/hl": 30, "/strateji": 30, "/yonlendirici": 30, "/ekosistemler": 60, "/gecmis": 30, "/asamalar": 60}
+               "/sistem": 15, "/hl": 30, "/strateji": 30, "/yonlendirici": 30, "/ekosistemler": 60, "/gecmis": 30, "/asamalar": 60,
+               "/komuta": 10}
 _ONB, _ONB_KILIT = {}, __import__("threading").Lock()
 HOST = os.getenv("NEXORA_HOST", "127.0.0.1")
 PORT = int(os.getenv("NEXORA_PORT", "8000"))   # baştaki/sondaki boşluk anahtarı bozmasın
@@ -104,6 +105,30 @@ def takip_ozeti(limit=50):
         return dict(cuzdanlar=cuz, sinyaller=sig, gecikme=latency_from_db(c))
     finally:
         c.close()
+
+def _btc_halka():
+    """Ana ekranın BTC halkası: sınamayı geçtiyse rejim v2, geçmediyse SMA100 trend motoru (ikisi de PAPER)."""
+    from nexora import btc_v2, btc_trend_motor
+    v2 = btc_v2.ozet()
+    if v2["ana_motor"] == "v2" or not os.path.exists(os.getenv("BTC_TREND_DB", "nexora_btc_trend.db")):
+        return dict(ana=v2["ana_motor"], maruziyet=v2.get("maruziyet"), kz_pct=v2.get("kz_pct"), tut_pct=v2.get("btc_tut_pct"),
+                    oy=v2.get("oy"), oy_sayisi=btc_v2.OY_SAYISI)
+    t = btc_trend_motor.ozet(Paper(os.getenv("BTC_TREND_DB", "nexora_btc_trend.db"), ekosistem="btc_trend", dagit=False))
+    return dict(ana="sma100", maruziyet=1.0 if t["piyasada"] else 0.0, kz_pct=t["kz_pct"], tut_pct=t["btc_tut_pct"])
+
+
+def _komuta(uye_id=None):
+    from nexora import komuta, sembol
+    bul = lambda ms: sembol.bul(ms, _toplu_bilgi)
+    if uye_id is None:
+        return komuta.ozet(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("HL_DB", "nexora_hl.db"),
+                           os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), btc=_btc_halka(), sembol_bul=bul,
+                           gunluk_limit=paper.limit("daily_loss_pct"), maks_poz=paper.limit("max_positions"))
+    from nexora import hesap as _hs
+    if not _hs.durum(uye_id)["var"]: return komuta.ozet(None, uye=True)
+    p = _hs._hesap(uye_id)
+    return komuta.ozet(p.path, uye=True, sembol_bul=bul, gunluk_limit=p.limit("daily_loss_pct"), maks_poz=p.limit("max_positions"))
+
 
 def _yz_ozet():
     """Uygulamadaki Yapay Zekâ Çekirdeği kartı için: etiketlenen sinyal sayısı ve hedef."""
@@ -146,7 +171,7 @@ class H(BaseHTTPRequestHandler):
     # Üye yalnızca UYE_GET listesindeki okumaları ve kendi /uye/* işlemlerini yapabilir; geri kalan her şey kurucuya aittir.
     # Yetki SUNUCUDA denetlenir: uygulama kurcalansa bile üye kurucu işlemi yapamaz.
     UYE_GET = {"/durum", "/portfoy", "/islemler", "/gecmis", "/radar", "/uye/ben", "/uye/borsa", "/uye/bakiye", "/uye/bot",
-               "/kopya-ozet", "/asistan", "/uye/risk"}   # 5.26.0: yeni üye ekranları · N30 kişisel risk ayarı
+               "/kopya-ozet", "/asistan", "/uye/risk", "/komuta"}   # 5.26.0: yeni üye ekranları · N30 kişisel risk · 5.37 komuta
     ACIK_POST = {"/uye/kayit", "/uye/giris", "/uye/sifre-unut", "/uye/sifre-sifirla", "/uye/cikis"}
 
     def _yetki(self):
@@ -266,6 +291,7 @@ class H(BaseHTTPRequestHandler):
             if parts.path == "/islemler": self._send(200, self._cuzdansiz(_hs.islemler(u_["id"]))); return
             if parts.path == "/uye/bot": self._send(200, _hs.durum(u_["id"])); return
             if parts.path == "/gecmis": self._send(200, []); return      # 5.27: ortak motor geçmişi üyeye gösterilmez; hesap sıfırdan başlar
+            if parts.path == "/komuta": self._send(200, _komuta(u_["id"])); return   # 5.37: yalnızca kendi Solana hesabı
             if parts.path == "/uye/bakiye":
                 self._send(200, _hs.bakiye(u_["id"], KOMISYON_PCT)); return
             if parts.path == "/asistan":
@@ -273,6 +299,7 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, dict(ozet=dict(hesap_var=d_["var"], bot=d_["bot"], bakiye=d_["equity"], kar_zarar=d_["pnl"],
                                                acik_pozisyon=len(d_["positions"])), kisisel=True)); return
         if parts.path == "/yedek/son": self._yedek_gonder(); return
+        if parts.path == "/komuta": self._send(200, _komuta()); return       # 5.37: ana ekran Canlı Komuta + Haftanın nabzı
         if parts.path == "/borsa":                          # Platform 2 (borsa) paper portföyü
             from nexora import borsa_liste
             yol = os.getenv("BORSA_DB", "nexora_borsa.db")
@@ -297,13 +324,15 @@ class H(BaseHTTPRequestHandler):
             except (OSError, ValueError): durum = None
             self._send(200, dict(stratejiler=out, durum=durum)); return
         if parts.path == "/btc":                           # BTC öngörü (PAPER): YZ tahmini, isabet karnesi, cbBTC sanal portföy
-            from nexora import btc_ongoru, btc_trend_motor
+            from nexora import btc_ongoru, btc_trend_motor, btc_v2
             yol, tyol = os.getenv("BTC_DB", "nexora_btc.db"), os.getenv("BTC_TREND_DB", "nexora_btc_trend.db")
             trend = btc_trend_motor.ozet(Paper(tyol, ekosistem="btc_trend", dagit=False)) if os.path.exists(tyol) else None
+            v2 = btc_v2.ozet()                              # 5.37: rejim motoru v2 (ana motor: sınama kabulüne göre v2 ya da SMA100)
             if not os.path.exists(yol):
-                self._send(200, dict(acik=btc_ongoru.acik(), bos=True, mod="PAPER", trend=trend,
+                self._send(200, dict(acik=btc_ongoru.acik(), bos=True, mod="PAPER", trend=trend, v2=v2, ana_motor=v2["ana_motor"],
                                      mesaj="BTC öngörü henüz çalışmadı" + ("" if btc_ongoru.acik() else " (BTC_ONGORU=1 değil)"))); return
-            self._send(200, dict(btc_ongoru.ozet(Paper(yol, ekosistem="btc", dagit=False)), trend=trend)); return
+            self._send(200, dict(btc_ongoru.ozet(Paper(yol, ekosistem="btc", dagit=False)), trend=trend, v2=v2,
+                                 ana_motor=v2["ana_motor"])); return
         if parts.path == "/bildirim":                      # N32: borsada listesiz token sinyalleri (yalnızca bildirim)
             from nexora.bildirim import Bildirim
             self._send(200, dict(son=Bildirim(os.getenv("BILDIRIM_DB", "nexora_bildirim.db")).son(20))); return

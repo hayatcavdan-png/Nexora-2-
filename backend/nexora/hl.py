@@ -7,7 +7,10 @@ Amaç: büyük trader'ları kopyalasaydık (gecikmeyle, ücretle) ne olurdu? Mem
   - Kaynağın pozisyonu sıfıra inince (ya da yön değiştirince) sanal pozisyon o anki orta fiyattan kapanır.
   - Ek ölçüm: 30 dk sonraki orta fiyat (zaman çıkışı karşılaştırması). 7 günde kapanmayan pozisyon zaman aşımıyla kapanır.
   - Kaldıraç kopyalanmaz: getiri kaldıraçsız fiyat değişimidir (yüzde). Fonlama ücreti hesaba katılmaz (rapor bunu yazar).
-Takip başlamadan önce açılmış pozisyonlar ölçülmez (yalnızca takipten sonra sıfırdan açılanlar)."""
+Takip başlamadan önce açılmış pozisyonlar ölçülmez (yalnızca takipten sonra sıfırdan açılanlar).
+
+5.37 (01.12.2026): takip listesi artık liderlik tablosundaki kârdan değil Trader DNA'dan (hl_dna) ve kadrodan (hl_kadro)
+gelir; her ölçüm açılırken coin'in sosyal nabzı ve kalabalık konumu (sosyal) kaydedilir. Ölçüm yöntemi değişmedi."""
 import json, os, sqlite3, time
 
 import requests
@@ -84,7 +87,8 @@ def vwap(seviyeler, usd):
 
 GOC = ["giris_defter REAL", "cikis_defter REAL", "getiri_defter_pct REAL", "fonlama_pct REAL", "getiri_net_pct REAL",
        "kaldirac REAL", "tasfiye_px REAL", "en_kotu_pct REAL", "en_iyi_pct REAL", "boyut_usd REAL",
-       "anlik_pct REAL", "anlik_ts REAL"]   # 27.11: açık ölçümün şu anki K/Z'si (ücret dahil) — sıralamada açıklar da sayılır
+       "anlik_pct REAL", "anlik_ts REAL",   # 27.11: açık ölçümün şu anki K/Z'si (ücret dahil) — sıralamada açıklar da sayılır
+       "sosyal_duygu INTEGER", "sosyal_ts REAL", "fonlama_acilis REAL", "oi_acilis REAL"]   # 5.37: sosyal nabız + kalabalık
 
 
 def _perf(row, pencere):
@@ -103,6 +107,19 @@ def sec(satirlar, n=40, en_az_hesap=50_000, en_cok_devir=100.0):
         w, a, t = _perf(r, "week"), _perf(r, "month"), _perf(r, "allTime")
         if hesap < en_az_hesap or w["pnl"] <= 0 or a["pnl"] <= 0 or t["pnl"] <= 0: continue
         if not (0.05 <= a["roi"] <= 10) or a["vlm"] / hesap > en_cok_devir: continue
+        out.append((a["pnl"], (r.get("ethAddress") or "").lower()))
+    return [w for _, w in sorted(out, reverse=True) if w.startswith("0x")][:n]
+
+
+def aday_havuzu(satirlar, n=400, en_az_hesap=25_000, en_cok_devir=100.0):
+    """DNA analizi için geniş aday havuzu (5.37): hesap ≥ 25 bin $, aylık ve tüm zaman kârı pozitif, aylık getiri ≥ %2,
+    aylık hacim / hesap ≤ 100. Seçim DNA'ya bırakılır; burası yalnızca analiz edilecek adayları süzer."""
+    out = []
+    for r in satirlar:
+        try: hesap = float(r.get("accountValue") or 0)
+        except ValueError: continue
+        a, t = _perf(r, "month"), _perf(r, "allTime")
+        if hesap < en_az_hesap or a["pnl"] <= 0 or t["pnl"] <= 0 or a["roi"] < 0.02 or a["vlm"] / hesap > en_cok_devir: continue
         out.append((a["pnl"], (r.get("ethAddress") or "").lower()))
     return [w for _, w in sorted(out, reverse=True) if w.startswith("0x")][:n]
 
@@ -126,8 +143,11 @@ class Olcer:
         var = {r[1] for r in self.db.execute("PRAGMA table_info(hl_sinyal)")}
         for g in GOC:
             if g.split()[0] not in var: self.db.execute(f"ALTER TABLE hl_sinyal ADD COLUMN {g}")
+        from nexora import hl_kadro, sosyal                   # geç içe aktarma (döngüsel bağımlılık olmasın)
+        sosyal.kur(self.db); hl_kadro.kur(self.db)
         self.db.commit()
         self.ist, self.saat = istemci or Istemci(), saat
+        self.kalabalik, self.kalabalik_ts = {}, 0.0
 
     def _imlec(self, w, now):
         r = self.db.execute("SELECT son_ms FROM hl_imlec WHERE wallet=?", (w,)).fetchone()
@@ -160,12 +180,17 @@ class Olcer:
                            WHERE id=?""", (now, px, kaynak_px, round(g, 4), r(kg), neden, cd, r(gd), r(fon), r(net), sg["id"]))
 
     def _ac(self, w, coin, yon, d, px, now):
+        from nexora import sosyal
         gd = self._defter_px(coin, alis=yon > 0)
         try: tp = self.ist.pozisyon(w, coin) or {}
         except Exception: tp = {}
+        so = sosyal.son(self.db, coin, now) or {}                  # ağ çağrısı yok: yalnızca kayıtlı son okuma
+        kl = self.kalabalik.get(coin) or {}
         self.db.execute("""INSERT INTO hl_sinyal(wallet, coin, yon, kaynak_ts, kaynak_px, giris_ts, giris_px, giris_defter, kaldirac,
-                           tasfiye_px, boyut_usd, en_kotu_pct, en_iyi_pct) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,0)""",
-                        (w, coin, yon, d["time"] / 1000, float(d["px"]), now, px, gd, tp.get("kaldirac"), tp.get("tasfiye_px"), BOYUT_USD))
+                           tasfiye_px, boyut_usd, en_kotu_pct, en_iyi_pct, sosyal_duygu, sosyal_ts, fonlama_acilis, oi_acilis)
+                           VALUES(?,?,?,?,?,?,?,?,?,?,?,0,0,?,?,?,?)""",
+                        (w, coin, yon, d["time"] / 1000, float(d["px"]), now, px, gd, tp.get("kaldirac"), tp.get("tasfiye_px"), BOYUT_USD,
+                         so.get("duygu"), so.get("ts"), kl.get("fonlama_pct"), kl.get("oi_usd")))
 
     def _say(self, w, now, acilis):
         gun = time.strftime("%Y-%m-%d", time.gmtime(now))
@@ -218,6 +243,13 @@ class Olcer:
         """Bir yoklama turu: tüm cüzdanların yeni dolumları. Dönüş: dict(acilan, kapanan, hata)."""
         now = self.saat(); ortalar = self.ist.ortalar(); acilan = kapanan = hata = 0
         self.son_ortalar = ortalar
+        if now - self.kalabalik_ts > 300:                         # kalabalık konumu (fonlama, açık pozisyon): 5 dk'da bir
+            self.kalabalik_ts = now
+            try:
+                from nexora import sosyal
+                self.kalabalik = sosyal.kalabalik(self.ist)
+            except Exception:
+                pass
         for w in cuzdanlar:
             try:
                 a, k = self.isle(w, self.ist.dolumlar(w, self._imlec(w, now)), ortalar, now); acilan += a; kapanan += k
@@ -303,8 +335,14 @@ def ekran(db_yol="nexora_hl.db", liste_yolu="hl_cuzdanlar.txt", now=None, gun=14
     r = rapor(db_yol, now, gun)
     from nexora import hl_paper
     out = dict(ozet=r, liste=len(liste_oku(liste_yolu)), cuzdanlar=[], son=[], ucret_pct=UCRET_PCT,
-               paper=hl_paper.ozet(db_yol, now))
+               paper=hl_paper.ozet(db_yol, now), lab=None, sosyal=None)
     if r is None: return out
+    from nexora import hl_kadro, sosyal
+    c = sqlite3.connect(f"file:{db_yol}?mode=ro", uri=True); c.row_factory = sqlite3.Row
+    try:                                                          # 5.37: Trader Laboratuvarı (DNA, gölge yarış) ve sosyal nabız
+        out["lab"], out["sosyal"] = hl_kadro.lab(c, now), sosyal.ekran(c, now)
+    finally:
+        c.close()
     c = sqlite3.connect(f"file:{db_yol}?mode=ro", uri=True); c.row_factory = sqlite3.Row
     try:
         rows = [dict(x) for x in c.execute("SELECT * FROM hl_sinyal WHERE giris_ts>=? ORDER BY giris_ts DESC", (now - gun * 86400,))]

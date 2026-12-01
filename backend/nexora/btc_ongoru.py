@@ -8,7 +8,11 @@ Güvenlik: YZ yanıtı okunamazsa ya da ağ hatası olursa alım yapılmaz; zara
 BTC son 4 saatte DUSUS_KAPISI'ndan fazla düştüyse YZ 'yukarı' dese bile alım yapılmaz (rejim kapısı).
 Göstergeler (RSI, MACD, Bollinger, EMA, ATR, hacim) btc_gosterge'de hesaplanır; btc_sinama'nın geçmiş sınamasında isabeti
 kanıtlanan kurallar ağırlık alır (btc_agirlik.json) ve 'topluluk' skoru oluşturur. YZ bu göstergeleri ve sınama karnesini
-görür; topluluk YZ'ye karşı çıkıyorsa alım yapılmaz. YZ, topluluk ve basit kural ayrı ayrı puanlanır."""
+görür; topluluk YZ'ye karşı çıkıyorsa alım yapılmaz. YZ, topluluk ve basit kural ayrı ayrı puanlanır.
+
+01.12.2026 (sahip onayı): YZ artık ALIM YAPMAZ; tahminler kaydedilmeye, puanlanmaya ve gölge portföylerde (btc_golge)
+ölçülmeye devam eder. Açık pozisyon varsa satış ve zarar kesme çalışır (hesap nakde döner). Ana BTC motoru btc_v2 (rejim)
+ya da sınamayı geçemezse SMA100'dür. Eski davranış yalnızca BTC_YZ_ISLEM=1 ile açılır."""
 import json, math, os, re, sys, time
 
 import requests
@@ -54,6 +58,11 @@ def sema_kur(db):
 
 def acik():
     return os.getenv("BTC_ONGORU") == "1"
+
+
+def yz_islem_acik():
+    """YZ'nin alım yapmasına izin var mı (varsayılan HAYIR: yalnızca gölge)."""
+    return os.getenv("BTC_YZ_ISLEM", "0") == "1"
 
 
 # ---------------------------------------------------------------- veri
@@ -331,6 +340,8 @@ def calistir(paper, quoter, s=None, post=None, now=None, durum_yolu="btc_durum.j
     if haber_hata and not hata: hata = haber_hata
     k_yon = kural_yon(oz)
     k, neden = karar(oz, tahmin, bool(pos), poz_pct, paper.killed(), skor)
+    if k == "al" and not yz_islem_acik():
+        k, neden = "bekle", f"YZ yalnızca gölgede: alım kapalı ({neden})"
     sonuc = None
     if k == "al":
         p = paper.portfolio()
@@ -393,7 +404,7 @@ def ozet(paper, son=12, agirlik_yolu=None):
     kap = [t for t in paper.trades(500) if t["decision"] == "KOPYALANDI" and t["side"] == "sell"]
     pnl = [t["pnl"] or 0 for t in kap]
     return dict(
-        acik=acik(), mod="PAPER", varlik="cbBTC (Solana)",
+        acik=acik(), yz_islem=yz_islem_acik(), mod="PAPER", varlik="cbBTC (Solana)",
         toplam=round(p["equity"], 2), kz=round(p["pnl"], 2), kz_pct=round(p["pnl"] / paper.start_cash * 100, 2),
         nakit=round(p["cash"], 2),
         pozisyon=[dict(maliyet=round(x["cost"], 2), deger=round(x["qty"] * x["last_price"], 2)) for x in p["positions"]],
