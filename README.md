@@ -29,6 +29,7 @@ Anahtarlar `~/.nexora_env` dosyasında, yalnızca sizin okuyabileceğiniz izinle
 | `python cuzdan_kesif.py` | Kaynakların aldığı token'ları onlardan önce alan yeni aday cüzdanlar (~100 Helius kredisi) |
 | `python yz_veri.py` | N17: etiketli veri kalitesi, temel çizgiler, CSV |
 | `python yz_model.py` | N18: seçim modeli (≥500 etiket); avantaj yoksa bunu söyler |
+| `python yz_model.py onem` | N17: özellik önemlerinin haftalık izlemesi (gece sınamasının kayıtlarından; kayma uyarısı) |
 | `./nexora yedek` | Veritabanı ve cüzdan listelerinin yedeği (geri yükleme: `python yedek.py --geri DOSYA`) |
 
 ## Uygulama

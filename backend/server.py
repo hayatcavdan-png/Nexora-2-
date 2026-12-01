@@ -146,7 +146,7 @@ class H(BaseHTTPRequestHandler):
     # Üye yalnızca UYE_GET listesindeki okumaları ve kendi /uye/* işlemlerini yapabilir; geri kalan her şey kurucuya aittir.
     # Yetki SUNUCUDA denetlenir: uygulama kurcalansa bile üye kurucu işlemi yapamaz.
     UYE_GET = {"/durum", "/portfoy", "/islemler", "/gecmis", "/radar", "/uye/ben", "/uye/borsa", "/uye/bakiye", "/uye/bot",
-               "/kopya-ozet", "/asistan"}   # 5.26.0: yeni üye ekranları
+               "/kopya-ozet", "/asistan", "/uye/risk"}   # 5.26.0: yeni üye ekranları · N30 kişisel risk ayarı
     ACIK_POST = {"/uye/kayit", "/uye/giris", "/uye/sifre-unut", "/uye/sifre-sifirla", "/uye/cikis"}
 
     def _yetki(self):
@@ -223,6 +223,9 @@ class H(BaseHTTPRequestHandler):
                     self._send(200, _hs.bot_ac(u["id"], d.get("baslangic"), oncelik=(u.get("rol") == "kurucu"))); return
                 r_ = _hs.bot_kapat(u["id"], onay=d.get("onay"))
                 self._send(200, r_); return
+            if yol == "/uye/risk":                           # N30: kişisel risk ayarı; yalnızca sistemden sıkı ya da eşit
+                from nexora import hesap as _hs
+                self._send(200, _hs.risk_degistir(u["id"], d)); return
             if yol == "/uye/portfoy":                        # eski yol: kullanılmıyor (bakiye artık kendi hesabında)
                 self._send(410, {"hata": "bu uç kaldırıldı; /uye/bot kullanın"}); return
             if yol == "/uye/borsa":                          # N29: borsa API anahtarı bağla/kaldır (yalnızca okuma)
@@ -336,6 +339,11 @@ class H(BaseHTTPRequestHandler):
             if u:
                 from nexora import hesap as _hs
                 self._send(200, _hs.bakiye(u["id"], KOMISYON_PCT))
+            return
+        if parts.path == "/uye/risk":                       # N30: kişisel risk ayarları (kendi hesabı; sistemden gevşek olamaz)
+            from nexora import hesap as _hs
+            u = self._uye()
+            if u: self._send(200, _hs.risk(u["id"]))
             return
         if parts.path == "/uye/bot":                        # 5.27.3: kurucu ve üye hesabının kendi bot durumu
             from nexora import hesap as _hs

@@ -158,9 +158,9 @@
    "ad": "Özellik seti ve veri kalitesi",
    "grup": "Yapay zekâ",
    "durum": "devam",
-   "yuzde": 88,
-   "yapilan": "Özellik seti sabitlendi (20 özellik, yalnızca alım anı bilgisi); sızıntı testleri (izinli sütun listesi, sonuçlar değişince özelliklerin değişmemesi); veri kalitesi raporu; temel çizgiler (hepsini kopyala, botun kararı, iki basit kural); CSV dışa aktarım (yz_veri.py); yeni özellik log_teyit (alım anında aynı token'ı alan farklı cüzdan sayısı, eski satırlar aynı tanımla geriye dolduruluyor); izlenen sinyalde 'bot kopyaladı' özelliği bilinmiyor sayılır (sızıntı önlemi); 18.11: 767 gerçek örnekle çalıştı. En etkili özellikler: cüzdan kazanma oranı (+), token yaşı (+), sahip sayısı (−), likidite ve piyasa değeri (+)",
-   "eksik": "Özellik önemlerinin haftalık izlenmesi; teyit özelliğinin katkısı (yeni veriyle)"
+   "yuzde": 92,
+   "yapilan": "Özellik seti sabitlendi (20 özellik, yalnızca alım anı bilgisi); sızıntı testleri (izinli sütun listesi, sonuçlar değişince özelliklerin değişmemesi); veri kalitesi raporu; temel çizgiler (hepsini kopyala, botun kararı, iki basit kural); CSV dışa aktarım (yz_veri.py); yeni özellik log_teyit (alım anında aynı token'ı alan farklı cüzdan sayısı, eski satırlar aynı tanımla geriye dolduruluyor); izlenen sinyalde 'bot kopyaladı' özelliği bilinmiyor sayılır (sızıntı önlemi); 18.11: 767 gerçek örnekle çalıştı. En etkili özellikler: cüzdan kazanma oranı (+), token yaşı (+), sahip sayısı (−), likidite ve piyasa değeri (+). 01.12: özellik önemlerinin haftalık izlenmesi — her gece sınamasında tüm özellik etkileri yz_onem_gecmis.jsonl'e eklenir; her haftanın son kaydı bir öncekiyle kıyaslanır (en etkili 5'in kaçı aynı, işareti dönen güçlü özellik, sıra uyumu, en büyük değişimler). Kayma varsa uygulamaya haftada bir kez bildirim düşer; rapor: calistir.sh yz_model.py onem. Yalnızca ölçüm: model kabulünü ve işlem kuralını değiştirmez",
+   "eksik": "İlk haftalık karşılaştırma (en az iki haftalık gece kaydı gerekir); teyit özelliğinin katkısı (yeni veriyle)"
   },
   {
    "kod": "N18",
@@ -275,9 +275,9 @@
    "ad": "Kişisel portföy ve risk",
    "grup": "Faz 2 · Çoklu platform",
    "durum": "devam",
-   "yuzde": 40,
-   "yapilan": "Üye başına sanal hesap (katılımdan itibaren sistem getirisi, zirve, düşüş, kâr payı gösterimi). Bağlı borsaların GERÇEK bakiyesi yalnızca okunarak gösteriliyor (borsa başına toplam USD, varlıklar; stablecoin=1 $, diğerleri borsanın güncel fiyatıyla).",
-   "eksik": "Her kullanıcının gerçek bakiyesine göre ayrı paper portföyü ve kendi risk ayarı (yalnızca sıkılaştırılabilir); kullanıcılar arası tam izolasyon."
+   "yuzde": 60,
+   "yapilan": "Üye başına sanal hesap (katılımdan itibaren sistem getirisi, zirve, düşüş, kâr payı gösterimi). Bağlı borsaların GERÇEK bakiyesi yalnızca okunarak gösteriliyor (borsa başına toplam USD, varlıklar; stablecoin=1 $, diğerleri borsanın güncel fiyatıyla). 5.27: her üyenin AYRI paper defteri (ayrı SQLite dosyası, kendi başlangıç değeri 10–10.000 USDC, bot yalnızca üye başlatınca çalışır). 01.12 (5.36): kişisel risk ayarı — işlem başına bakiye payı, en fazla açık pozisyon ve günlük zarar sınırı üyenin kendi hesabında YALNIZCA SIKILAŞTIRILABİLİR; üst sınır ana motorun o anki değeri (kurucu sistemi sıkılaştırırsa üye hesapları da kendiliğinden sıkılaşır, hiçbir üye hesabı sistemden gevşek çalışmaz), doğrulama sunucuda, ya hepsi ya hiçbiri, değişiklik geçmişi üyenin defterinde; sinyal yaşı gibi motor ayarları bilerek dışarıda (gecikmeli üyeleri durdurmasın). Uygulamada Hesabım ekranında 'Kişisel risk ayarın' kartı. İzolasyon testleri: bir üyenin ayarı ve işlemleri başka üyeyi ya da ana motoru etkilemiyor (/uye/risk, 13 test)",
+   "eksik": "Başlangıç değerinin bağlı borsadaki gerçek bakiyeden önerilmesi (şimdi elle seçiliyor); gerçek kullanımda geri bildirim; üye başına bildirim tercihleri"
   },
   {
    "kod": "N31",
@@ -373,7 +373,7 @@
  "meta": [
   {
    "label": "Kaynak",
-   "value": "Claude'un proje değerlendirmesi, 29.11.2026 08:30 (önceki: 22.11.2026). Yüzdeler tahmini; hiçbir aşama kabul kriterleri karşılanmadan tamamlandı sayılmaz. N16–N21: yapay zekâ seçim hattı. N23–N38: Faz 2 · çoklu platform (emanetsiz: para her zaman kullanıcının kendi borsa hesabında)."
+   "value": "Claude'un proje değerlendirmesi, 01.12.2026 (önceki: 29.11.2026). 01.12: N30 kişisel risk ayarı ve izolasyon, N17 haftalık özellik önemi izleme. Yüzdeler tahmini; hiçbir aşama kabul kriterleri karşılanmadan tamamlandı sayılmaz. N16–N21: yapay zekâ seçim hattı. N23–N38: Faz 2 · çoklu platform (emanetsiz: para her zaman kullanıcının kendi borsa hesabında)."
   }
  ]
 }

@@ -101,6 +101,15 @@ def calistir(kesif=None, analiz=None, now=None, denetim=None, liste=None, evm=No
             sonuc["yz_degisti"] = dict(onceki=o.split("(")[0].strip(), yeni=y.split("(")[0].strip())
     except Exception as e:
         sonuc["yz"] = f"çalışmadı: {type(e).__name__}"
+    try:                                        # N17: özellik önemi haftalık izleme; kayma her hafta için bir kez bildirilir
+        from nexora import onem_izle
+        r = onem_izle.haftalik(onem_izle.GECMIS)
+        sonuc["onem_hafta"] = onceki.get("onem_hafta")          # en son bildirilen hafta taşınır
+        if r["kayma"] and r["son_hafta"] != onceki.get("onem_hafta"):
+            sonuc["onem_kayma"] = dict(hafta=r["son_hafta"], onceki=r["onceki_hafta"], neden=r["karsilastirma"]["neden"])
+            sonuc["onem_hafta"] = r["son_hafta"]
+    except Exception as e:
+        sonuc["onem"] = f"okunamadı: {type(e).__name__}"
     try:                                        # keşif sonuç vermese de takip listesi her gün denetlenir
         sonuc["takip"] = (denetim or takip_denetimi)()
     except SystemExit as e:
