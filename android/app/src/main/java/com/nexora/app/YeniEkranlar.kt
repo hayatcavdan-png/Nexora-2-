@@ -42,7 +42,9 @@ import java.util.Calendar
 
 /*
  * 5.26.0 · Yeni arayüz (kullanıcı onaylı tasarım, 22.11.2026).
- * Üye: 4 sekme (Ana Sayfa · Cüzdanlar · İşlemler · Profil) + NEXO Asistan. Yalnızca Solana; borsalar üyeye görünmez.
+ * Üye: 4 sekme (Ana Sayfa · Cüzdanlar · İşlemler · Profil). Yalnızca Solana; borsalar üyeye görünmez.
+ * 5.37: ana sayfa "Kokpit" (yön B, mevcut renkler ve şeritler): hologram NEXO, motor kadranları, sinyal hunisi, günlük akış;
+ * NEXO Asistan ekranı ve ana sayfa BTC kartı kaldırıldı.
  * Yönetici: Profil'deki turuncu karttan açılan ayrı mod (turuncu şerit). Ölçümler, teşhis, sistem, borsalar burada.
  */
 
@@ -176,7 +178,7 @@ fun KucukKutu(baslik: String, deger: String, renk: Color, modifier: Modifier) {
 private val ARALIK = listOf("1S" to 3600.0, "1G" to 86400.0, "7G" to 604800.0, "30G" to 2592000.0)
 
 fun LazyListScope.uyeAnaSayfa(v: Veri, gizle: Boolean, gizleDegis: () -> Unit, aralik: String, aralikSec: (String) -> Unit,
-                             git: (String) -> Unit, nexoMetni: String?, url: String = "", key: String = "") {
+                             git: (String) -> Unit, url: String = "", key: String = "", durdur: () -> Unit = {}, devam: () -> Unit = {}) {
     item(key = "u_ust") {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -229,47 +231,7 @@ fun LazyListScope.uyeAnaSayfa(v: Veri, gizle: Boolean, gizleDegis: () -> Unit, a
             }
         }
     }
-    if (ikili) item(key = "u_paper") { PaperHesaplarKarti(v, url, key, gizle, gizleDegis, git) { MemeDetay(v, gizle, aralik, aralikSec, git) } }
-    item(key = "u_nexo") {
-        val simdi = System.currentTimeMillis() / 1000.0
-        val ref = degerAni(v.gecmis, simdi - 86400, v.baslangic)
-        val d24 = if (ref > 0) (v.toplam - ref) / ref * 100 else 0.0
-        val (ifade, poz, kural) = nexoDurum(v, d24, v.toplam - ref)
-        Row(Modifier.fillMaxWidth().belir().neonIsik(Nx.Nane, 22.dp).clip(RoundedCornerShape(22.dp)).background(Nx.Yuzey)
-            .clickable { git("asistan") }.padding(start = 4.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Nexo(74.dp, ifade, poz)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("NEXO", color = Nx.Metin, fontWeight = FontWeight.Black, fontFamily = Orbitron, fontSize = 15.sp)
-                    if (v.acilDurdurma) Text("  durduruldu", color = Nx.Kirmizi, fontSize = 12.sp)
-                    else { NabizNokta(Nx.Nane, 7.dp); Text("çalışıyor", color = Nx.Nane, fontSize = 12.sp) }
-                }
-                Text(nexoMetni ?: kural, color = Color(0xFFDDD9F0), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
-                AiYazi("Bana bir şey sor →", 12.sp, FontWeight.SemiBold)
-            }
-        }
-    }
-    if (ikili) item(key = "u_btc") { BtcOngoruKarti(url, key) }   // BTC öngörü (PAPER), /btc yalnızca kurucu
-    if (!ikili) item(key = "u_kutu") {
-        val kapanan = v.kapananlar
-        val bugunBas = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }.timeInMillis / 1000.0
-        val bugunKz = kapanan.filter { it.ts >= bugunBas }.sumOf { it.kz }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            KucukKutu("Açık işlem", "${v.pozisyonlar.size}", Nx.Metin, Modifier.weight(1f))
-            KucukKutu("Kazanma", v.basariOrani?.let { "%" + it.toInt() } ?: "—", Nx.Nane, Modifier.weight(1f))
-            KucukKutu("Bugün", if (gizle) "••" else isaretli(bugunKz), kzRenk(bugunKz), Modifier.weight(1f))
-        }
-    }
-    if (!ikili) item(key = "u_son_bas") {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Son hareketler", color = Nx.Metin, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton({ git("islemler") }) { Text("Tümü", color = Nx.Gok) }
-        }
-    }
-    val son = v.islemler.filter { it.karar == "KOPYALANDI" }.take(3)
-    if (!ikili && son.isEmpty()) item(key = "u_son_bos") { BilgiKutusu("Henüz kopyalanan işlem yok. NEXO uygun bir hamle bekliyor.") }
-    if (!ikili) items(son, key = { "us_" + it.ts + it.token + it.yon }) { i -> HareketSatiri(v, i) }
+    kokpit(v, git, durdur, devam)        // 5.37: Kokpit (yön B, mevcut renkler): hologram NEXO, kadranlar, huni, günlük, eylemler
 }
 
 @Composable
@@ -479,18 +441,6 @@ fun LazyListScope.uyeProfil(v: Veri, url: String, key: String, git: (String) -> 
             Text("Sistemi sanal parayla izliyorsun. Gerçek para kullanılmıyor.", color = Nx.Soluk, fontSize = 13.sp)
         }
     }
-    item(key = "up_nexo") {
-        Row(Modifier.fillMaxWidth().belir().neonIsik(Nx.Nane, 22.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF0E1F17))
-            .clickable { git("asistan") }.padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Nexo(54.dp, NexoIfade.KIRPMA, NexoPoz.SELAM)
-            Column(Modifier.weight(1f)) {
-                Text("NEXO Asistan", color = Nx.Metin, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text("Yapay zekâ: sonuçlarını sade dille anlatır", color = Nx.Nane, fontSize = 12.sp)
-            }
-            Icon(Icons.Filled.KeyboardArrowRight, null, tint = Nx.Nane)
-        }
-    }
     if (v.kurucu) item(key = "up_yon") {
         val t by rememberInfiniteTransition(label = "yon").animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "y")
         Row(Modifier.fillMaxWidth().belir().clip(RoundedCornerShape(22.dp)).background(Color(0xFF2A1C06))
@@ -542,91 +492,6 @@ private fun ProfilBasi(url: String, key: String, kurucu: Boolean) {
         Column {
             Text(ad, color = Nx.Metin, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(eposta.ifEmpty { if (Oturum.deger.isEmpty()) "Hesap girişi yapılmadı" else "…" }, color = Nx.Soluk, fontSize = 13.sp)
-        }
-    }
-}
-
-// ------------------------------------------------------------------ NEXO Asistan
-
-private data class Mesaj(val ben: Boolean, val metin: String)
-
-@Composable
-fun AsistanEkrani(url: String, key: String, geri: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val mesajlar = remember { mutableStateListOf<Mesaj>() }
-    var bekliyor by remember { mutableStateOf(true) }
-    var soru by remember { mutableStateOf("") }
-    var kalan by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(url, key) {
-        if (mesajlar.isNotEmpty()) return@LaunchedEffect
-        val m = try { JSONObject(withContext(Dispatchers.IO) { api(url, key, "/asistan", zamanAsimi = 60_000) }).optString("metin") }
-                catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (e: Exception) { if (e.message?.contains("40") == true) "Sunucu güncel değil ya da giriş yapılmadı." else "Şu an sunucuya ulaşamadım." }
-        mesajlar.add(Mesaj(false, m)); bekliyor = false
-    }
-    fun sor(s: String) {
-        val q = s.trim(); if (q.isEmpty() || bekliyor) return
-        mesajlar.add(Mesaj(true, q)); soru = ""; bekliyor = true
-        scope.launch {
-            val cevap = try {
-                val r = JSONObject(withContext(Dispatchers.IO) { api(url, key, "/uye/asistan", true, JSONObject().put("soru", q).toString(), 60_000) })
-                if (r.has("kalan")) kalan = r.optInt("kalan")
-                r.optString("metin")
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-              catch (e: Exception) { "Şu an cevap veremedim: ${e.message}" }
-            mesajlar.add(Mesaj(false, cevap)); bekliyor = false
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(geri) { Icon(Icons.Filled.ArrowBack, "Geri", tint = Nx.Metin) }
-            Text("NEXO Asistan", color = Nx.Metin, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = Orbitron)
-        }
-        Column(Modifier.fillMaxWidth().belir(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val h by rememberInfiniteTransition(label = "hale").animateFloat(0f, 1f, infiniteRepeatable(tween(1300), RepeatMode.Reverse), label = "h")
-            Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val r = size.minDimension / 2f
-                    drawCircle(Brush.radialGradient(listOf(Nx.Nane.copy(alpha = 0.18f + 0.14f * h), Color.Transparent), center, r), r)
-                    drawCircle(Nx.Yuzey, r * 0.86f)
-                    drawCircle(Nx.Nane.copy(alpha = 0.6f + 0.4f * h), r * 0.86f, style = Stroke(2.dp.toPx()))
-                    drawCircle(Nx.Gok.copy(alpha = 0.25f * h), r * 0.86f, style = Stroke(8.dp.toPx()))
-                }
-                Nexo(104.dp, if (bekliyor) NexoIfade.DUSUN else NexoIfade.KIRPMA, NexoPoz.SELAM)
-            }
-            Text("Sonuçlarını sade dille anlatırım. Tavsiye vermem, sadece açıklarım.", color = Nx.Soluk, fontSize = 13.sp)
-        }
-        mesajlar.forEachIndexed { i, m -> Balon(m, i == 0) }
-        if (bekliyor) Row(Modifier.clip(RoundedCornerShape(20.dp)).background(Nx.Yuzey).padding(horizontal = 18.dp, vertical = 14.dp)) { YaziyorNoktalari() }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Bu hafta nasıl gitti?", "Neden zarar ettik?").forEach { q ->
-                Text(q, color = Color(0xFFA5FAFF), fontSize = 13.sp, modifier = Modifier.neonIsik(Nx.Gok, 50.dp).clip(RoundedCornerShape(50))
-                    .clickable { sor(q) }.padding(horizontal = 14.dp, vertical = 10.dp))
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(soru, { soru = it.take(300) }, placeholder = { Text("NEXO'ya sor…") }, singleLine = true,
-                shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f))
-            IconButton({ sor(soru) }, enabled = !bekliyor && soru.isNotBlank(),
-                modifier = Modifier.size(52.dp).neonIsik(Nx.Nane, 16.dp).clip(RoundedCornerShape(16.dp)).background(Nx.Nane)) {
-                Icon(Icons.Filled.Send, "Gönder", tint = Nx.UstMetin)
-            }
-        }
-        if (kalan != null) Text("Bugün $kalan soru hakkın kaldı.", color = Nx.Soluk, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun Balon(m: Mesaj, ozet: Boolean) {
-    Row(Modifier.fillMaxWidth().belir(), horizontalArrangement = if (m.ben) Arrangement.End else Arrangement.Start) {
-        val sekil = if (m.ben) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
-        Column(Modifier.widthIn(max = 300.dp).clip(sekil).background(if (m.ben) Nx.Menekse else Nx.Yuzey)
-            .then(if (m.ben) Modifier else Modifier.border(1.dp, Color(0xFF1F7A4C), sekil)).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (ozet && !m.ben) Text("GÜNÜN ÖZETİ", color = Nx.Nane, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            var gorunen by remember(m.metin) { mutableStateOf(if (m.ben) m.metin else "") }
-            LaunchedEffect(m.metin) { if (!m.ben) for (i in 1..m.metin.length) { gorunen = m.metin.take(i); kotlinx.coroutines.delay(12) } }
-            Text(gorunen, color = if (m.ben) Color.White else Color(0xFFE9E6F7), fontSize = 14.sp, lineHeight = 20.sp)
         }
     }
 }

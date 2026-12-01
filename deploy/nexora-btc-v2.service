@@ -1,0 +1,10 @@
+[Unit]
+Description=NEXORA BTC rejim motoru v2 (PAPER: altı trend oyu, oynaklık ayarı, 20 puan bant; cbBTC sanal al/sat; BTC_V2=0 ile kapanır)
+
+[Service]
+Type=oneshot
+User=nexora
+WorkingDirectory=/opt/nexora/backend
+EnvironmentFile=/etc/nexora.env
+ExecStart=/usr/bin/python3 -u -m nexora.btc_v2
+TimeoutStartSec=300

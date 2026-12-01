@@ -1,0 +1,10 @@
+[Unit]
+Description=NEXORA BTC rejim v2 örneklem dışı sınaması (salt okunur geçmiş veri; btc_v2_sinama.json üretir, ana motoru belirler)
+
+[Service]
+Type=oneshot
+User=nexora
+WorkingDirectory=/opt/nexora/backend
+EnvironmentFile=/etc/nexora.env
+ExecStart=/usr/bin/python3 -u -m nexora.btc_v2 sina
+TimeoutStartSec=600

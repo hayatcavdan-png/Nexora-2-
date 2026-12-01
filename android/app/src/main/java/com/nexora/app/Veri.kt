@@ -97,6 +97,9 @@ class Veri {
     var bildirim by mutableStateOf<JSONObject?>(null)
     var ekosistemler by mutableStateOf<org.json.JSONArray?>(null)
     var radarOzet by mutableStateOf("")
+    var komuta by mutableStateOf<JSONObject?>(null)          // 5.37: ana ekran kokpit (/komuta); eski sunucuda null → yerel yedek
+    var komutaYok by mutableStateOf(false)                   // sunucu /komuta'yı tanımıyor (404): güncellenmemiş
+    var ardisikHata = 0                                      // art arda başarısız yenileme (tek kopma "bağlantı yok" sayılmaz)
     var eksikUclar by mutableStateOf(listOf<String>())
 
     /** Kapanan paper işlemlerin özeti. */
@@ -107,15 +110,20 @@ class Veri {
     var rol by mutableStateOf("kurucu")
     val kurucu get() = rol == "kurucu"
 
-    fun yukle(url: String, key: String) {
+    /** hepsi=false: yalnızca sık değişen uçlar (her 15 sn). Ağır ve yavaş değişen uçlar 60 sn'de bir ya da elle yenilemede istenir;
+     *  istenmeyen uçların önceki değeri ekranda kalır (5.37: mobil ağda 19 eşzamanlı istek bağlantıyı düşürüyordu). */
+    fun yukle(url: String, key: String, hepsi: Boolean = true) {
         val eksik = mutableListOf<String>()
         // 5.25.3: uçlar SIRAYLA değil AYNI ANDA istenir (toplam süre ≈ en yavaş uç, toplam değil)
         val agir = setOf("/rapor", "/cuzdanlar", "/kanit", "/hazirlik", "/defter", "/radar")
-        val yollar = listOf("/durum", "/portfoy", "/islemler", "/takip", "/gecmis", "/cuzdanlar", "/asamalar", "/rapor", "/saglik",
-                            "/defter", "/hazirlik", "/borsa", "/strateji", "/yonlendirici", "/kanit", "/bildirim", "/ekosistemler", "/radar")
+        val yavas = agir + setOf("/asamalar", "/borsa", "/strateji", "/yonlendirici", "/ekosistemler")
+        val tum = listOf("/durum", "/portfoy", "/islemler", "/takip", "/gecmis", "/cuzdanlar", "/asamalar", "/rapor", "/saglik",
+                         "/defter", "/hazirlik", "/borsa", "/strateji", "/yonlendirici", "/kanit", "/bildirim", "/ekosistemler", "/radar", "/komuta")
+        val yollar = if (hepsi) tum else tum.filter { it !in yavas }
         val havuz = java.util.concurrent.Executors.newFixedThreadPool(8)
-        val gelecek = yollar.associateWith { y -> havuz.submit<String> { api(url, key, y, zamanAsimi = if (y in agir) 25_000 else 10_000) } }
+        val gelecek = yollar.associateWith { y -> havuz.submit<String> { api(url, key, y, zamanAsimi = if (y in agir) 25_000 else 15_000) } }
         havuz.shutdown()
+        fun istendi(y: String) = y in gelecek
         fun al(y: String): String = try { gelecek.getValue(y).get() }
             catch (e: java.util.concurrent.ExecutionException) { throw (e.cause as? Exception) ?: e }
         val d = JSONObject(al("/durum"))
@@ -167,7 +175,7 @@ class Veri {
             gecmis = (0 until g.length()).map { val x = g.getJSONObject(it); Nokta2(x.optDouble("ts"), x.optDouble("deger")) }
         } catch (e: Exception) { eksik += "geçmiş" }
 
-        try {
+        if (istendi("/cuzdanlar")) try {
             val c = JSONObject(al("/cuzdanlar"))
             cuzdanOzet = c.optJSONObject("ozet") ?: JSONObject()
             val arr = c.getJSONArray("cuzdanlar")
@@ -184,7 +192,7 @@ class Veri {
             }
         } catch (e: Exception) { eksik += "cüzdanlar" }
 
-        try {
+        if (istendi("/asamalar")) try {
             val a = JSONObject(al("/asamalar"))
             asamaGuncelleme = a.str("guncelleme")
             val arr = a.getJSONArray("rows")
@@ -194,17 +202,19 @@ class Veri {
             }
         } catch (e: Exception) { eksik += "yol haritası" }
 
-        try { rapor = JSONObject(al("/rapor")) } catch (e: Exception) { eksik += "rapor" }
+        try { komuta = JSONObject(al("/komuta")); komutaYok = false }
+        catch (e: Exception) { eksik += "komuta"; if (e.message?.contains("404") == true) { komuta = null; komutaYok = true } }
+        if (istendi("/rapor")) try { rapor = JSONObject(al("/rapor")) } catch (e: Exception) { eksik += "rapor" }
         try { saglik = JSONObject(al("/saglik")) } catch (e: Exception) { eksik += "saglik" }
-        try { defter = JSONObject(al("/defter")) } catch (e: Exception) { eksik += "defter" }
-        try { hazirlik = JSONObject(al("/hazirlik")) } catch (e: Exception) { eksik += "hazırlık" }
-        try { borsa = JSONObject(al("/borsa")) } catch (e: Exception) { eksik += "borsa" }
-        try { strateji = JSONObject(al("/strateji")) } catch (e: Exception) { eksik += "strateji" }
-        try { yonlendirici = JSONObject(al("/yonlendirici")) } catch (e: Exception) { }
-        try { kanit = JSONObject(al("/kanit")) } catch (e: Exception) { }
+        if (istendi("/defter")) try { defter = JSONObject(al("/defter")) } catch (e: Exception) { eksik += "defter" }
+        if (istendi("/hazirlik")) try { hazirlik = JSONObject(al("/hazirlik")) } catch (e: Exception) { eksik += "hazırlık" }
+        if (istendi("/borsa")) try { borsa = JSONObject(al("/borsa")) } catch (e: Exception) { eksik += "borsa" }
+        if (istendi("/strateji")) try { strateji = JSONObject(al("/strateji")) } catch (e: Exception) { eksik += "strateji" }
+        if (istendi("/yonlendirici")) try { yonlendirici = JSONObject(al("/yonlendirici")) } catch (e: Exception) { }
+        if (istendi("/kanit")) try { kanit = JSONObject(al("/kanit")) } catch (e: Exception) { }
         try { bildirim = JSONObject(al("/bildirim")) } catch (e: Exception) { }
-        try { ekosistemler = JSONObject(al("/ekosistemler")).optJSONArray("ekosistemler") } catch (e: Exception) { eksik += "ekosistem" }
-        try {
+        if (istendi("/ekosistemler")) try { ekosistemler = JSONObject(al("/ekosistemler")).optJSONArray("ekosistemler") } catch (e: Exception) { eksik += "ekosistem" }
+        if (istendi("/radar")) try {
             val r = JSONObject(al("/radar"))
             radarOzet = r.str("ozet")
             val a = r.getJSONArray("tokenler")
