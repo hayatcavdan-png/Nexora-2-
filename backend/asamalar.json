@@ -194,8 +194,8 @@
    "ad": "Dil modeli yardımcıları",
    "grup": "Yapay zekâ",
    "durum": "devam",
-   "yuzde": 30,
-   "yapilan": "Planlandı (isteğe bağlı)20.11: Türkçe rapor yorumcusu hazır (yapay zekâ analizi kartı, Hyperliquid ve strateji teşhisi; Claude API, salt okunur, önbellek ve günlük sınır). ANTHROPIC_API_KEY girilince etkin; yoksa kural tabanlı özet",
+   "yuzde": 35,
+   "yapilan": "Planlandı (isteğe bağlı)20.11: Türkçe rapor yorumcusu hazır (yapay zekâ analizi kartı, Hyperliquid ve strateji teşhisi; Claude API, salt okunur, önbellek ve günlük sınır). ANTHROPIC_API_KEY girilince etkin; yoksa kural tabanlı özet. 01.12: sosyal nabız (Hyperliquid coin'leri için haber + sosyal medya özeti, Gemini + arama) gölgede ölçülüyor; sosyal risk vetosunun ön adımı (oy hakkı yok)",
    "eksik": "API anahtarı ve maliyet onayı (kullanıcı); sosyal risk vetosu (gölge A/B) sonraya"
   },
   {
@@ -302,9 +302,9 @@
    "ad": "Arayüz yenileme",
    "grup": "Faz 2 · Çoklu platform",
    "durum": "devam",
-   "yuzde": 72,
-   "yapilan": "5.5–5.7: Bugün kartı, pozisyon yaşı ve kapatma, animasyonları azalt. 5.8: ana sayfada ekosistem seçici (Tümü · Solana · BNB · Base · TON · DeFi; açılmayanlar 'yakında' ve aşama kodu), ana sayfa sadeleşti (Bugün, Portföy değeri, Ekosistemler); alt menü Ana Sayfa · Keşfet · Portföy · Karne · Profil; Bot ekranı Profil'e taşındı; acil durdurma Bugün kartında; yeni Karne sekmesi (Solana sonucu, hazırlık, stratejiler, borsa, yapay zekâ, risk bildirimi).; 5.24.0 sade düzen: beş sekme beş soru (Özet, Takip, İşlemler, Sonuçlar, Yönetim), ilk açılış rehberi, her sekmede amaç satırı; Hyperliquid ve Sistem Sağlığı ekranları",
-   "eksik": "Borsa bağlantı ekranı (N29 ile); ekosistem seçicinin veriyi süzmesi (N23 sonrası); gerçek telefonda kullanılabilirlik geri bildirimi"
+   "yuzde": 80,
+   "yapilan": "5.5–5.7: Bugün kartı, pozisyon yaşı ve kapatma, animasyonları azalt. 5.8: ana sayfada ekosistem seçici (Tümü · Solana · BNB · Base · TON · DeFi; açılmayanlar 'yakında' ve aşama kodu), ana sayfa sadeleşti (Bugün, Portföy değeri, Ekosistemler); alt menü Ana Sayfa · Keşfet · Portföy · Karne · Profil; Bot ekranı Profil'e taşındı; acil durdurma Bugün kartında; yeni Karne sekmesi (Solana sonucu, hazırlık, stratejiler, borsa, yapay zekâ, risk bildirimi).; 5.24.0 sade düzen: beş sekme beş soru (Özet, Takip, İşlemler, Sonuçlar, Yönetim), ilk açılış rehberi, her sekmede amaç satırı; Hyperliquid ve Sistem Sağlığı ekranları; 5.37 (01.12, sahip onaylı tasarım 2): ana sayfada NEXO'lu Canlı Komuta paneli (günün gerçekleşen K/Z'si, artı gün serisi, günlük zarar sınırına uzaklık, Solana/Hyperliquid/BTC motor halkaları, son hareketler, acil durdur), Haftanın nabzı (7 gün, en iyi işlem/trader, dikkat isteyen pozisyon, sinyal hunisi); NEXO Asistan ekranı ve büyük BTC kartı kaldırıldı",
+   "eksik": "Borsa bağlantı ekranı (N29 ile); gerçek telefonda kullanılabilirlik geri bildirimi (5.37 ana sayfa)"
   },
   {
    "kod": "N34",
@@ -356,24 +356,24 @@
    "ad": "Hyperliquid trader takibi (gölge)",
    "grup": "Faz 2 · Çoklu platform",
    "durum": "devam",
-   "yuzde": 65,
-   "yapilan": "20.11 (kullanıcı onayı): salt okunur ölçüm servisi nexora-hl. Liderlik tablosundan 40 trader (hesap ≥50 bin $, haftalık/aylık/tüm zaman kârı pozitif, aylık getiri %5–1000, yüksek frekans hariç; günlük yenilenir). Takip edilen cüzdan sıfırdan pozisyon açınca sanal pozisyon, gördüğümüz andaki orta fiyattan (taraf başı %0,065 ücret+kayma); kaynak kapatınca kapanır; 30 dk karşılaştırması, gecikme maliyeti, cüzdan bazında sonuç (teşhis [16]). Kaldıraç kopyalanmaz, fonlama hariç; uygulamada ayrı ekran (Profil > Hyperliquid Takibi, 5.21.0): özet, trader tablosu, son ölçümler; yapay zekâ analizi kartı (Claude ile yorum, ANTHROPIC_API_KEY ile etkin; yoksa kural tabanlı özet). Teşhis ekranına da yapay zekâ yorumu eklendi; 20.11 aşama 1 (gerçekçi ölçüm): emir defterinden dolum (100$, taker %0,045), saatlik fonlama, NET getiri; trader'ın kaldıracı ve tasfiye fiyatı; en kötü/en iyi an ve zarar durdur %3/%5/%10 karşılaştırması; uygulamada trader detayı (5.23.0); 27.11: açık ölçümler şu anki fiyatla (ücret dahil) değerlenip sıralamaya giriyor; PAPER kopya motoru (hl_paper): uygun trader (≥30 ölçüm, açıklar dahil ort > 0, kapanan net ort > 0) long/short açınca kopyalanır, 3x, pozisyon başı %5 teminat, en fazla 5 pozisyon, izole teminat ve tasfiye, defter fiyatı + taker ücreti + fonlama; ayrı 100 $ hesap; ölçülen gecikme maliyeti %0,03–0,07 (memecoin al-sat ~%2,5)",
-   "eksik": "Uygun trader henüz yok (29.11: en yakın adaylar 0x7fda 12 ölçüm, 0x8cc9 11 ölçüm); paper hesapta ≥30 kapanan işlem ve anlamlı sonuç; ancak ondan sonra gerçek para konuşulur"
+   "yuzde": 75,
+   "yapilan": "20.11 (kullanıcı onayı): salt okunur ölçüm servisi nexora-hl. Liderlik tablosundan 40 trader (hesap ≥50 bin $, haftalık/aylık/tüm zaman kârı pozitif, aylık getiri %5–1000, yüksek frekans hariç; günlük yenilenir). Takip edilen cüzdan sıfırdan pozisyon açınca sanal pozisyon, gördüğümüz andaki orta fiyattan (taraf başı %0,065 ücret+kayma); kaynak kapatınca kapanır; 30 dk karşılaştırması, gecikme maliyeti, cüzdan bazında sonuç (teşhis [16]). Kaldıraç kopyalanmaz, fonlama hariç; uygulamada ayrı ekran (Profil > Hyperliquid Takibi, 5.21.0): özet, trader tablosu, son ölçümler; yapay zekâ analizi kartı (Claude ile yorum, ANTHROPIC_API_KEY ile etkin; yoksa kural tabanlı özet). Teşhis ekranına da yapay zekâ yorumu eklendi; 20.11 aşama 1 (gerçekçi ölçüm): emir defterinden dolum (100$, taker %0,045), saatlik fonlama, NET getiri; trader'ın kaldıracı ve tasfiye fiyatı; en kötü/en iyi an ve zarar durdur %3/%5/%10 karşılaştırması; uygulamada trader detayı (5.23.0); 27.11: açık ölçümler şu anki fiyatla (ücret dahil) değerlenip sıralamaya giriyor; PAPER kopya motoru (hl_paper): uygun trader (≥30 ölçüm, açıklar dahil ort > 0, kapanan net ort > 0) long/short açınca kopyalanır, 3x, pozisyon başı %5 teminat, en fazla 5 pozisyon, izole teminat ve tasfiye, defter fiyatı + taker ücreti + fonlama; ayrı 100 $ hesap; ölçülen gecikme maliyeti %0,03–0,07 (memecoin al-sat ~%2,5). 01.12 (5.37, sahip onayı) yeniden kodlama: Trader DNA — liderlik tablosundan geniş aday havuzu (≤400), her trader'ın son 90 günlük dolumlarından kapanan pozisyonlar yeniden kurulup 0–100 puan (kâr faktörü, kazanma, aylık tutarlılık, en büyük düşüş, örnek, gecikme dayanımı); 20'den az işlem, 10 dk altı tutma, günde 200+ dolum ya da net zarar kopyalanamaz; günde 150 analiz, arka planda. Gölge yarış — takipteki her trader'a sanal 100 $ (ücret ve fonlama dahil NET). Kadro — deneniyor (DNA ≥ 70) → kopya (gölgede ≥ 10 işlem, artı, düşüş < %8) → elendi (düşüş > %12 ya da DNA < 55; 14 gün sonra yeniden); paper hesap artık YALNIZCA kadroda 'kopya' olanları kopyalar (eski ≥30 ölçüm kuralı 9 günde trader çıkarmamıştı). Sosyal nabız — coin başına Gemini + Google Arama özeti (3 saat önbellek, günde 24 arama, 429 geri çekilme) ve kalabalık konumu (fonlama, açık pozisyon) her ölçüme kaydediliyor, katkı raporu; oy hakkı yok. Uygulamada Trader Laboratuvarı (DNA · Yarış · Sosyal · Ölçüm)",
+   "eksik": "İlk DNA taraması ve kadroda ilk 'kopya' trader (gölgede ≥ 10 kapanan işlem gerekir); paper hesapta ≥30 kapanan işlem ve anlamlı sonuç; sosyal nabzın katkısı (30+ ölçüm); ancak ondan sonra gerçek para konuşulur"
   },
   {
    "kod": "N40",
    "ad": "BTC öngörü ve trend (paper)",
    "grup": "Genişleme",
    "durum": "devam",
-   "yuzde": 60,
-   "yapilan": "23–27.11: saatlik Gemini BTC öngörüsü ve cbBTC paper işlemi (Jupiter); 17 gösterge kuralı, duygu (Binance vadeli, Korku-Açgözlülük, HL uzmanları) ve haber kaynakları geçmiş veriyle sınandı: hiçbiri maliyet sonrası avantaj göstermedi, oy hakkı yok; gölge portföyler; günlük trend sınaması: SMA100 (2018–23'te seçildi) görülmemiş 2023–26'da +%184 / en büyük düşüş −%36 (BTC tutmak +%195 / −%53); SMA100 trend motoru paper'da çalışıyor (BTC_TREND=1), uygulamada BTC kartı",
-   "eksik": "Trend motorunun canlı paper sonucu (haftalar-aylar; kural seyrek işlem yapar); Gemini kaynak başına canlı isabet gözden geçirmesi (10.12); kanıtlanmayan göstergeler kapalı kalır"
+   "yuzde": 70,
+   "yapilan": "23–27.11: saatlik Gemini BTC öngörüsü ve cbBTC paper işlemi (Jupiter); 17 gösterge kuralı, duygu (Binance vadeli, Korku-Açgözlülük, HL uzmanları) ve haber kaynakları geçmiş veriyle sınandı: hiçbiri maliyet sonrası avantaj göstermedi, oy hakkı yok; gölge portföyler; günlük trend sınaması: SMA100 (2018–23'te seçildi) görülmemiş 2023–26'da +%184 / en büyük düşüş −%36 (BTC tutmak +%195 / −%53); SMA100 trend motoru paper'da çalışıyor (BTC_TREND=1), uygulamada BTC kartı. 01.12 (5.37, sahip onayı): saatlik Gemini öngörüsü artık alım yapmıyor (tahmin, puanlama ve gölge portföy sürüyor; açık pozisyon kapanabilir). Yeni rejim motoru v2: altı trend oyu (SMA50/100/200, 30/90/180 gün momentum), kademeli maruziyet, oynaklık ayarı (yıllık %45 hedef, kaldıraç yok), 20 puan bant; günde bir karar, cbBTC paper (Jupiter). Örneklem dışı sınama her gece (btc_v2_sinama.json): görülmemiş dönemde SMA100'ü riske göre geçerse ana motor v2, geçemezse SMA100. Uygulamada BTC Motoru ekranı (Motor · Karne · Kaynak · Günlük)",
+   "eksik": "v2'nin gerçek veriyle örneklem dışı sınama sonucu (sunucuda ilk gece); v2 ve SMA100'ün canlı paper sonucu (haftalar-aylar); Gemini kaynak başına canlı isabet gözden geçirmesi (10.12); kanıtlanmayan göstergeler kapalı kalır"
   }
  ],
  "meta": [
   {
    "label": "Kaynak",
-   "value": "Claude'un proje değerlendirmesi, 01.12.2026 (önceki: 29.11.2026). 01.12: N30 kişisel risk ayarı ve izolasyon, N17 haftalık özellik önemi izleme. Yüzdeler tahmini; hiçbir aşama kabul kriterleri karşılanmadan tamamlandı sayılmaz. N16–N21: yapay zekâ seçim hattı. N23–N38: Faz 2 · çoklu platform (emanetsiz: para her zaman kullanıcının kendi borsa hesabında)."
+   "value": "Claude'un proje değerlendirmesi, 01.12.2026 (önceki: 29.11.2026). 01.12: N30 kişisel risk ayarı ve izolasyon, N17 haftalık özellik önemi izleme; N39 Hyperliquid Trader Laboratuvarı, N40 BTC rejim v2, N33 yeni ana sayfa (5.37). Yüzdeler tahmini; hiçbir aşama kabul kriterleri karşılanmadan tamamlandı sayılmaz. N16–N21: yapay zekâ seçim hattı. N23–N38: Faz 2 · çoklu platform (emanetsiz: para her zaman kullanıcının kendi borsa hesabında)."
   }
  ]
 }

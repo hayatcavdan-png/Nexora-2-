@@ -1,0 +1,9 @@
+[Unit]
+Description=NEXORA BTC rejim v2: günlük mum kapanışından sonra (00:00 UTC) günde bir karar, gün içinde yeniden deneme
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:19:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

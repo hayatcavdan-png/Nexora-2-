@@ -8,11 +8,11 @@ from .dosya import json_oku, metin_oku, bayt_oku
 import json, os, sqlite3, subprocess, time
 
 BIRIMLER = ("nexora-sunucu", "nexora-takip", "nexora-piyasa", "nexora-bnb", "nexora-base", "nexora-hl")
-ZAMANLAYICI = ("nexora-kesif.timer", "nexora-yedek.timer", "nexora-bildirim.timer")
+ZAMANLAYICI = ("nexora-kesif.timer", "nexora-yedek.timer", "nexora-bildirim.timer", "nexora-btc-v2.timer")
 AD = {"nexora-sunucu": "Sunucu (uygulama)", "nexora-takip": "Solana takip", "nexora-piyasa": "Piyasa stratejileri",
       "nexora-bnb": "BNB takip", "nexora-base": "Base takip", "nexora-hl": "Hyperliquid ölçüm",
       "nexora-kesif.timer": "Gece keşfi (zamanlayıcı)", "nexora-yedek.timer": "Yedek (zamanlayıcı)",
-      "nexora-bildirim.timer": "Bildirim (zamanlayıcı)"}
+      "nexora-bildirim.timer": "Bildirim (zamanlayıcı)", "nexora-btc-v2.timer": "BTC rejim v2 (zamanlayıcı)"}
 KESINTI_SN = 90
 DUZELTME_TS = 1795182300          # 20.11.2026 13:45 UTC: pozisyonu yalnızca açan cüzdanın satışı kapatır
 DURUM_DOSYA = "saglik_durum.json"

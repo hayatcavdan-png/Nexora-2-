@@ -30,6 +30,8 @@ Anahtarlar `~/.nexora_env` dosyasında, yalnızca sizin okuyabileceğiniz izinle
 | `python yz_veri.py` | N17: etiketli veri kalitesi, temel çizgiler, CSV |
 | `python yz_model.py` | N18: seçim modeli (≥500 etiket); avantaj yoksa bunu söyler |
 | `python yz_model.py onem` | N17: özellik önemlerinin haftalık izlemesi (gece sınamasının kayıtlarından; kayma uyarısı) |
+| `python hl_takip.py kesif` | Hyperliquid: aday havuzu → Trader DNA → kadro → takip listesi (`dna W`, `kadro`, `sosyal` ayrıntı) |
+| `python -m nexora.btc_v2 sina` | BTC rejim v2'nin örneklem dışı sınaması (SMA100 ve BTC'yi tutmakla kıyas) |
 | `./nexora yedek` | Veritabanı ve cüzdan listelerinin yedeği (geri yükleme: `python yedek.py --geri DOSYA`) |
 
 ## Uygulama

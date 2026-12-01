@@ -1,0 +1,9 @@
+[Unit]
+Description=NEXORA BTC rejim v2 sınaması, günlük
+
+[Timer]
+OnCalendar=*-*-* 03:53:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
