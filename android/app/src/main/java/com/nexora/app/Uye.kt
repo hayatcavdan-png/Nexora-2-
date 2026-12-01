@@ -41,6 +41,7 @@ fun UyeEkrani(url: String, key: String, sp: SharedPreferences, kurucu: Boolean =
     var profil by remember { mutableStateOf<JSONObject?>(null) }
     var bakiye by remember { mutableStateOf<JSONObject?>(null) }
     var bot by remember { mutableStateOf<JSONObject?>(null) }          // 5.27: kendi hesabın ve bot durumu
+    var risk by remember { mutableStateOf<JSONObject?>(null) }         // 5.36 (N30): kişisel risk ayarı
     var botOnayGoster by remember { mutableStateOf(false) }
     var mesaj by remember { mutableStateOf("") }
     var mesgul by remember { mutableStateOf(false) }
@@ -64,7 +65,7 @@ fun UyeEkrani(url: String, key: String, sp: SharedPreferences, kurucu: Boolean =
         catch (e: Exception) {
             val m = e.message ?: ""
             if (m.contains("401") && oturum.isNotEmpty() && m.contains("oturum")) {            // süre doldu
-                oturum = ""; Oturum.deger = ""; sp.edit().remove("oturum").apply(); profil = null; bakiye = null; bot = null
+                oturum = ""; Oturum.deger = ""; sp.edit().remove("oturum").apply(); profil = null; bakiye = null; bot = null; risk = null
                 mesaj = "Oturum süresi doldu, tekrar giriş yapın."
             } else mesaj = if (m.contains("404")) "Sunucu güncel değil: sudo bash /opt/nexora/deploy/guncelle.sh" else m.removePrefix("HTTP ").substringAfter(": ", m)
         }
@@ -73,7 +74,7 @@ fun UyeEkrani(url: String, key: String, sp: SharedPreferences, kurucu: Boolean =
     fun yukle() {
         cagri("/uye/ben") { profil = JSONObject(it) }
         cagri("/uye/bakiye") { bakiye = JSONObject(it) }
-        cagri("/uye/bot") { bot = JSONObject(it) }
+        cagri("/uye/bot") { r -> bot = JSONObject(r); if (bot?.optBoolean("var") == true) cagri("/uye/risk") { risk = JSONObject(it) } }
         if (kurucu) cagri("/uye/borsa") { borsalar = JSONObject(it).optJSONArray("borsalar") }   // 5.26.0: borsalar üyeye görünmez
     }
     fun girisBitti(r: String) {
@@ -153,7 +154,7 @@ fun UyeEkrani(url: String, key: String, sp: SharedPreferences, kurucu: Boolean =
                     Text(p?.optString("eposta") ?: "…", color = Nx.Metin, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text("Paper hesabı · gerçek işlem kapalı", color = Nx.Soluk, fontSize = 12.sp)
                 }
-                TextButton({ cagri("/uye/cikis", true) { oturum = ""; Oturum.deger = ""; sp.edit().remove("oturum").apply(); profil = null; bakiye = null; bot = null } }) {
+                TextButton({ cagri("/uye/cikis", true) { oturum = ""; Oturum.deger = ""; sp.edit().remove("oturum").apply(); profil = null; bakiye = null; bot = null; risk = null } }) {
                     Text("Çıkış", color = Nx.Kirmizi)
                 }
             }
@@ -211,6 +212,13 @@ fun UyeEkrani(url: String, key: String, sp: SharedPreferences, kurucu: Boolean =
                 text = { Text("Botu kapatırsan açık pozisyonların son fiyattan kapanır. Kapanan pozisyonlar kâr/zarara yansır ve bot durur. Yeniden başlatana kadar yeni işlem açılmaz.") },
                 confirmButton = { TextButton({ botOnayGoster = false; cagri("/uye/bot", true, JSONObject().put("ac", false).put("onay", true)) { yukle() } }) { Text("Evet, kapat") } },
                 dismissButton = { TextButton({ botOnayGoster = false }) { Text("Vazgeç") } })
+        }
+
+        // ---- 5.36 (N30): kişisel risk ayarı (yalnızca sıkılaştırılabilir; üst sınır sistemin ayarı)
+        risk?.takeIf { it.optBoolean("var") }?.let { r ->
+            KisiselRiskKarti(r, mesgul,
+                kaydet = { g -> cagri("/uye/risk", true, g) { risk = JSONObject(it); mesaj = "Risk ayarın kaydedildi." } },
+                sifirla = { cagri("/uye/risk", true, JSONObject().put("sifirla", true)) { risk = JSONObject(it) } })
         }
 
         // ---- komisyon sonrası bakiye (kendi hesabın)
@@ -280,11 +288,56 @@ fun UyeEkrani(url: String, key: String, sp: SharedPreferences, kurucu: Boolean =
             GuvenlikKarti(mesgul,
                 parolaDegistir = { eski, yeni -> cagri("/uye/parola", true, JSONObject().put("eski", eski).put("yeni", yeni)) {
                     oturum = JSONObject(it).optString("oturum"); Kasa.yaz(sp, "oturum", oturum); Oturum.deger = oturum; mesaj = "Parola değişti. Diğer tüm cihazlarda oturum kapandı." } },
-                tumOturumlar = { cagri("/uye/oturumlari-kapat", true) { oturum = ""; Oturum.deger = ""; sp.edit().remove("oturum").apply(); profil = null; bakiye = null; bot = null; mesaj = "Tüm oturumlar kapatıldı. Tekrar giriş yapın." } })
+                tumOturumlar = { cagri("/uye/oturumlari-kapat", true) { oturum = ""; Oturum.deger = ""; sp.edit().remove("oturum").apply(); profil = null; bakiye = null; bot = null; risk = null; mesaj = "Tüm oturumlar kapatıldı. Tekrar giriş yapın." } })
             if (kurucu) BilgiKutusu("Sistem sunucuları (Helius, Jupiter) sizin adınıza ayrı anahtar gerektirmez. Borsa anahtarınızla şu an yalnızca bakiye okunur; uygulama emir göndermez ve para çekemez.")
         }
     }
 }
+
+/** N30: kişisel risk ayarı. Değerler yalnızca sıkılaştırılabilir: üst sınır sistemin (kurucu) o anki değeridir ve
+ *  doğrulama sunucudadır. Oranlar ekranda yüzde, sunucuya kesir (2,5 → 0.025) olarak gider. */
+@Composable
+private fun KisiselRiskKarti(r: JSONObject, mesgul: Boolean, kaydet: (JSONObject) -> Unit, sifirla: () -> Unit) {
+    val liste = r.optJSONArray("ayarlar") ?: return
+    NeonKart(Modifier.fillMaxWidth(), dolgu = Nx.DolguMor) {
+        Text("KİŞİSEL RİSK AYARIN", color = Nx.Soluk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("Yalnızca sıkılaştırabilirsin: hiçbir değer sistemin ayarından gevşek olamaz. Sistem sıkılaşırsa hesabın da kendiliğinden sıkılaşır.",
+             color = Nx.Soluk, fontSize = 11.sp, lineHeight = 15.sp)
+        Spacer(Modifier.height(8.dp))
+        for (i in 0 until liste.length()) {
+            val a = liste.getJSONObject(i)
+            val ad = a.optString("ad")
+            val oran = a.optString("tur") == "oran"
+            key(ad) {
+                var metin by remember(a.toString()) { mutableStateOf(riskGoster(a.optDouble("gecerli"), oran)) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(a.optString("etiket"), color = Nx.Metin, fontSize = 14.sp)
+                        val ek = if (a.isNull("kendi")) "" else " · senin ayarın"
+                        Text("Sistem ${riskMetin(a.optDouble("sistem"), oran)} · en az ${riskMetin(a.optDouble("en_dusuk"), oran)}$ek",
+                             color = Nx.Soluk, fontSize = 11.sp)
+                    }
+                    OutlinedTextField(metin, { metin = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6) },
+                                      label = { Text(if (oran) "%" else "adet") }, singleLine = true, modifier = Modifier.width(96.dp),
+                                      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    TextButton({
+                        val x = metin.replace(',', '.').toDoubleOrNull()
+                        if (x != null) kaydet(JSONObject().put(ad, if (oran) x / 100.0 else x.toInt()))
+                    }, enabled = !mesgul && metin.isNotEmpty()) { Text("Kaydet", color = Nx.Nane) }
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("Toplam risk sınırı %${riskGoster(r.optDouble("toplam_risk_pct") / 100.0, true)}: işlem başına pay × açık pozisyon bunu aşamaz.",
+             color = Nx.Soluk, fontSize = 11.sp, lineHeight = 15.sp)
+        TextButton(sifirla, enabled = !mesgul) { Text("Kendi ayarlarımı sil (sisteme eşitle)", color = Nx.Soluk) }
+    }
+}
+
+private fun riskMetin(x: Double, oran: Boolean): String = if (oran) "%" + riskGoster(x, true) else riskGoster(x, false)
+
+private fun riskGoster(x: Double, oran: Boolean): String =
+    if (oran) String.format(Locale.US, "%.2f", x * 100).trimEnd('0').trimEnd('.').replace('.', ',') else x.toInt().toString()
 
 @Composable
 private fun BaglantiKarti(b: JSONObject, mesgul: Boolean, kaydet: (String) -> Unit, sil: () -> Unit) {

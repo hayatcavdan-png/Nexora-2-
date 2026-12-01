@@ -180,7 +180,7 @@ def kesif_olayi(path, son):
 
 
 def gece_olaylari(path, son):
-    """Gece işinin (kesif_son.json) ek olayları: yapay zekâ kararı değişti, yeni terfi adayı."""
+    """Gece işinin (kesif_son.json) ek olayları: yapay zekâ kararı değişti, yeni terfi adayı, özellik önemi kayması (N17)."""
     try:
         with open(path) as f: k = json.load(f)
     except (OSError, ValueError):
@@ -191,6 +191,11 @@ def gece_olaylari(path, son):
     if yd:
         out.append(dict(id=f"y{int(ts)}", ts=ts + 0.001, tur="bilgi", baslik="Yapay zekâ modeli: karar değişti",
                         metin=f"{yd.get('onceki')} → {yd.get('yeni')}. Model işlemlere bağlı değil; ayrıntı: Günlük Rapor."))
+    ok = k.get("onem_kayma")
+    if ok:
+        out.append(dict(id=f"o{int(ts)}", ts=ts + 0.003, tur="bilgi", baslik="Yapay zekâ: özellik önemi kaydı",
+                        metin=f"{ok.get('onceki')} → {ok.get('hafta')}: {ok.get('neden')}. Model işlemlere bağlı değil; "
+                              "ayrıntı: calistir.sh yz_model.py onem"))
     ty = k.get("terfi_yeni") or []
     if ty:
         out.append(dict(id=f"p{int(ts)}", ts=ts + 0.002, tur="kesif", baslik=f"Yeni terfi adayı: {len(ty)} gölge cüzdan",

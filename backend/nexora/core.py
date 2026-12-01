@@ -48,6 +48,33 @@ AYARLANABILIR = dict(
 
 TOPLAM_RISK = 0.40           # pozisyon büyüklüğü x en fazla pozisyon bunu aşamaz (her ayar bileşiminde)
 
+
+def ayar_coz(k, v):
+    """Kayıtlı ham değeri (metin) ayarın türüne çevirir; ayarlanabilir değilse, bozuksa ya da izinli aralık dışındaysa None."""
+    if v is None or k not in AYARLANABILIR: return None
+    lo, hi, typ = AYARLANABILIR[k]
+    try:
+        x = typ(float(v))
+    except (TypeError, ValueError):
+        return None
+    return x if lo <= x <= hi else None
+
+
+def kayitli_sinirlar(path):
+    """Bir paper veritabanının geçerli ayarlanabilir sınırları (kayıtlı değer ya da varsayılan). Veritabanı SALT OKUNUR
+    açılır. Dosya yoksa varsayılanlar; okunamazsa OSError/sqlite3.Error yükselir (çağıran son bilinen değeri tutabilir)."""
+    d = {k: CFG[k] for k in AYARLANABILIR}
+    if not path or path == ":memory:" or not os.path.exists(path): return d
+    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    try:
+        satirlar = c.execute("SELECT k, v FROM state WHERE k LIKE 'ayar:%'").fetchall()
+    finally:
+        c.close()
+    for k, v in satirlar:
+        x = ayar_coz(k[5:], v)
+        if x is not None: d[k[5:]] = x
+    return d
+
 # Cüzdan seviyeleri (17.11.2026, kullanıcı onayı): kadronun ölçümüne göre cüzdan başına pozisyon ve büyüklük.
 # Büyüklük, kullanıcının max_pos_pct ayarı %2.5'in altına sıkılaştırılırsa aynı oranda küçülür. Toplam açık maliyet
 # portföyün TOPLAM_RISK oranını hiçbir durumda aşamaz.
@@ -131,8 +158,9 @@ class SemaHatasi(RuntimeError):
 
 
 class Paper:
-    def __init__(self, path=":memory:", kayma=None, ucret_orani=0.0, ekosistem="solana", start_cash=None, dagit=True):
+    def __init__(self, path=":memory:", kayma=None, ucret_orani=0.0, ekosistem="solana", start_cash=None, dagit=True, ust_sinir=None):
         self.path = path
+        self.ust_sinir = ust_sinir          # N30: üye hesabı için ayar -> ana motorun değeri (ya da None: kısıt yok)
         self.start_cash = float(start_cash) if start_cash is not None else CFG["start_cash"]   # 5.27: üye hesabı kendi başlangıcıyla
         self.dagit = dagit                  # False: üye hesabı; sinyal dağıtıcısını tetiklemez (sonsuz döngü olmasın)
         self.ekosistem = ekosistem          # N23: bu portföyün işlemleri hangi ekosisteme ait (eski kayıtlar 'solana')
@@ -181,17 +209,37 @@ class Paper:
     def _set(self, k, v):
         self.db.execute("INSERT OR REPLACE INTO state VALUES(?,?)", (k, str(v)))
 
+    def kendi_ayar(self, k):
+        """Bu defterde kayıtlı (izinli aralıkta) ayar değeri; kayıt yoksa ya da geçersizse None."""
+        return ayar_coz(k, self._get(f"ayar:{k}"))
+
+    def _kendi_limit(self, k):
+        x = self.kendi_ayar(k)
+        return CFG[k] if x is None else x
+
     def limit(self, k):
-        """Geçerli sınır: uygulamadan kaydedilmiş değer (izinli aralıkta ise), yoksa varsayılan."""
-        v = self._get(f"ayar:{k}")
-        if v is not None and k in AYARLANABILIR:
-            lo, hi, typ = AYARLANABILIR[k]
+        """Geçerli sınır: uygulamadan kaydedilmiş değer (izinli aralıkta ise), yoksa varsayılan.
+        N30: ust_sinir verilmişse (üye hesabı) sonuç, ana motorun o anki değerinden gevşek olamaz (küçük olan geçerli)."""
+        x = self._kendi_limit(k)
+        if self.ust_sinir is not None and k in AYARLANABILIR:
             try:
-                x = typ(float(v))
-                if lo <= x <= hi: return x
-            except ValueError:
-                pass
-        return CFG[k]
+                u = self.ust_sinir(k)
+            except Exception:            # ana motor okunamadı: üyenin kendi (zaten izinli aralıktaki) değeri geçerli
+                u = None
+            if u is not None: x = min(x, AYARLANABILIR[k][2](u))
+        return x
+
+    def ayar_sifirla(self, anahtarlar, kaynak="uygulama"):
+        """Kayıtlı ayarları siler (varsayılana döner); her silme ayar geçmişine yazılır."""
+        with self.lock:
+            for k in anahtarlar:
+                eski = self.kendi_ayar(k)
+                if eski is None: continue
+                self.db.execute("DELETE FROM state WHERE k=?", (f"ayar:{k}",))
+                self.db.execute("INSERT INTO ayar_gecmis(ts,ayar,eski,yeni,kaynak) VALUES(?,?,?,?,?)",
+                                (time.time(), k, str(eski), "varsayılan", kaynak))
+            self.db.commit()
+        return self.ayarlar()
 
     def cuzdan_seviyesi(self, wallet):
         """Seviye adı ya da None (seviye sistemi kapalı / elle işlem)."""
@@ -235,7 +283,7 @@ class Paper:
                              f"pozisyon sayısı en fazla %{100 * TOPLAM_RISK:.0f} olabilir")
         with self.lock:
             for k, x in temiz.items():
-                eski = self.limit(k)
+                eski = self._kendi_limit(k)          # kayıtlı değerle kıyas (üst sınırla kısılmış değerle değil)
                 if eski == x: continue
                 self._set(f"ayar:{k}", x)
                 self.db.execute("INSERT INTO ayar_gecmis(ts,ayar,eski,yeni,kaynak) VALUES(?,?,?,?,?)",

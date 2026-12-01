@@ -176,6 +176,7 @@ def degerlendir(veri, egitim_orani=0.7, bootstrap=1000, tohum=7, zorla=False, sa
     sonuc = dict(karar="avantaj var" if kabul else "avantaj bulunamadı", n=n, egitim=len(egt), sinama=len(sin),
                  esik=esik, secilen=len(sec), sinama_hepsi_ort=round(hepsi, 3), sinama_secili_ort=None if secili is None else round(secili, 3),
                  fark_guven_araligi=None if alt is None else [round(alt, 3), round(ust, 3)],
-                 brier=round(brier, 4), brier_taban=round(brier_taban, 4), kalibrasyon=kalib, agirliklar=m.agirliklar()[:10], kopya=kopya,
+                 brier=round(brier, 4), brier_taban=round(brier_taban, 4), kalibrasyon=kalib, agirliklar=m.agirliklar()[:10],
+                 tum_agirliklar=m.agirliklar(), kopya=kopya,                    # N17: haftalık önem izlemesi tümünü saklar
                  ileri=ileri, p_sahte=p_sahte)
     return sonuc, (m if kabul else None)

@@ -1,6 +1,7 @@
 """N18 · Seçim modeli: zamana göre eğit/sına, maliyet sonrası 'hepsini kopyala' ile karşılaştır.
 Çalıştır (backend klasöründe): python yz_model.py        # gece sınamasının kayıtlı raporu (anında)
                                 python yz_model.py yeni   # şimdi yeniden sına (sunucuda birkaç dakika sürer)
+                                python yz_model.py onem   # N17: özellik önemlerinin haftalık izlemesi (anında)
 En az 500 etiketli örnek gerekir (YZ_ZORLA=1 yalnızca deneme içindir; sonucu karar için kullanılmaz).
 Kabul edilirse model yz_model.json'a yazılır (N19 gölge kararı bunu kullanır). İşlem kuralını DEĞİŞTİRMEZ."""
 from nexora.dosya import json_oku, metin_oku, bayt_oku
@@ -10,6 +11,7 @@ RAPOR = "yz_model_rapor.txt"
 
 from nexora.ozellik import veri_seti
 from nexora.model import degerlendir
+from nexora import onem_izle
 
 
 def calistir(db, ufuk="kaynak", zorla=False, yol="yz_model.json"):
@@ -41,6 +43,13 @@ def calistir(db, ufuk="kaynak", zorla=False, yol="yz_model.json"):
         if os.path.exists(yol):
             L.append(f"Not: {yol} daha önce kabul edilmiş eski bir model. Yalnızca gölge karar ölçümü için kalır; "
                      "bugünkü sınamayı geçemediği için canlı filtreye (N20) önerilmez.")
+    if not zorla:                        # N17: her gece sınamasının özellik etkileri geçmişe eklenir (model dosyasının yanına)
+        gecmis = os.path.join(os.path.dirname(os.path.abspath(yol)), onem_izle.GECMIS)
+        try:
+            onem_izle.kaydet(s, gecmis)
+            L += [""] + onem_izle.satirlar(onem_izle.haftalik(gecmis))
+        except OSError:
+            pass
     metin = "\n".join(L)
     if not zorla:                        # rapor model dosyasının yanına yazılır (testler geçici klasör verir, canlı rapor bozulmaz)
         rapor = os.path.join(os.path.dirname(os.path.abspath(yol)), RAPOR)
@@ -53,6 +62,8 @@ def calistir(db, ufuk="kaynak", zorla=False, yol="yz_model.json"):
 
 
 if __name__ == "__main__":
+    if "onem" in sys.argv[1:]:
+        print("\n".join(onem_izle.satirlar(onem_izle.haftalik(onem_izle.GECMIS)))); sys.exit(0)
     if "yeni" not in sys.argv[1:] and os.path.exists(RAPOR) and os.getenv("YZ_ZORLA") != "1":
         print(metin_oku(RAPOR).rstrip()); print("\n(Gece sınamasının kayıtlı raporu. Şimdi yeniden sınamak için: yz_model.py yeni — birkaç dakika sürer)")
     else:

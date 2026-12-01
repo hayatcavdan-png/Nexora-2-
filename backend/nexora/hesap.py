@@ -6,9 +6,13 @@
   açılırken belirlenir.
 - Bot yalnızca üye "başlat" dediğinde o üye için sinyal işler.
 - Bot kapatılınca açık pozisyonlar son fiyattan kapatılır (onay zorunlu).
+- N30 kişisel risk ayarı: üye kendi hesabının risk sınırlarını (işlem başına pay, en fazla pozisyon, günlük zarar)
+  YALNIZCA SIKILAŞTIRABİLİR. Üst sınır, ana (ortak) motorun o anki geçerli değeridir; kurucu sistemi sıkılaştırırsa
+  üye hesapları da kendiliğinden sıkılaşır, hiçbir üye hesabı sistemden gevşek çalışmaz. Ayar yalnızca o üyenin
+  defterine (ayrı SQLite dosyası) yazılır ve değişiklik geçmişi orada tutulur; başka üyeyi etkilemez.
 """
 import os, sqlite3, threading, time
-from nexora.core import Paper
+from nexora.core import Paper, AYARLANABILIR, TOPLAM_RISK, kayitli_sinirlar
 
 BASLANGIC_MIN = 10.0
 BASLANGIC_MAX = 10000.0
@@ -16,6 +20,40 @@ DIZIN = os.getenv("NEXORA_HESAP_DIR", "nexora_hesap")
 
 _kilit = threading.Lock()
 _acik = {}          # uye_id -> Paper
+
+# N30: üyenin değiştirebildiği risk ayarları (hepsinde küçük değer = daha sıkı). Sinyal yaşı gibi motor ayarları
+# bilerek dışarıda: gecikmeli üyelerde sinyal yaşı GECIKME_SN kadar büyüktür, sıkılaştırmak tüm alımları durdurabilirdi.
+UYE_AYARLARI = ("max_pos_pct", "max_positions", "daily_loss_pct")
+ETIKET = dict(max_pos_pct="İşlem başına bakiye payı", max_positions="En fazla açık pozisyon", daily_loss_pct="Günlük zarar sınırı")
+SISTEM_ONBELLEK_SN = 30.0
+_sistem = {"ts": 0.0, "yol": None, "d": None}
+_sistem_kilit = threading.Lock()
+
+
+def sistem_sinirlari(now=None):
+    """Ana (ortak) motorun o anki geçerli sınırları; kısa süre önbellekte. Veritabanı okunamazsa son bilinen değer,
+    o da yoksa varsayılanlar (varsayılanlar zaten izinli üst sınırların içindedir)."""
+    yol = os.getenv("NEXORA_DB", "nexora_paper.db")
+    now = time.time() if now is None else now
+    with _sistem_kilit:
+        if _sistem["d"] is not None and _sistem["yol"] == yol and now - _sistem["ts"] < SISTEM_ONBELLEK_SN:
+            return dict(_sistem["d"])
+        try:
+            d = kayitli_sinirlar(yol)
+        except (OSError, sqlite3.Error):
+            if _sistem["d"] is not None and _sistem["yol"] == yol: return dict(_sistem["d"])
+            d = kayitli_sinirlar(None)
+        _sistem.update(ts=now, yol=yol, d=d)
+        return dict(d)
+
+
+def _ust_sinir(k):
+    """Üye defterinin limit() çağrısı için: yalnızca üye risk ayarlarında ana motorun değeri üst sınırdır."""
+    return sistem_sinirlari()[k] if k in UYE_AYARLARI else None
+
+
+def _bicim(k, v):
+    return str(int(v)) if AYARLANABILIR[k][2] is int else f"%{100 * v:g}"
 
 
 class HesapHatasi(ValueError):
@@ -52,7 +90,7 @@ def _hesap(uye):
         k = _kayit(uye)
         if not k:
             raise HesapHatasi("hesap yok")
-        p = Paper(os.path.join(DIZIN, f"uye_{int(uye)}.db"), start_cash=k["baslangic"], dagit=False)
+        p = Paper(os.path.join(DIZIN, f"uye_{int(uye)}.db"), start_cash=k["baslangic"], dagit=False, ust_sinir=_ust_sinir)
         _acik[uye] = p
         return p
 
@@ -206,6 +244,53 @@ def portfoy(uye):
     d["bot"] = durum(uye)["bot"]
     d["var"] = True
     return d
+
+
+def risk(uye):
+    """N30: üyenin kişisel risk ayarları. Her ayar için geçerli değer (kendi ayarı ile sistemin küçüğü), kendi kaydı,
+    sistemin değeri ve seçilebilecek aralık (üst sınır = sistemin değeri). Hesap yoksa var=False."""
+    sistem = sistem_sinirlari()
+    if not durum(uye)["var"]:
+        return {"var": False, "ayarlar": [], "toplam_risk_pct": round(100 * TOPLAM_RISK, 2), "gecmis": []}
+    p = _hesap(uye)
+    ayarlar = []
+    for k in UYE_AYARLARI:
+        lo, hi, typ = AYARLANABILIR[k]
+        ayarlar.append(dict(ad=k, etiket=ETIKET[k], tur="adet" if typ is int else "oran", gecerli=p.limit(k),
+                            kendi=p.kendi_ayar(k), sistem=sistem[k], en_dusuk=lo, en_yuksek=min(hi, sistem[k])))
+    with p.lock:
+        gecmis = [dict(r) for r in p.db.execute("SELECT ts, ayar, eski, yeni, kaynak FROM ayar_gecmis ORDER BY id DESC LIMIT 10")]
+    return {"var": True, "ayarlar": ayarlar, "toplam_risk_pct": round(100 * TOPLAM_RISK, 2), "gecmis": gecmis}
+
+
+def risk_degistir(uye, degisiklik):
+    """N30: üyenin risk ayarını değiştirir. Ya hepsi ya hiçbiri. Değer sistemin o anki değerinden büyük (gevşek) olamaz;
+    {"sifirla": true} kendi kayıtlarını siler (hesap yine sistemden gevşek olamaz)."""
+    if not durum(uye)["var"]:
+        raise HesapHatasi("önce botu başlatın: risk ayarı kendi hesabınıza yazılır")
+    if not isinstance(degisiklik, dict) or not degisiklik:
+        raise HesapHatasi("değişiklik yok")
+    p = _hesap(uye)
+    if "sifirla" in degisiklik:
+        if degisiklik != {"sifirla": True}:
+            raise HesapHatasi("sıfırlama tek başına gönderilir")
+        p.ayar_sifirla(UYE_AYARLARI, kaynak="uye")
+        return risk(uye)
+    sistem = sistem_sinirlari()
+    for k, v in degisiklik.items():
+        if k not in UYE_AYARLARI:
+            raise HesapHatasi(f"{k} kişisel hesapta değiştirilemez")
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise HesapHatasi(f"{ETIKET[k]}: sayı olmalı")
+        if v > sistem[k] + 1e-12:
+            raise HesapHatasi(f"{ETIKET[k]} sistemden gevşek olamaz: en fazla {_bicim(k, sistem[k])}")
+    try:
+        p.ayar_degistir(degisiklik, kaynak="uye")
+    except ValueError as e:
+        m = str(e)
+        for k in UYE_AYARLARI: m = m.replace(k, ETIKET[k])
+        raise HesapHatasi(m) from None
+    return risk(uye)
 
 
 def islemler(uye, limit=50):
