@@ -112,9 +112,9 @@ def _btc_halka():
     v2 = btc_v2.ozet()
     if v2["ana_motor"] == "v2" or not os.path.exists(os.getenv("BTC_TREND_DB", "nexora_btc_trend.db")):
         return dict(ana=v2["ana_motor"], maruziyet=v2.get("maruziyet"), kz_pct=v2.get("kz_pct"), tut_pct=v2.get("btc_tut_pct"),
-                    oy=v2.get("oy"), oy_sayisi=btc_v2.OY_SAYISI)
+                    oy=v2.get("oy"), oy_sayisi=btc_v2.OY_SAYISI, varlik=v2.get("varlik"))
     t = btc_trend_motor.ozet(Paper(os.getenv("BTC_TREND_DB", "nexora_btc_trend.db"), ekosistem="btc_trend", dagit=False))
-    return dict(ana="sma100", maruziyet=1.0 if t["piyasada"] else 0.0, kz_pct=t["kz_pct"], tut_pct=t["btc_tut_pct"])
+    return dict(ana="sma100", maruziyet=1.0 if t["piyasada"] else 0.0, kz_pct=t["kz_pct"], tut_pct=t["btc_tut_pct"], varlik=t["toplam"])
 
 
 def _komuta(uye_id=None):

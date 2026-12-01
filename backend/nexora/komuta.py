@@ -69,6 +69,7 @@ def _hl(yol, bas):
     try:
         poz = _q(c, "SELECT * FROM hlp_poz WHERE durum='acik' OR kapanis_ts >= ? OR acilis_ts >= ? ORDER BY id", (bas, bas))
         kopya = len(_q(c, "SELECT wallet FROM hl_kadro WHERE durum='kopya'"))
+        nakit = next((r["v"] for r in _q(c, "SELECT v FROM hlp_durum WHERE k='nakit'")), None)
     finally:
         c.close()
     gunluk = {}
@@ -76,7 +77,8 @@ def _hl(yol, bas):
         if p["durum"] == "kapandi" and p["kapanis_ts"]:
             g = gun_bas(p["kapanis_ts"]); gunluk[g] = gunluk.get(g, 0.0) + (p["pnl"] or 0.0)
     pct = lambda p, k: k / p["teminat"] * 100 if p["teminat"] else 0.0
-    return dict(gunluk=gunluk, kopya=kopya,
+    varlik = None if nakit is None else nakit + sum((p["teminat"] or 0) + (p["anlik_pnl"] or 0) for p in poz if p["durum"] == "acik")
+    return dict(gunluk=gunluk, kopya=kopya, varlik=varlik,
                 acik=[dict(token=p["coin"], wallet=p["wallet"], kz=p["anlik_pnl"] or 0.0, pct=pct(p, p["anlik_pnl"] or 0.0),
                            yon=p["yon"]) for p in poz if p["durum"] == "acik"],
                 kapanan=[dict(token=p["coin"], wallet=p["wallet"], ts=p["kapanis_ts"], kz=p["pnl"] or 0.0, pct=pct(p, p["pnl"] or 0.0),
@@ -146,12 +148,14 @@ def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=Non
         zs = dict(limit_pct=round(100 * gunluk_limit, 2), kayip_pct=round(100 * kayip, 2), uzaklik_pct=round(100 * (1 - kullanilan)))
 
     durdu = s["st"].get("kill") == "1"
-    motorlar = [dict(kod="solana", ad="Solana", acik=len(s["acik"]), kapasite=maks_poz, bugun=hesap_bugun["solana"],
+    try: sol_varlik = round(float(s["st"].get("cash")) + sum(x["deger"] for x in s["acik"]), 4)
+    except (TypeError, ValueError): sol_varlik = None
+    motorlar = [dict(kod="solana", ad="Solana", acik=len(s["acik"]), kapasite=maks_poz, bugun=hesap_bugun["solana"], varlik=sol_varlik,
                      durum="durduruldu" if durdu else "çalışıyor")]
     if h is not None:
         from nexora.hl_paper import MAKS_POZ
         motorlar.append(dict(kod="hl", ad="Hyperliquid", acik=len(h["acik"]), kapasite=MAKS_POZ, bugun=hesap_bugun["hl"], kopya=h["kopya"],
-                             durum="çalışıyor"))
+                             varlik=None if h["varlik"] is None else round(h["varlik"], 4), durum="çalışıyor"))
     if btc:
         motorlar.append(dict(kod="btc", ad="BTC rejim" if btc.get("ana") == "v2" else "BTC trend", **btc, durum="çalışıyor"))
 

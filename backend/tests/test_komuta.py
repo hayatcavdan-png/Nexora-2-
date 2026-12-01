@@ -60,6 +60,8 @@ class KomutaTests(Ortam):
         self.assertEqual(o["zarar_siniri"]["kayip_pct"], 0.0); self.assertEqual(o["zarar_siniri"]["uzaklik_pct"], 100)
         self.assertEqual([m["kod"] for m in o["motorlar"]], ["solana", "hl", "btc"]); self.assertEqual(o["calisan"], 3)
         self.assertEqual(o["motorlar"][1]["kopya"], 1); self.assertEqual(o["motorlar"][0]["kapasite"], 8)
+        self.assertAlmostEqual(o["motorlar"][0]["varlik"], 96.0 + 4.0)                     # nakit + açık değer
+        self.assertAlmostEqual(o["motorlar"][1]["varlik"], 100.0 + 5 - 0.2)                 # HL nakit + teminat + anlık K/Z
         self.assertAlmostEqual(o["bugun"]["acik_kz"], (4.0 - 5.0) + (-0.2) + (0.0005 * 100000 - 49), places=6)
 
     def test_akis_haftalik_ve_huni(self):

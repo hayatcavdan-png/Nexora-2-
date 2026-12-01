@@ -43,7 +43,8 @@ import java.util.Calendar
 /*
  * 5.26.0 · Yeni arayüz (kullanıcı onaylı tasarım, 22.11.2026).
  * Üye: 4 sekme (Ana Sayfa · Cüzdanlar · İşlemler · Profil). Yalnızca Solana; borsalar üyeye görünmez.
- * 5.37: ana sayfada NEXO'lu Canlı Komuta paneli + Haftanın nabzı; NEXO Asistan ekranı ve ana sayfa BTC kartı kaldırıldı.
+ * 5.37: ana sayfa "Kokpit" (yön B, mevcut renkler ve şeritler): hologram NEXO, motor kadranları, sinyal hunisi, günlük akış;
+ * NEXO Asistan ekranı ve ana sayfa BTC kartı kaldırıldı.
  * Yönetici: Profil'deki turuncu karttan açılan ayrı mod (turuncu şerit). Ölçümler, teşhis, sistem, borsalar burada.
  */
 
@@ -230,18 +231,7 @@ fun LazyListScope.uyeAnaSayfa(v: Veri, gizle: Boolean, gizleDegis: () -> Unit, a
             }
         }
     }
-    if (ikili) item(key = "u_paper") { PaperHesaplarKarti(v, url, key, gizle, gizleDegis, git) { MemeDetay(v, gizle, aralik, aralikSec, git) } }
-    item(key = "u_komuta") { KomutaPaneli(v, git, durdur, devam) }      // 5.37: NEXO'lu Canlı Komuta (tasarım 2)
-    item(key = "u_hafta") { HaftaNabziKarti(v) }                          // 5.37: eski BTC kartının yeri
-    item(key = "u_son_bas") {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Son hareketler", color = Nx.Metin, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton({ git("islemler") }) { Text("Tümü", color = Nx.Gok) }
-        }
-    }
-    val son = v.islemler.filter { it.karar == "KOPYALANDI" }.take(3)
-    if (son.isEmpty()) item(key = "u_son_bos") { BilgiKutusu("Henüz kopyalanan işlem yok. NEXO uygun bir hamle bekliyor.") }
-    items(son, key = { "us_" + it.ts + it.token + it.yon }) { i -> HareketSatiri(v, i) }
+    kokpit(v, git, durdur, devam)        // 5.37: Kokpit (yön B, mevcut renkler): hologram NEXO, kadranlar, huni, günlük, eylemler
 }
 
 @Composable
