@@ -2,6 +2,8 @@ package com.nexora.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
@@ -132,7 +134,7 @@ fun LazyListScope.grupDetay(g: Grup, d: UcDurum, kurucu: Boolean, geri: () -> Un
         CamKart(vurgu = g.r1, vurgu2 = g.r2) {
             Text("Toplam portföy değeri", color = Nx.Soluk, fontSize = 12.5.sp)
             SayanSayi(x.optDouble("deger", 0.0), { v6Para(it) }) { Text(it, color = Nx.Metin, fontSize = 32.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron) }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((ad, k) in listOf("Gün" to "gunluk", "Hafta" to "haftalik", "Ay" to "aylik")) {
                     val p = x.optJSONObject(k)?.dbl("pct")
                     V6Cip("$ad ${v6Yuzde(p)}", v6Renk(p))
