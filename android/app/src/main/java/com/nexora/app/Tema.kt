@@ -42,36 +42,36 @@ import java.util.Locale
 /** NEXORA teması (5.26.0, yeni arayüz): gece moru zemin, menekşe ana renk, neon camgöbeği ve neon yeşil vurgular.
  *  (Eski adlar korunur: Nane = neon yeşil, Gok = neon camgöbeği, Mor = açık menekşe.) */
 object Nx {
-    val Zemin = Color(0xFF0E0B1F)
-    val Yuzey = Color(0xFF15122B)
-    val Yuzey2 = Color(0xFF1C1736)
-    val Cizgi = Color(0xFF2A2350)
-    val Nane = Color(0xFF39FF88)          // neon yeşil: kazanç, "çalışıyor"
-    val Gok = Color(0xFF2EF2FF)           // neon camgöbeği: bağlantılar, seçili menü, grafik
-    val Lila = Color(0xFFA78BFA)
+    val Zemin = Color(0xFF030712)
+    val Yuzey = Color(0xFF10182F)
+    val Yuzey2 = Color(0xFF101B35)
+    val Cizgi = Color(0xFF30436B)
+    val Nane = Color(0xFF00F58A)          // neon yeşil: kazanç, "çalışıyor"
+    val Gok = Color(0xFF00E5FF)           // neon camgöbeği: bağlantılar, seçili menü, grafik
+    val Lila = Color(0xFFA855F7)
     val Menekse = Color(0xFF7C3AED)       // ana kart ve düğmeler
-    val Kehribar = Color(0xFFFFC24D)
-    val Turuncu = Color(0xFFF59E0B)       // yönetici modu
+    val Kehribar = Color(0xFFFFB800)
+    val Turuncu = Color(0xFFFFB800)       // yönetici modu
     val Mor = Lila
     val MorKoyu = Menekse
     val MorAcik = Color(0xFFC4B5FD)
-    val Pembe = Color(0xFFFF3EA5)
+    val Pembe = Color(0xFFE040FB)
     val Camgobegi = Gok
-    val Mavi = Color(0xFF3B82F6)
+    val Mavi = Color(0xFF2563EB)
     val Yesil = Nane
     val Limon = Color(0xFFA7FFC9)
-    val Kirmizi = Color(0xFFFB7185)
+    val Kirmizi = Color(0xFFFF4567)
     val Sari = Kehribar
-    val Metin = Color(0xFFF5F3FF)
-    val Soluk = Color(0xFFA7A3C2)
+    val Metin = Color(0xFFF5F7FF)
+    val Soluk = Color(0xFFA0ACC5)
     val UstMetin = Color(0xFF04210F)      // neon yeşil zemin üstündeki koyu yazı
-    val Kahraman = Color(0xFF1C1736)
+    val Kahraman = Color(0xFF101B35)
     val SeciliZemin = Color(0xFF2A1F55)
     val AiRenkler = listOf(Gok, Lila, Pembe, Nane)
-    val Kenar = Brush.linearGradient(listOf(Color(0xFF3B2F73), Color(0xFF241E45)))
+    val Kenar = Brush.linearGradient(listOf(Color(0xFF6544A0), Color(0xFF25476B)))
     val KenarParlak = Brush.linearGradient(AiRenkler)
     val KenarYesil = Brush.linearGradient(listOf(Color(0xFF1F7A4C), Color(0xFF145A38)))
-    val DolguMor = Brush.linearGradient(listOf(Color(0xFF1C1736), Color(0xFF15122B)))
+    val DolguMor = Brush.linearGradient(listOf(Color(0xFF101B35), Color(0xFF10182F)))
 }
 
 val NxRenkler = darkColorScheme(
@@ -92,7 +92,7 @@ fun kzRenk(x: Double): Color = if (x > 0.004) Nx.Yesil else if (x < -0.004) Nx.K
 /** Kart ilk göründüğünde yumuşakça yükselerek belirir (yalnızca çizim katmanı: yeniden düzen hesaplanmaz). */
 fun Modifier.belir(): Modifier = composed {
     val a = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { a.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { a.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
     graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 36f; val s = 0.97f + 0.03f * a.value; scaleX = s; scaleY = s }
 }
 
@@ -119,15 +119,15 @@ fun Modifier.aiKenar(kose: Dp, kalinlik: Dp = 1.5.dp): Modifier = composed {
 /** Neon kenarlı kart. Parlak (yapay zekâ) kenar verilirse kenar akar. */
 @Composable
 fun NeonKart(modifier: Modifier = Modifier, kenar: Brush = Nx.Kenar, dolgu: Brush? = null, icerik: @Composable ColumnScope.() -> Unit) {
-    val sekil = RoundedCornerShape(24.dp)
+    val sekil = RoundedCornerShape(18.dp)
     val parlak = kenar === Nx.KenarParlak
     Column(
         modifier
             .belir()
             .clip(sekil)
-            .background(dolgu ?: Brush.linearGradient(listOf(Nx.Yuzey, Nx.Yuzey)))
-            .then(if (parlak) Modifier.aiKenar(24.dp) else Modifier.border(1.dp, kenar, sekil))
-            .padding(18.dp),
+            .background(dolgu ?: Brush.linearGradient(listOf(Nx.Yuzey2, Nx.Zemin)))
+            .then(if (parlak) Modifier.aiKenar(18.dp) else Modifier.border(1.dp, kenar, sekil))
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = icerik,
     )
@@ -136,9 +136,9 @@ fun NeonKart(modifier: Modifier = Modifier, kenar: Brush = Nx.Kenar, dolgu: Brus
 /** Sade kart (ince kenar). */
 @Composable
 fun Kart(modifier: Modifier = Modifier, icerik: @Composable ColumnScope.() -> Unit) {
-    val sekil = RoundedCornerShape(20.dp)
+    val sekil = RoundedCornerShape(16.dp)
     Column(
-        modifier.belir().clip(sekil).background(Nx.Yuzey.copy(alpha = 0.92f)).border(1.dp, Nx.Cizgi, sekil).padding(16.dp),
+        modifier.belir().clip(sekil).background(Nx.Yuzey.copy(alpha = 0.92f)).border(1.dp, Nx.Cizgi, sekil).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = icerik,
     )
