@@ -40,7 +40,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {   // BiometricPr
 
 // 5.26.0 yeni arayüz: üyenin 4 sekmesi + ayrı yönetici modu (yalnızca kurucu; turuncu şerit, alt menü yok)
 private val ANA_SEKMELER = setOf("ana", "cuzdanlar", "islemler", "profil", "gruplar", "ai")
-private val YONETICI = setOf("yonetici", "yon_gruplar", "yon_ai", "yon_ayar", "karne", "kesfet", "portfoy", "bot", "sistem", "hl", "rapor", "yol", "hazir", "takip")
+private val YONETICI = setOf("yonetici", "yon_btc", "yon_ayarlar", "yon_gruplar", "yon_ai", "yon_ayar", "karne", "kesfet", "portfoy", "bot", "sistem", "hl", "rapor", "yol", "hazir", "takip")
 private val ALT_EKRAN = mapOf("rapor" to "Günlük Rapor", "yol" to "Yol Haritası", "takip" to "Takip Edilen Cüzdanlar", "uye" to "Hesabım", "hazir" to "Hazırlık Karnesi",
                                     "hl" to "Hyperliquid Takibi", "hlana" to "Hyperliquid", "sistem" to "Sistem Sağlığı", "ayarlar" to "Ayarlar",
                                     "btc" to "BTC Motoru")
@@ -201,7 +201,7 @@ fun App() {
     }
     LaunchedEffect(key, url) { while (true) { yukleSessiz(); delay(15_000) } }
     fun ust(e: String) = when (e) {
-        "yonetici" -> "profil"; in YONETICI -> "yonetici"; "uye", "ayarlar" -> "profil"; else -> "ana" }
+        "yonetici" -> "profil"; "yon_btc" -> "yon_gruplar"; "yon_ayarlar" -> "yon_ayar"; in YONETICI -> "yonetici"; "uye", "ayarlar" -> "profil"; else -> "ana" }
     BackHandler(enabled = ekran != "ana") { ekran = if (ekran in ANA_SEKMELER) "ana" else ust(ekran) }
 
     if (acilis) { AcilisEkrani { acilis = false }; return }
@@ -254,9 +254,9 @@ fun App() {
                     "cuzdanlar" -> item(key = "cz") { KopyaCuzdanlarEkrani(url, key) }
                     "islemler" -> uyeIslemler(v, islemFiltre) { islemFiltre = it }
                     "profil" -> uyeProfil(v, url, key) { ekran = it }
-                    "btc" -> if (v.kurucu) item(key = "btc") { BtcDetayEkrani(url, key) } else item(key = "btc_yok") { BilgiKutusu("BTC motoru yalnızca kurucuya açık.") }
+                    "btc", "yon_btc" -> if (v.kurucu) item(key = "btc") { BtcDetayEkrani(url, key) } else item(key = "btc_yok") { BilgiKutusu("BTC motoru yalnızca kurucuya açık.") }
                     "uye" -> item(key = "uye") { UyeEkrani(url, key, sp, v.kurucu) { cekYenile() } }
-                    "ayarlar" -> {
+                    "ayarlar", "yon_ayarlar" -> {
                         item(key = "ayarlar") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             AyarlarEkrani(v, url, key, bildirim, { acik ->
                                 if (acik && android.os.Build.VERSION.SDK_INT >= 33 &&
