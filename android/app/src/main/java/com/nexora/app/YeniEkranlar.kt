@@ -259,10 +259,14 @@ fun KopyaCuzdanlarEkrani(url: String, key: String) {
     var veri by remember { mutableStateOf<JSONObject?>(null) }
     var hata by remember { mutableStateOf("") }
     var sekme by remember { mutableIntStateOf(0) }
-    LaunchedEffect(url, key) {
+    var tetik by remember { mutableIntStateOf(0) }
+    var yukleniyor by remember { mutableStateOf(false) }
+    LaunchedEffect(url, key, tetik) {
+        yukleniyor = true; hata = ""
         try { veri = JSONObject(withContext(Dispatchers.IO) { api(url, key, "/kopya-ozet", zamanAsimi = 25_000) }); hata = "" }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { hata = if (e.message?.contains("40") == true) "Sunucu güncel değil ya da oturum yok (Profil › Hesabım)." else "Yüklenemedi: ${e.message}" }
+        catch (e: Exception) { hata = if (e.message?.contains("40") == true) "Sunucu güncel değil ya da oturum yok (Profil › Hesabım)." else if (e is java.net.SocketTimeoutException) "Sunucu zamanında yanıt vermedi. Yeniden deneyin." else "Yüklenemedi: ${e.message}" }
+        finally { yukleniyor = false }
     }
     val liste = veri?.optJSONArray("kopyalanan")
     val n = liste?.length() ?: 0
@@ -272,10 +276,14 @@ fun KopyaCuzdanlarEkrani(url: String, key: String) {
             Text("Kopyaladığımız Solana trader'ları. Her biri bir karneyle seçildi.", color = Nx.Soluk, fontSize = 14.sp)
         }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nx.Yuzey).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Hap("Kopyalanan · $n", sekme == 0, Modifier.weight(1f)) { sekme = 0 }
-            Hap("Deneniyor · ${veri?.optInt("deneniyor") ?: 0}", sekme == 1, Modifier.weight(1f)) { sekme = 1 }
+            Hap("Kopyalanan · ${if (veri == null) "—" else n.toString()}", sekme == 0, Modifier.weight(1f)) { sekme = 0 }
+            Hap("Deneniyor · ${veri?.optInt("deneniyor")?.toString() ?: "—"}", sekme == 1, Modifier.weight(1f)) { sekme = 1 }
         }
-        if (hata.isNotEmpty()) Text(hata, color = Nx.Kirmizi, fontSize = 13.sp)
+        if (hata.isNotEmpty()) {
+            Text(hata, color = Nx.Kirmizi, fontSize = 13.sp)
+            if (veri != null) Text("Son başarılı veri; güncel olmayabilir.", color = Nx.Kehribar, fontSize = 12.sp)
+            TextButton({ tetik++ }, enabled = !yukleniyor) { Text("Tekrar dene") }
+        }
         if (veri == null && hata.isEmpty()) Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { YaziyorNoktalari() }
         if (sekme == 1) {
             BilgiKutusu("Deneniyor: karnesi iyi çıkan yeni trader'lar önce gölgede (sanal olarak bile para koymadan) izlenir. " +
