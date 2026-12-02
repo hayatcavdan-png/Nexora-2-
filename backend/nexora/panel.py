@@ -314,6 +314,26 @@ def olaylar(paper_path, tracker_path, son=0.0, limit=20, now=None, kesif_path=No
 SUNUCU_BASLANGIC = time.time()
 
 
+def kaynak_olcumleri():
+    """Linux host memory and CPU load; unavailable measurements remain null."""
+    ram = cpu = None
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            m = {line.split(":")[0]: int(line.split()[1]) for line in f if ":" in line}
+        total, available = m["MemTotal"], m["MemAvailable"]
+        if total > 0 and 0 <= available <= total:
+            ram = dict(dolu_pct=round(100 * (total-available)/total, 1),
+                       toplam_gb=round(total*1024/1e9, 2))
+    except (OSError, ValueError, KeyError, IndexError):
+        pass
+    try:
+        load = os.getloadavg()[0]
+        cpu = dict(yuk_1dk=round(load, 2), mantiksal_cpu=os.cpu_count())
+    except (OSError, AttributeError):
+        pass
+    return cpu, ram
+
+
 def saglik(paper_path, tracker_path, yedek_dizin="yedekler", now=None):
     """Sistem sağlığı (N6): takip süreci, WebSocket, son sinyal, disk, veritabanı boyutu ve son yedek."""
     import glob, shutil
@@ -350,7 +370,9 @@ def saglik(paper_path, tracker_path, yedek_dizin="yedekler", now=None):
         disk = None
     boyut = lambda f: round(os.path.getsize(f) / 1e6, 2) if f and os.path.exists(f) else None
     takip_durum = "yok" if nabiz is None else ("çalışıyor" if now - nabiz < NABIZ_SURE else "durdu")
+    cpu, ram = kaynak_olcumleri()
     return dict(
+        cpu=cpu, ram=ram,
         sunucu_calisma_sn=round(now - SUNUCU_BASLANGIC),
         takip=takip_durum, takip_nabiz_once_sn=None if nabiz is None else round(now - nabiz),
         takip_calisma_sn=round(now - takip["baslangic"]) if takip and takip.get("baslangic") else None,
