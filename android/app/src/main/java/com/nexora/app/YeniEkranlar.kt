@@ -494,28 +494,36 @@ private fun ProfilBasi(url: String, key: String, kurucu: Boolean) {
 
 fun LazyListScope.yoneticiPaneli(v: Veri, url: String, key: String, git: (String) -> Unit) {
     item(key = "yp_bas") {
-        Column(Modifier.belir()) {
-            Text("Kontrol paneli", color = Nx.Metin, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Ölçümler, teşhis, sistem ve bot ayarları. Üyeler bu bölümü görmez.", color = Nx.Soluk, fontSize = 13.sp)
+        NeonKart(Modifier.fillMaxWidth(), kenar = Nx.KenarParlak, dolgu = Brush.linearGradient(listOf(Nx.Yuzey2, Nx.Zemin))) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Logo(22.sp)
+                    Text("OPERASYON MERKEZİ", color = Nx.Gok, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    Etiket("YÖNETİCİ", Nx.Kehribar)
+                    CanliHap(v) { git("sistem") }
+                }
+                Nexo(100.dp, NexoIfade.ODAK, NexoPoz.SERBEST)
+            }
         }
     }
     item(key = "yp_durum") {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f).belir().clip(RoundedCornerShape(20.dp)).background(Color(0xFF111B2E)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Bot", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (v.acilDurdurma) Text("Durduruldu", color = Nx.Kirmizi, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    else { NabizNokta(Nx.Nane, 7.dp); Text("Çalışıyor", color = Nx.Nane, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-                }
-                Text("${v.takipCuzdanlar.count { it.durum == "aktif" }} cüzdan takipte", color = Color(0xFF94A3B8), fontSize = 12.sp)
+        val k = v.komuta
+        val toplam = k?.optJSONObject("toplam")?.optDouble("deger")?.takeIf { it.isFinite() }
+        val gun = k?.optJSONObject("bugun")?.optDouble("kz")?.takeIf { it.isFinite() }
+        val hafta = k?.optJSONObject("hafta")?.optDouble("toplam")?.takeIf { it.isFinite() }
+        NeonKart(Modifier.fillMaxWidth(), dolgu = Nx.DolguMor) {
+            Text("TOPLAM PAPER PORTFÖY", color = Nx.Soluk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(toplam?.let { "$" + usd(it) } ?: "—", color = Nx.Metin, fontSize = 32.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KucukKutu("Bugün", gun?.let { isaretli(it) } ?: "—", gun?.let { kzRenk(it) } ?: Nx.Soluk, Modifier.weight(1f))
+                KucukKutu("Hafta", hafta?.let { isaretli(it) } ?: "—", hafta?.let { kzRenk(it) } ?: Nx.Soluk, Modifier.weight(1f))
             }
-            Column(Modifier.weight(1f).belir().clip(RoundedCornerShape(20.dp)).background(Color(0xFF111B2E)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Gerçek pilot", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                Text("Kapalı", color = Color(0xFFFCD34D), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("Sunucuda: gercek_pilot.py durum", color = Color(0xFF94A3B8), fontSize = 12.sp)
-            }
+            Satir("Solana botu", if (!v.bagli) "Bağlantı yok" else if (v.acilDurdurma) "Durduruldu" else "Acil durdurma kapalı", if (!v.bagli) Nx.Kehribar else if (v.acilDurdurma) Nx.Kirmizi else Nx.Gok)
+            Satir("Aktif cüzdan", if (v.bagli && v.takipCuzdanlar.isNotEmpty()) v.takipCuzdanlar.count { it.durum == "aktif" }.toString() else "—")
+            Button(onClick = { git("bot") }, colors = NxButonRenk(), modifier = Modifier.fillMaxWidth()) { Text("Bot ve risk kontrolleri") }
         }
     }
+    item(key = "yp_groups") { V6Gruplar(v, true, git) }
     if (v.bagli) item(key = "yp_tut") { TutarlilikKarti(url, key) }
     item(key = "yp_grid") {
         val araclar = listOf(
@@ -526,8 +534,8 @@ fun LazyListScope.yoneticiPaneli(v: Veri, url: String, key: String, git: (String
             araclar.chunked(3).forEach { satir ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     satir.forEach { (id, ad, alt) ->
-                        Column(Modifier.weight(1f).belir().tiklaZipla { git(id) }.clip(RoundedCornerShape(18.dp)).background(Color(0xFF111B2E))
-                            .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(18.dp)).heightIn(min = 92.dp).padding(10.dp),
+                        Column(Modifier.weight(1f).belir().tiklaZipla { git(id) }.clip(RoundedCornerShape(18.dp)).background(Nx.Yuzey)
+                            .border(1.dp, Nx.Cizgi, RoundedCornerShape(18.dp)).heightIn(min = 92.dp).padding(10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
                             Box(Modifier.size(10.dp).clip(CircleShape).background(Nx.Turuncu))
                             Text(ad, color = Color(0xFFF1F5F9), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -539,7 +547,7 @@ fun LazyListScope.yoneticiPaneli(v: Veri, url: String, key: String, git: (String
         }
     }
     if (v.asamalar.isNotEmpty()) item(key = "yp_asama") {
-        Column(Modifier.fillMaxWidth().belir().clip(RoundedCornerShape(20.dp)).background(Color(0xFF111B2E)).clickable { git("yol") }.padding(16.dp),
+        Column(Modifier.fillMaxWidth().belir().clip(RoundedCornerShape(20.dp)).background(Nx.Yuzey).clickable { git("yol") }.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Süren aşamalar", color = Color(0xFF94A3B8), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             v.asamalar.filter { it.durum == "devam" }.sortedByDescending { it.yuzde }.take(4).forEach { a ->
@@ -548,7 +556,7 @@ fun LazyListScope.yoneticiPaneli(v: Veri, url: String, key: String, git: (String
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row { Text(a.ad, color = Color(0xFFF1F5F9), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                           Text("%${a.yuzde}", color = Color(0xFF94A3B8), fontSize = 13.sp) }
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1E293B))) {
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Nx.Cizgi)) {
                         Box(Modifier.fillMaxWidth(dolum.value).fillMaxHeight().clip(RoundedCornerShape(50)).background(Nx.Turuncu))
                     }
                 }
