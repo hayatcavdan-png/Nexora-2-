@@ -106,8 +106,15 @@ fun SistemEkrani(url: String, key: String) {
                     Box(Modifier.fillMaxWidth((dolu / 100).toFloat()).fillMaxHeight().background(if (dolu >= 90) Nx.Kirmizi else if (dolu >= 75) Nx.Kehribar else Nx.Gok))
                 }
                 SatirKV("Boş disk", disk?.optDouble("bos_gb")?.takeIf { it.isFinite() }?.let { "$it GB" } ?: "—")
-                SatirKV("CPU", "Sunucu ölçümü yok")
-                SatirKV("RAM", "Sunucu ölçümü yok")
+                val cpu = p.optJSONObject("cpu")
+                val yuk = cpu?.optDouble("yuk_1dk")?.takeIf { it.isFinite() && it >= 0 }
+                SatirKV("CPU yükü (1 dk)", yuk?.toString() ?: "—")
+                SatirKV("Mantıksal CPU", cpu?.optInt("mantiksal_cpu")?.takeIf { it > 0 }?.toString() ?: "—")
+                val ram = p.optJSONObject("ram")?.optDouble("dolu_pct")?.takeIf { it.isFinite() && it in 0.0..100.0 }
+                SatirKV("RAM kullanımı", ram?.let { yuzde(it) } ?: "—")
+                if (ram != null) Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Nx.Cizgi)) {
+                    Box(Modifier.fillMaxWidth((ram / 100).toFloat()).fillMaxHeight().background(if (ram >= 90) Nx.Kirmizi else if (ram >= 75) Nx.Kehribar else Nx.Gok))
+                }
                 SatirKV("Paper veritabanı", "${p.optDouble("paper_db_mb")} MB")
                 SatirKV("Son yedek", if (p.isNull("son_yedek_once_sn")) "—" else "${p.optLong("son_yedek_once_sn") / 3600} sa önce")
             }
