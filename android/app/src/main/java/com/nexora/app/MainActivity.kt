@@ -33,14 +33,14 @@ import org.json.JSONObject
 class MainActivity : androidx.fragment.app.FragmentActivity() {   // BiometricPrompt FragmentActivity ister
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0E0B1F.toInt()))
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF030712.toInt()))
         setContent { MaterialTheme(colorScheme = NxRenkler) { Surface(color = Nx.Zemin) { App() } } }
     }
 }
 
 // 5.26.0 yeni arayüz: üyenin 4 sekmesi + ayrı yönetici modu (yalnızca kurucu; turuncu şerit, alt menü yok)
-private val ANA_SEKMELER = setOf("ana", "cuzdanlar", "islemler", "profil")
-private val YONETICI = setOf("yonetici", "karne", "kesfet", "portfoy", "bot", "sistem", "hl", "rapor", "yol", "hazir", "takip")
+private val ANA_SEKMELER = setOf("ana", "cuzdanlar", "islemler", "profil", "gruplar", "ai")
+private val YONETICI = setOf("yonetici", "yon_gruplar", "yon_ai", "yon_ayar", "karne", "kesfet", "portfoy", "bot", "sistem", "hl", "rapor", "yol", "hazir", "takip")
 private val ALT_EKRAN = mapOf("rapor" to "Günlük Rapor", "yol" to "Yol Haritası", "takip" to "Takip Edilen Cüzdanlar", "uye" to "Hesabım", "hazir" to "Hazırlık Karnesi",
                                     "hl" to "Hyperliquid Takibi", "hlana" to "Hyperliquid", "sistem" to "Sistem Sağlığı", "ayarlar" to "Ayarlar",
                                     "btc" to "BTC Motoru")
@@ -225,7 +225,7 @@ fun App() {
     AiArkaplan()
     Scaffold(containerColor = Color.Transparent,
              topBar = { if (yonetici) YoneticiSeridi(ekran == "yonetici", { ekran = "yonetici" }) { ekran = "profil" } },
-             bottomBar = { if (!yonetici) UyeAltMenu(menuSecili) { ekran = it } }) { pad ->
+             bottomBar = { if (yonetici && v.kurucu) V6AltMenu(ekran, true) { ekran = it } else V6AltMenu(menuSecili, false) { ekran = it } }) { pad ->
         PullToRefreshBox(isRefreshing = yenileniyor, onRefresh = { cekYenile() }, modifier = Modifier.padding(pad).fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -248,6 +248,9 @@ fun App() {
                     // ---- üye görünümü
                     "ana" -> uyeAnaSayfa(v, gizle, { gizle = !gizle; sp.edit().putBoolean("gizle", gizle).apply() }, aralik, { aralik = it },
                                          { ekran = it }, url, key, { durdurOnay = true }, { komut("/devam") })
+                    "gruplar", "yon_gruplar" -> item(key = "v6_groups") { V6Gruplar(v, yonetici) { ekran = it } }
+                    "ai", "yon_ai" -> item(key = "v6_ai") { V6Ai(v, yonetici) { ekran = it } }
+                    "yon_ayar" -> item(key = "v6_settings") { V6Yonetim { ekran = it } }
                     "cuzdanlar" -> item(key = "cz") { KopyaCuzdanlarEkrani(url, key) }
                     "islemler" -> uyeIslemler(v, islemFiltre) { islemFiltre = it }
                     "profil" -> uyeProfil(v, url, key) { ekran = it }
