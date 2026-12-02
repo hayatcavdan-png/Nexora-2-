@@ -180,12 +180,15 @@ private val ARALIK = listOf("1S" to 3600.0, "1G" to 86400.0, "7G" to 604800.0, "
 fun LazyListScope.uyeAnaSayfa(v: Veri, gizle: Boolean, gizleDegis: () -> Unit, aralik: String, aralikSec: (String) -> Unit,
                              git: (String) -> Unit, url: String = "", key: String = "", durdur: () -> Unit = {}, devam: () -> Unit = {}) {
     item(key = "u_ust") {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Logo(20.sp)
-                Text(if (v.kurucu && url.isNotBlank()) "Paper kopya işlem" else "Solana kopya işlem", color = Nx.Soluk, fontSize = 12.sp, modifier = Modifier.padding(start = 2.dp))
+        NeonKart(Modifier.fillMaxWidth(), kenar = Nx.KenarParlak, dolgu = Nx.DolguMor) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Logo(22.sp)
+                    Text("PAPER PORTFÖYÜM", color = Nx.Gok, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    CanliHap(v) { git("islemler") }
+                }
+                Nexo(88.dp, NexoIfade.GULUS, NexoPoz.SELAM)
             }
-            CanliHap(v) { git("islemler") }     // 5.38: zil yerine canlılık etiketi (son yenilemeden geçen saniye)
         }
     }
     val ikili = v.kurucu && url.isNotBlank()     // 5.35.0: kurucu ana sayfası iki paper hesap kutusuyla başlar
@@ -197,16 +200,13 @@ fun LazyListScope.uyeAnaSayfa(v: Veri, gizle: Boolean, gizleDegis: () -> Unit, a
         val sure = (ARALIK.firstOrNull { it.first == aralik } ?: ARALIK[1]).second
         val bas = degerAni(v.gecmis, simdi - sure, v.baslangic)
         val pencere = listOf(Nokta2(simdi - sure, bas)) + v.gecmis.filter { it.ts > simdi - sure }
-        val dalga by rememberInfiniteTransition(label = "dalga").animateFloat(0f, 1f, infiniteRepeatable(tween(4000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "d")
-        Column(Modifier.fillMaxWidth().belir().neonIsik(Nx.Gok, 28.dp).clip(RoundedCornerShape(28.dp)).background(Nx.Menekse)
-            .drawWithContent {
-                drawCircle(Color(0xFF8B5CF6), size.width * 0.22f, Offset(size.width * 0.92f, size.height * (0.08f - 0.03f * dalga)))
-                drawCircle(Color(0xFF6D28D9), size.width * 0.16f, Offset(size.width * 0.72f, size.height * 1.02f))
-                drawContent()
-            }.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().belir().clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(Nx.Yuzey2, Nx.Zemin)))
+            .border(1.dp, Nx.Gok.copy(alpha = .55f), RoundedCornerShape(22.dp))
+            .padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Solana memecoin · sanal bakiye (paper)", color = Color(0xFFEDE9FE), fontSize = 13.sp, modifier = Modifier.weight(1f))
-                IconButton(gizleDegis, Modifier.size(32.dp)) {
+                IconButton(gizleDegis, Modifier.size(48.dp)) {
                     Icon(if (gizle) Icons.Filled.Lock else Icons.Filled.Search, "Gizle", tint = Color(0xFFEDE9FE), modifier = Modifier.size(18.dp))
                 }
             }
@@ -219,13 +219,22 @@ fun LazyListScope.uyeAnaSayfa(v: Veri, gizle: Boolean, gizleDegis: () -> Unit, a
                 Text("K/Z " + (if (gizle) "••" else isaretli(v.kz) + "$"), color = Color(0xFFEDE9FE), fontSize = 13.sp,
                      modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF6D28D9)).padding(horizontal = 10.dp, vertical = 5.dp))
             }
-            DegerGrafigi(pencere, bas, Modifier.fillMaxWidth().height(150.dp))
+            if (!gizle && v.gecmis.isNotEmpty()) DegerGrafigi(pencere, bas, Modifier.fillMaxWidth().height(150.dp))
+            else Text(if (gizle) "Grafik gizlendi" else "Geçmiş veri bekleniyor", color = Nx.Soluk, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ARALIK.forEach { (ad, _) -> Hap(ad, ad == aralik, Modifier.weight(1f), secRenk = Nx.Gok) { aralikSec(ad) } }
             }
         }
     }
-    anaPanorama(v, ikili, git, durdur, devam)   // 5.38: fiyat şeridi, toplam değer, Solana · HL radar · BTC rejim kartları, Bugün (NEXO yok)
+    if (!gizle) anaPanorama(v, ikili, git, durdur, devam)
+    item(key = "v6_member_shortcuts") {
+        NeonKart(Modifier.fillMaxWidth()) {
+            Baslik("Hızlı erişim")
+            listOf("gruplar" to "İşlem grupları", "cuzdanlar" to "Kopya cüzdanlar", "ai" to "NEXORA AI", "islemler" to "İşlem geçmişi").forEach { (id, ad) ->
+                Button(onClick = { git(id) }, modifier = Modifier.fillMaxWidth(), colors = NxGriButon()) { Text(ad) }
+            }
+        }
+    }
 }
 
 @Composable
