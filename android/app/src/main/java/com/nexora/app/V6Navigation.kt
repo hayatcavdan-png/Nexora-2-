@@ -1,5 +1,10 @@
 package com.nexora.app
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -61,13 +66,18 @@ fun V6Gruplar(v: Veri, admin: Boolean, git: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Baslik("İşlem Grupları", "Bağımsız paper işlem merkezleri")
         val motors = if (v.kurucu) v.komuta?.optJSONArray("motorlar") else null
-        listOf(Triple("solana", "Solana", Nx.Lila), Triple("hl", "Hyperliquid", Nx.Gok), Triple("btc", "BTC", Nx.Kehribar)).forEach { (code, name, color) ->
+        if (admin && v.kurucu) V6SermayeRisk(v)
+        listOf(Triple("solana", "Solana", Nx.Lila), Triple("hl", "Hyperliquid", Nx.Nane), Triple("btc", "BTC", Nx.Kehribar)).forEach { (code, name, color) ->
             val data = motors?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.optString("kod") == code } }
             NeonKart(Modifier.fillMaxWidth(), dolgu = Brush.linearGradient(listOf(color.copy(alpha = .13f), Nx.Yuzey))) {
                 Text(name, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 if (v.kurucu) {
                     Satir("Paper değer", data?.optDouble("varlik")?.takeIf { it.isFinite() }?.let { "$" + usd(it) } ?: "—")
                     Satir("Günlük K/Z", data?.optDouble("bugun")?.takeIf { it.isFinite() }?.let { isaretli(it) } ?: "—")
+                    val acik = data?.optDouble("acik")?.takeIf { it.isFinite() && it >= 0 }?.toInt()
+                    val kapasite = data?.optDouble("kapasite")?.takeIf { it.isFinite() && it > 0 }?.toInt()
+                    Satir("Açık pozisyon", acik?.let { if (kapasite != null) "$it / $kapasite" else it.toString() } ?: "—")
+                    if (acik != null && kapasite != null) V6Cubuk((acik.toFloat() / kapasite).coerceIn(0f, 1f), color)
                     Satir("Durum", data?.optString("durum")?.takeIf { it.isNotBlank() } ?: "Veri bekleniyor")
                 } else Text(if (code == "solana") "Kendi paper işlemleriniz" else "Üye erişimi henüz desteklenmiyor.", color = Nx.Soluk)
                 if (v.kurucu || code == "solana") Button(onClick = { git(when(code) { "solana" -> if(admin) "portfoy" else "islemler"; "hl" -> if(admin) "hl" else "hlana"; else -> "btc" }) }, colors = NxButonRenk()) { Text("İşlem merkezi") }
@@ -98,5 +108,67 @@ fun V6Yonetim(git: (String) -> Unit) {
         listOf("bot" to "Bot ve risk yönetimi", "sistem" to "Sistem sağlığı", "yol" to "Geliştirme aşamaları", "karne" to "Performans karnesi", "ayarlar" to "Uygulama ayarları").forEach { (id, label) ->
             Button(onClick = { git(id) }, modifier = Modifier.fillMaxWidth(), colors = NxGriButon()) { Text(label) }
         }
+    }
+}
+
+
+@Composable
+private fun V6Cubuk(pay: Float, renk: Color) {
+    Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(Nx.Cizgi)) {
+        Box(Modifier.fillMaxWidth(pay.coerceIn(0f, 1f)).fillMaxHeight().background(renk))
+    }
+}
+
+@Composable
+private fun V6SermayeRisk(v: Veri) {
+    val arr = v.komuta?.optJSONArray("motorlar")
+    val gruplar = listOf(Triple("solana", "Solana", Nx.Lila), Triple("hl", "Hyperliquid", Nx.Nane), Triple("btc", "BTC", Nx.Kehribar))
+    val degerler = gruplar.map { (kod, _, _) ->
+        arr?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { it.optString("kod") == kod } }
+            ?.optDouble("varlik")?.takeIf { it.isFinite() && it >= 0 }
+    }
+    val tam = degerler.all { it != null }
+    val toplam = degerler.filterNotNull().sum()
+    NeonKart(Modifier.fillMaxWidth()) {
+        Baslik("Sermaye dağılımı", "Paper portföy değeri · USD")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(116.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                    val w = 12.dp.toPx()
+                    drawCircle(Nx.Cizgi, radius = size.minDimension / 2 - w / 2, style = Stroke(w))
+                    if (tam && toplam > 0) {
+                        var start = -90f
+                        degerler.forEachIndexed { i, d ->
+                            val sweep = ((d ?: 0.0) / toplam * 360).toFloat()
+                            if (sweep > 0) drawArc(gruplar[i].third, start, sweep, false, Offset(w/2,w/2), Size(size.width-w,size.height-w), style = Stroke(w))
+                            start += sweep
+                        }
+                    }
+                }
+                Text(if (tam) "$" + usd(toplam) else "—", color = Nx.Metin, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                gruplar.forEachIndexed { i, (_, ad, renk) ->
+                    Satir(ad, degerler[i]?.let { "$" + usd(it) } ?: "—", renk)
+                }
+            }
+        }
+        if (!tam) Text("Tüm grup değerleri gelmeden dağılım oranı hesaplanmaz.", color = Nx.Soluk, fontSize = 12.sp)
+    }
+    val pay = v.komuta?.optJSONObject("zarar_siniri")?.optDouble("uzaklik_pct")?.takeIf { it.isFinite() && it in 0.0..100.0 }
+    val renk = when { pay == null -> Nx.Soluk; pay < 25 -> Nx.Kirmizi; pay < 50 -> Nx.Kehribar; else -> Nx.Nane }
+    NeonKart(Modifier.fillMaxWidth()) {
+        Baslik("Zarar sınırı", "Günlük limite kalan güvenlik payı")
+        Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.BottomCenter) {
+            Canvas(Modifier.size(180.dp, 96.dp)) {
+                val w = 12.dp.toPx()
+                val d = minOf(size.width - w, (size.height - w) * 2)
+                val pos = Offset((size.width-d)/2,w/2)
+                drawArc(Nx.Cizgi, 180f, 180f, false, pos, Size(d,d), style = Stroke(w, cap = StrokeCap.Round))
+                if (pay != null && pay > 0) drawArc(renk, 180f, (pay*1.8).toFloat(), false, pos, Size(d,d), style = Stroke(w, cap = StrokeCap.Round))
+            }
+            Text(pay?.let { yuzde(it) } ?: "—", color = renk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(if (pay == null) "Risk verisi bekleniyor" else "Sunucunun bildirdiği günlük zarar sınırı payı; genel risk puanı değildir.", color = Nx.Soluk, fontSize = 12.sp)
     }
 }
