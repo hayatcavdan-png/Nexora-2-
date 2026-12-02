@@ -123,19 +123,6 @@ fun UyeAltMenu(secili: String, sec: (String) -> Unit) {
     }
 }
 
-/** Yönetici modunun üst şeridi: hangi modda olduğun her an belli. */
-@Composable
-fun YoneticiSeridi(panelde: Boolean, panel: () -> Unit, donus: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Nx.Turuncu).padding(start = 8.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        if (!panelde) IconButton(panel) { Icon(Icons.Filled.ArrowBack, "Panele dön", tint = Color(0xFF1A1203)) }
-        else Box(Modifier.padding(start = 8.dp, end = 4.dp)) { IkonKalkan(Color(0xFF1A1203), 18.dp) }
-        Text(if (panelde) " YÖNETİCİ MODU" else " PANEL", color = Color(0xFF1A1203), fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp,
-             fontFamily = Orbitron, modifier = Modifier.weight(1f))
-        TextButton(donus) { Text("Üye görünümü", color = Color(0xFF1A1203), fontWeight = FontWeight.Bold, fontSize = 13.sp) }
-    }
-}
-
 private fun sembol(v: Veri, token: String, bilinen: String = ""): String =
     bilinen.ifBlank { v.radar.firstOrNull { it.token == token }?.sembol?.takeIf { it.isNotBlank() } ?: kisa(token) }
 
@@ -507,82 +494,6 @@ private fun ProfilBasi(url: String, key: String, kurucu: Boolean) {
         }
     }
 }
-
-// ------------------------------------------------------------------ Yönetici paneli
-
-fun LazyListScope.yoneticiPaneli(v: Veri, url: String, key: String, git: (String) -> Unit) {
-    item(key = "yp_bas") {
-        NeonKart(Modifier.fillMaxWidth(), kenar = Nx.KenarParlak, dolgu = Brush.linearGradient(listOf(Nx.Yuzey2, Nx.Zemin))) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Logo(22.sp)
-                    Text("OPERASYON MERKEZİ", color = Nx.Gok, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                    Etiket("YÖNETİCİ", Nx.Kehribar)
-                    CanliHap(v) { git("sistem") }
-                }
-                Nexo(100.dp, NexoIfade.ODAK, NexoPoz.SERBEST)
-            }
-        }
-    }
-    item(key = "yp_durum") {
-        val k = v.komuta
-        val toplam = k?.optJSONObject("toplam")?.optDouble("deger")?.takeIf { it.isFinite() }
-        val gun = k?.optJSONObject("bugun")?.optDouble("kz")?.takeIf { it.isFinite() }
-        val hafta = k?.optJSONObject("hafta")?.optDouble("toplam")?.takeIf { it.isFinite() }
-        NeonKart(Modifier.fillMaxWidth(), dolgu = Nx.DolguMor) {
-            Text(if ((k?.optJSONObject("toplam")?.optJSONArray("eksik")?.length() ?: 0) > 0) "ÖLÇÜLEN PAPER PORTFÖY" else "TOPLAM PAPER PORTFÖY", color = Nx.Soluk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(toplam?.let { "$" + usd(it) } ?: "—", color = Nx.Metin, fontSize = 32.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KucukKutu("Bugün", gun?.let { isaretli(it) } ?: "—", gun?.let { kzRenk(it) } ?: Nx.Soluk, Modifier.weight(1f))
-                KucukKutu("Hafta", hafta?.let { isaretli(it) } ?: "—", hafta?.let { kzRenk(it) } ?: Nx.Soluk, Modifier.weight(1f))
-            }
-            Satir("Solana botu", if (!v.bagli) "Bağlantı yok" else if (v.acilDurdurma) "Durduruldu" else "Acil durdurma kapalı", if (!v.bagli) Nx.Kehribar else if (v.acilDurdurma) Nx.Kirmizi else Nx.Gok)
-            Satir("Aktif cüzdan", if (v.takipHazir) v.takipCuzdanlar.count { it.durum == "aktif" }.toString() else "—")
-            Button(onClick = { git("bot") }, colors = NxButonRenk(), modifier = Modifier.fillMaxWidth()) { Text("Bot ve risk kontrolleri") }
-        }
-    }
-    item(key = "yp_groups") { V6Gruplar(v, true, git) }
-    if (v.bagli) item(key = "yp_tut") { TutarlilikKarti(url, key) }
-    item(key = "yp_grid") {
-        val araclar = listOf(
-            Triple("karne", "Sonuçlar", "Karne ve ölçümler"), Triple("rapor", "Teşhis", "Günlük rapor + YZ"), Triple("sistem", "Sistem", "Servisler"),
-            Triple("bot", "Bot ve risk", "Acil durdurma"), Triple("takip", "Cüzdan analizi", "Takip listesi"), Triple("kesfet", "Keşif", "Hyperliquid, token, DNA"),
-            Triple("portfoy", "Paper işlem", "Elle al-sat"), Triple("yol", "Aşamalar", "Yol haritası"), Triple("hazir", "Hazırlık", "Gerçek paraya geçiş"))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            araclar.chunked(3).forEach { satir ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    satir.forEach { (id, ad, alt) ->
-                        Column(Modifier.weight(1f).belir().tiklaZipla { git(id) }.clip(RoundedCornerShape(18.dp)).background(Nx.Yuzey)
-                            .border(1.dp, Nx.Cizgi, RoundedCornerShape(18.dp)).heightIn(min = 92.dp).padding(10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(Nx.Turuncu))
-                            Text(ad, color = Color(0xFFF1F5F9), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(alt, color = Color(0xFF94A3B8), fontSize = 10.sp, maxLines = 2, lineHeight = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if (v.asamalar.isNotEmpty()) item(key = "yp_asama") {
-        Column(Modifier.fillMaxWidth().belir().clip(RoundedCornerShape(20.dp)).background(Nx.Yuzey).clickable { git("yol") }.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Süren aşamalar", color = Color(0xFF94A3B8), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            v.asamalar.filter { it.durum == "devam" }.sortedByDescending { it.yuzde }.take(4).forEach { a ->
-                val dolum = remember { Animatable(0f) }
-                LaunchedEffect(a.yuzde) { dolum.animateTo(a.yuzde / 100f, tween(1100, easing = FastOutSlowInEasing)) }
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row { Text(a.ad, color = Color(0xFFF1F5F9), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                          Text("%${a.yuzde}", color = Color(0xFF94A3B8), fontSize = 13.sp) }
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Nx.Cizgi)) {
-                        Box(Modifier.fillMaxWidth(dolum.value).fillMaxHeight().clip(RoundedCornerShape(50)).background(Nx.Turuncu))
-                    }
-                }
-            }
-        }
-    }
-}
-
 
 /** 5.35.0 · Ana sayfa Solana memecoin ayrıntısı (eski büyük kartın içeriği): değişim, K/Z, grafik, aralık, kutular, son hareketler. */
 @Composable

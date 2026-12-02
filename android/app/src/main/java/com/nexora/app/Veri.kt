@@ -101,6 +101,7 @@ class Veri {
     var asamaGuncelleme by mutableStateOf("")
     var rapor by mutableStateOf<JSONObject?>(null)
     var saglik by mutableStateOf<JSONObject?>(null)
+    var yonetimSistem by mutableStateOf<JSONObject?>(null)
     var radar by mutableStateOf(listOf<RadarToken>())
     var defter by mutableStateOf<JSONObject?>(null)
     var hazirlik by mutableStateOf<JSONObject?>(null)
@@ -137,13 +138,14 @@ class Veri {
         modelFiltre = d.optJSONObject("model_filtre") ?: JSONObject()
         yz = d.optJSONObject("yz")
         val yollar = mutableListOf("/komuta")
-        if (ekran in setOf("ana", "islemler", "portfoy", "karne", "yonetici")) yollar += listOf("/portfoy", "/islemler")
+        if (ekran in setOf("ana", "islemler", "portfoy", "karne")) yollar += listOf("/portfoy", "/islemler")
         if (ekran == "bot" && kurucu) yollar += "/portfoy"
         if (kurucu) {
             if (ekran in setOf("ana", "portfoy")) yollar += "/gecmis"
-            if (ekran in setOf("yonetici", "bot", "kesfet")) yollar += "/takip"
+            if (ekran in setOf("bot", "kesfet")) yollar += "/takip"
+            if (ekran in setOf("yonetici", "yon_uyeler")) yollar += "/sistem"
             if (tam) yollar += when (ekran) {
-                "yonetici" -> listOf("/rapor", "/ekosistemler", "/asamalar")
+                "yonetici" -> listOf("/cuzdanlar", "/asamalar")
                 "karne" -> listOf("/ekosistemler", "/hazirlik", "/kanit", "/bildirim", "/yonlendirici", "/strateji", "/borsa")
                 "rapor" -> listOf("/rapor")
                 "yol" -> listOf("/asamalar")
@@ -229,7 +231,7 @@ class Veri {
                     x.dbl("kalite_puani")?.toInt(), x.str("gerekce"), x.dbl("medyan_getiri"), x.dbl("son_yari_getiri"),
                     x.dbl("en_iyi_haric_usd"), x.str("egilim"), x.optInt("analiz_goruntu"))
             }
-        } catch (e: Exception) { eksik += "cüzdanlar" }
+        } catch (e: Exception) { eksik += "cüzdanlar"; cuzdanOzet = JSONObject() }
 
         if (istendi("/asamalar")) try {
             val a = JSONObject(al("/asamalar"))
@@ -255,6 +257,9 @@ class Veri {
             ayarSinirlari = JSONObject(al("/ayarlar")).getJSONObject("sinirlar")
         } catch (e: Exception) { eksik += "risk sınırları"; ayarSinirlari = null }
         if (istendi("/saglik")) try { saglik = JSONObject(al("/saglik")) } catch (e: Exception) { eksik += "saglik" }
+        if (istendi("/sistem")) try {
+            yonetimSistem = JSONObject(al("/sistem"))
+        } catch (e: Exception) { eksik += "sistem"; yonetimSistem = null }
         if (istendi("/defter")) try { defter = JSONObject(al("/defter")) } catch (e: Exception) { eksik += "defter" }
         if (istendi("/hazirlik")) try { hazirlik = JSONObject(al("/hazirlik")) } catch (e: Exception) { eksik += "hazırlık" }
         if (istendi("/borsa")) try { borsa = JSONObject(al("/borsa")) } catch (e: Exception) { eksik += "borsa" }

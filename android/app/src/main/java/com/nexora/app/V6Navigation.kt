@@ -24,20 +24,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun V6AltMenu(secili: String, admin: Boolean, sec: (String) -> Unit) {
-    val tabs = if (admin) listOf("yonetici" to "Kontrol", "yon_gruplar" to "Gruplar", "yon_ai" to "NEXORA AI", "rapor" to "Raporlar", "yon_ayar" to "Ayarlar")
-        else listOf("ana" to "Ana Sayfa", "gruplar" to "Gruplar", "ai" to "NEXORA AI", "islemler" to "İşlemler", "profil" to "Profil")
-    val active = when (secili) {
-        "hl", "btc", "yon_btc", "portfoy" -> "yon_gruplar"
-        "kesfet", "takip" -> "yon_ai"
-        "sistem", "bot", "yol", "hazir", "karne", "yon_ayarlar" -> "yon_ayar"
-        else -> secili
-    }
+fun V6AltMenu(secili: String, sec: (String) -> Unit) {
+    val tabs = listOf("ana" to "Ana Sayfa", "gruplar" to "Gruplar", "ai" to "NEXORA AI", "islemler" to "İşlemler", "profil" to "Profil")
     Column(Modifier.fillMaxWidth().background(Nx.Zemin).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Nx.KenarParlak))
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
             tabs.forEachIndexed { index, (id, label) ->
-                val selected = active == id
+                val selected = secili == id
                 val color = if (selected || index == 2) Nx.Gok else Nx.Soluk
                 val shape = RoundedCornerShape(16.dp)
                 Column(Modifier.weight(1f).heightIn(min = 64.dp).tiklaZipla { sec(id) },
@@ -51,7 +44,7 @@ fun V6AltMenu(secili: String, admin: Boolean, sec: (String) -> Unit) {
                             1 -> IkonCuzdan(color)
                             2 -> Text("N", color = color, fontSize = 24.sp, fontWeight = FontWeight.Black)
                             3 -> IkonAkis(color)
-                            else -> Icon(if (admin) Icons.Filled.Settings else Icons.Filled.AccountCircle, null, tint = color)
+                            else -> Icon(Icons.Filled.AccountCircle, null, tint = color)
                         }
                     }
                     Text(label, color = color, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 1)

@@ -478,7 +478,7 @@ class H(BaseHTTPRequestHandler):
         if parts.path == "/sistem":                         # 5.22.0: servisler, sürüm, zamanlar, paper durumu (yalnızca kurucu)
             from nexora import saglik
             self._send(200, dict(saglik.durum(paper), panel=panel.saglik(os.getenv("NEXORA_DB", "nexora_paper.db"),
-                                                                        os.getenv("TRACKER_DB", "nexora_tracker.db")),
+                                                                        os.getenv("TRACKER_DB", "nexora_tracker.db")), uyeler=uyelik.uye_sayilari(),
                                  yavas_istekler=list(_YAVAS)[-10:])); return
         if parts.path == "/tutarlilik":                     # 5.22.0: canlı defter vs deney masası (yalnızca kurucu)
             from nexora import saglik

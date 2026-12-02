@@ -295,7 +295,16 @@ def deger_serisi(s, h, b, sol_varlik, now, trend=None, btc_varlik=None):
     for ad, (sure, adim) in ARALIKLAR.items():
         noktalar = [now - sure + i * adim for i in range(int(sure // adim))] + [now]
         seriler[ad] = [[round(t), round(sol(t) + hlv(t) + btc(t), 4)] for t in noktalar]
-    return dict(deger=toplam, seriler=seriler)
+    # Panelde her motorun kendi paper eğrisi gösterilir. BTC v2'nin ilk ölçümünden önce nokta üretilmez.
+    gruplar = {}
+    sure, adim = ARALIKLAR["1G"]
+    gun = [now - sure + i * adim for i in range(int(sure // adim))] + [now]
+    for kod, varlik, oku in (("solana", sol_varlik, sol), ("hl", hv, hlv), ("btc", btc_varlik, btc)):
+        if varlik is None: continue
+        if kod == "btc" and b is None and trend is None: continue
+        gruplar[kod] = [[round(t), round(oku(t), 4)] for t in gun
+                       if kod != "btc" or b is None or t >= now or (btc_zaman and t >= btc_zaman[0])]
+    return dict(deger=toplam, seriler=seriler, gruplar=gruplar)
 
 
 def nexo_yorum(kz, seri, motorlar, akis, zs, durdu):

@@ -328,6 +328,16 @@ class Uyelik:
                             (hashlib.sha256(oturum.encode()).hexdigest(), now)).fetchone()
         return dict(r) if r else None
 
+    def uye_sayilari(self, now=None):
+        """Yönetici paneli için kişisel bilgi içermeyen üye ve geçerli oturum sayıları."""
+        now = time.time() if now is None else now
+        toplam, oturumlu = self.db.execute("""
+            SELECT COUNT(*), COUNT(gecerli.uye) FROM uye
+            LEFT JOIN (SELECT DISTINCT uye FROM oturum WHERE bitis > ?) AS gecerli ON gecerli.uye = uye.id
+            WHERE uye.rol = 'uye'
+        """, (now,)).fetchone()
+        return dict(toplam=toplam, oturumlu=oturumlu, oturumsuz=toplam - oturumlu)
+
     def parola_degistir(self, uye_id, eski, yeni, now=None):
         """Parolayı değiştirir (eski parola doğrulanır), TÜM oturumları kapatır ve bu kullanıcı için yeni bir oturum döner."""
         now = now or time.time()

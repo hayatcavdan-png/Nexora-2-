@@ -74,7 +74,7 @@ fun SistemEkrani(url: String, key: String) {
             if (hata.isNotEmpty() && d != null) Text("Son başarılı ölçüm gösteriliyor; güncel olmayabilir.", color = Nx.Kehribar, fontSize = 12.sp)
             SatirKV("Sistem ölçümü", d?.dbl("ts")?.let { sistemTarih(it) } ?: "—")
             d?.optJSONObject("surum")?.let { s ->
-                SatirKV("Kurulu sürüm", s.optString("kurulan", "—") + " · " + sistemTarih(s.optDouble("ts")))
+                SatirKV("Kurulu sürüm", s.str("kurulan").ifEmpty { "—" } + " · " + sistemTarih(s.optDouble("ts")))
                 if (!s.isNull("mesaj")) Text(s.optString("mesaj"), color = Nx.Soluk, fontSize = 12.sp)
             }
         }

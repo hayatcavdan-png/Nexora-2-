@@ -1,6 +1,6 @@
 """Uygulama paneli için salt okunur veri (N14). Ağ isteği yapmaz; yerel dosya ve veritabanlarını okur."""
 from .dosya import json_oku, metin_oku, bayt_oku
-import csv, json, os, sqlite3, time
+import csv, json, os, sqlite3, threading, time
 
 from nexora.core import CFG
 
@@ -336,10 +336,37 @@ def olaylar(paper_path, tracker_path, son=0.0, limit=20, now=None, kesif_path=No
 
 
 SUNUCU_BASLANGIC = time.time()
+_CPU_KILIT = threading.Lock()
+_CPU_ORNEK = None
+_CPU_SON = None
+
+
+def cpu_kullanim():
+    """İki /proc/stat örneği arasındaki Linux ana makine CPU kullanım yüzdesi."""
+    global _CPU_ORNEK, _CPU_SON
+    try:
+        with open("/proc/stat", encoding="ascii") as f:
+            ad, *veri = f.readline().split()
+        if ad != "cpu" or len(veri) < 8: return None
+        sureler = [int(v) for v in veri[:8]]
+    except (OSError, ValueError):
+        return None
+    simdi = time.monotonic()
+    toplam, bos = sum(sureler), sum(sureler[3:5])
+    with _CPU_KILIT:
+        onceki = _CPU_ORNEK
+        if onceki is None or simdi - onceki[0] > 90:
+            _CPU_ORNEK = simdi, toplam, bos
+            _CPU_SON = None
+        elif simdi - onceki[0] >= 0.5:
+            fark, bos_fark = toplam - onceki[1], bos - onceki[2]
+            _CPU_ORNEK = simdi, toplam, bos
+            _CPU_SON = round(100 * (fark - bos_fark) / fark, 1) if fark > 0 and 0 <= bos_fark <= fark else None
+        return _CPU_SON
 
 
 def kaynak_olcumleri():
-    """Linux host memory and CPU load; unavailable measurements remain null."""
+    """Linux CPU kullanımı, CPU yükü ve RAM. Okunamayan ölçümler null kalır."""
     ram = cpu = None
     try:
         with open("/proc/meminfo", encoding="ascii") as f:
@@ -352,7 +379,7 @@ def kaynak_olcumleri():
         pass
     try:
         load = os.getloadavg()[0]
-        cpu = dict(yuk_1dk=round(load, 2), mantiksal_cpu=os.cpu_count())
+        cpu = dict(yuk_1dk=round(load, 2), mantiksal_cpu=os.cpu_count(), kullanim_pct=cpu_kullanim())
     except (OSError, AttributeError):
         pass
     return cpu, ram

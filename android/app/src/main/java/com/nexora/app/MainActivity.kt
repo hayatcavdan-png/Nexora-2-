@@ -38,9 +38,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {   // BiometricPr
     }
 }
 
-// 5.26.0 yeni arayüz: üyenin 4 sekmesi + ayrı yönetici modu (yalnızca kurucu; turuncu şerit, alt menü yok)
 private val ANA_SEKMELER = setOf("ana", "cuzdanlar", "islemler", "profil", "gruplar", "ai")
-private val YONETICI = setOf("yonetici", "yon_btc", "yon_ayarlar", "yon_gruplar", "yon_ai", "yon_ayar", "karne", "kesfet", "portfoy", "bot", "sistem", "hl", "rapor", "yol", "hazir", "takip")
+private val YONETICI = setOf("yonetici", "yon_btc", "yon_ayarlar", "yon_gruplar", "yon_ai", "yon_ayar", "yon_uyeler", "karne", "kesfet", "portfoy", "bot", "sistem", "hl", "rapor", "yol", "hazir", "takip")
 private val ALT_EKRAN = mapOf("rapor" to "Günlük Rapor", "yol" to "Yol Haritası", "takip" to "Takip Edilen Cüzdanlar", "uye" to "Hesabım", "hazir" to "Hazırlık Karnesi",
                                     "hl" to "Hyperliquid Takibi", "hlana" to "Hyperliquid", "sistem" to "Sistem Sağlığı", "ayarlar" to "Ayarlar",
                                     "btc" to "BTC Motoru")
@@ -59,6 +58,7 @@ fun App() {
     var acilis by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) { Gorunum.sade = sp.getBoolean("sade", false) }
     val v = remember(url, key, oturum) { Veri() }
+    var ilkEkranSecildi by remember(v) { mutableStateOf(false) }
     val yenilemeKilidi = remember(v) { kotlinx.coroutines.sync.Mutex() }
     var yenileniyor by remember { mutableStateOf(false) }
 
@@ -213,6 +213,12 @@ fun App() {
         yukleSessiz(hepsi = true)
         while (true) { delay(15_000); yukleSessiz() }
     }
+    LaunchedEffect(v, v.rol) {
+        if (v.rol.isNotEmpty() && !ilkEkranSecildi) {
+            ilkEkranSecildi = true
+            if (v.kurucu && ekran in setOf("ana", "uye")) ekran = "yonetici"
+        }
+    }
     fun ust(e: String) = when (e) {
         "yonetici" -> "profil"; "yon_btc" -> "yon_gruplar"; "yon_ayarlar" -> "yon_ayar"; in YONETICI -> "yonetici"; "uye", "ayarlar" -> "profil"; else -> "ana" }
     BackHandler(enabled = ekran != "ana") { ekran = if (ekran in ANA_SEKMELER) "ana" else ust(ekran) }
@@ -233,17 +239,19 @@ fun App() {
     }
 
     val yonetici = ekran in YONETICI && v.kurucu
+    val kontrolPaneli = yonetici && ekran == "yonetici"
     val menuSecili = if (ekran in ANA_SEKMELER) ekran else if (ekran == "btc" || ekran == "hlana") "ana" else "profil"
     Box(Modifier.fillMaxSize()) {
-    AiArkaplan()
-    Scaffold(containerColor = Color.Transparent,
-             topBar = { if (yonetici) YoneticiSeridi(ekran == "yonetici", { ekran = "yonetici" }) { ekran = "profil" } },
-             bottomBar = { if (yonetici && v.kurucu) V6AltMenu(ekran, true) { ekran = it } else V6AltMenu(menuSecili, false) { ekran = it } }) { pad ->
+    if (!kontrolPaneli) AiArkaplan()
+    Scaffold(containerColor = if (kontrolPaneli) Color(0xFF020711) else Color.Transparent,
+             topBar = { if (yonetici && !kontrolPaneli) YonetimSeridi({ ekran = "yonetici" }) { ekran = "profil" } },
+             bottomBar = { if (yonetici) YonetimAltMenu(ekran) { ekran = it } else V6AltMenu(menuSecili) { ekran = it } }) { pad ->
         PullToRefreshBox(isRefreshing = yenileniyor, onRefresh = { cekYenile() }, modifier = Modifier.padding(pad).fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = if (kontrolPaneli) PaddingValues(horizontal = 8.dp, vertical = 7.dp)
+                    else PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (kontrolPaneli) 7.dp else 14.dp),
             ) {
                 if (ekran in ALT_EKRAN) item(key = "alt_bas") {
                     SayfaBasligi(ALT_EKRAN[ekran]!!, when (ekran) { "takip" -> "Analiz ve takip durumu"; "uye" -> "Giriş, güvenlik ve bağlantılar"; "hazir" -> "Gerçek paraya geçiş ölçütleri"; "hl" -> "Trader Laboratuvarı · DNA, gölge yarış, sosyal nabız"; "hlana" -> "Trader Laboratuvarı · paper kopya"; "btc" -> "Rejim motoru · paper"; "sistem" -> "Servisler, sürüm ve canlı tutarlılık"; "ayarlar" -> "Bildirimler, kilit, görünüm, sunucu"; else -> "NEXORA" }, geri = { ekran = ust(ekran) })
@@ -289,11 +297,11 @@ fun App() {
                         } }
                     }
                     // ---- yönetici modu (yalnızca kurucu)
-                    "yonetici" -> {
-                        yoneticiPaneli(v, url, key) { ekran = it }
-                        item(key = "yp_bugun") { BugunKarti(v, { durdurOnay = true }) { ekran = "portfoy" } }
-                        item(key = "yp_eko") { EkosistemOzeti(v) { ekran = "karne" } }
+                    "yonetici" -> yoneticiPaneli(v, { komut("/devam") }, { durdurOnay = true }, { ekran = it }) { sekme ->
+                        kesfetSekme = sekme
+                        ekran = "kesfet"
                     }
+                    "yon_uyeler" -> item(key = "panel_uyeler") { PanelUyeler(v) }
                     "karne" -> karne(v, { ekran = it }, if (v.bagli) ({ TutarlilikKarti(url, key) }) else null)
                     "kesfet" -> {
                         item(key = "k_bas") { SekmeBasligi("kesfet", true, geri = { ekran = "yonetici" }) }
