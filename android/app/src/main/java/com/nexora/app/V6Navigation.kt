@@ -88,15 +88,54 @@ fun V6Gruplar(v: Veri, admin: Boolean, git: (String) -> Unit) {
 
 @Composable
 fun V6Ai(v: Veri, admin: Boolean, git: (String) -> Unit) {
-    NeonKart(Modifier.fillMaxWidth(), kenar = Nx.KenarParlak, dolgu = Nx.DolguMor) {
-        Baslik("NEXORA AI", "Analiz ve keşif merkezi")
-        Text("NEXT GENERATION", color = Nx.Gok, fontWeight = FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        NeonKart(Modifier.fillMaxWidth(), kenar = Nx.KenarParlak, dolgu = Nx.DolguMor) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Baslik("NEXORA AI", "Analiz ve keşif merkezi")
+                    CanliHap(v) { git(if (admin && v.kurucu) "sistem" else "profil") }
+                }
+                Nexo(90.dp, NexoIfade.DUSUN, NexoPoz.SERBEST)
+            }
+        }
         if (admin && v.kurucu) {
-            Button(onClick = { git("kesfet") }, colors = NxButonRenk()) { Text("Keşif ve Trader DNA") }
-            Button(onClick = { git("rapor") }, colors = NxGriButon()) { Text("Sistem analiz raporu") }
+            val huni = v.komuta?.optJSONObject("huni")
+            NeonKart(Modifier.fillMaxWidth()) {
+                Baslik("Sinyal akışı", "Sunucunun bildirdiği günlük ölçümler")
+                val gelen = huni?.optDouble("gelen")?.takeIf { it.isFinite() && it >= 0 }
+                listOf("gelen" to "Gelen sinyal", "guvenlik" to "Güvenlikten geçen", "kopyalanan" to "Kopyalanan").forEachIndexed { i, (kod, ad) ->
+                    val n = huni?.optDouble(kod)?.takeIf { it.isFinite() && it >= 0 }
+                    val renk = listOf(Nx.Lila, Nx.Gok, Nx.Nane)[i]
+                    Satir(ad, n?.toInt()?.toString() ?: "—", renk)
+                    if (n != null && gelen != null && gelen > 0) V6Cubuk((n / gelen).toFloat(), renk)
+                }
+                if (huni == null) Text("Sinyal verisi bekleniyor.", color = Nx.Soluk, fontSize = 12.sp)
+            }
+            V6AnalizModul("Cüzdan keşfi", "Takip listesi ve aktif trader'lar", Nx.Lila) { git("takip") }
+            V6AnalizModul("Trader DNA ve token radar", "Mevcut keşif laboratuvarı", Nx.Gok) { git("kesfet") }
+            V6AnalizModul("Bot sinyalleri", "Sinyal geçmişi ve risk kontrolleri", Nx.Nane) { git("bot") }
+            V6AnalizModul("AI sistem teşhisi", "Sunucu analiz raporu ve tutarlılık", Nx.Pembe) { git("rapor") }
+            V6AnalizModul("Performans karnesi", "Gerçekleşen paper sonuçları", Nx.Kehribar) { git("karne") }
         } else {
-            Text("Üye analizleri için mevcut cüzdan ekranını kullanın.", color = Nx.Soluk)
-            Button(onClick = { git("cuzdanlar") }, colors = NxButonRenk()) { Text("Kopya cüzdanlar") }
+            V6AnalizModul("Kopya cüzdanlar", "Trader karneleri ve takip sonuçları", Nx.Gok) { git("cuzdanlar") }
+            V6AnalizModul("İşlem geçmişi", "Kendi paper işlemleriniz", Nx.Lila) { git("islemler") }
+            Text("Yönetici analizleri bu görünümde paylaşılmaz.", color = Nx.Soluk, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun V6AnalizModul(ad: String, alt: String, renk: Color, git: () -> Unit) {
+    NeonKart(Modifier.fillMaxWidth().tiklaZipla { git() }, kenar = Brush.linearGradient(listOf(renk.copy(alpha = .8f), Nx.Cizgi))) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(renk.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                IkonAkis(renk)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(ad, color = Nx.Metin, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(alt, color = Nx.Soluk, fontSize = 12.sp)
+            }
+            Text("›", color = renk, fontSize = 28.sp)
         }
     }
 }
