@@ -77,7 +77,7 @@ KEY = os.getenv("NEXORA_API_KEY", "").strip()
 # Telefonda yalnızca bu cihazdan erişilir. Sunucuda (N13) özel ağ adresi verilir: NEXORA_HOST=100.x.y.z
 # 22.11: yenileme yavaşlığı. Tüm işlem geçmişini okuyan raporlar (her redle büyüyen tablo) her çekişte baştan hesaplanıyordu.
 # Bunlar kısa süre önbellekte tutulur; portföy, işlemler, durum ve bildirimler önbelleksizdir (anlık).
-ONBELLEK_SN = {"/rapor": 60, "/cuzdanlar": 60, "/kanit": 60, "/hazirlik": 60, "/defter": 30, "/tutarlilik": 60,
+ONBELLEK_SN = {"/rapor": 60, "/operasyon": 10, "/kanit": 60, "/hazirlik": 60, "/defter": 30, "/tutarlilik": 60,
                "/sistem": 15, "/hl": 30, "/strateji": 30, "/yonlendirici": 30, "/ekosistemler": 60, "/gecmis": 30, "/asamalar": 60,
                "/komuta": 10}
 _ONB, _ONB_KILIT = {}, __import__("threading").Lock()
@@ -132,6 +132,153 @@ def sonraki_karar(son_gun, now=None):
         aday = gun0 + _dt.timedelta(hours=saat)
         if aday.timestamp() > now: return aday.timestamp()
     return (gun0 + _dt.timedelta(days=1)).timestamp()
+
+
+def _ayar_risk(p=None):
+    """Solana kopya motorunun geçerli risk ayarları + toplam risk sınırı (operasyon ve grup ekranı)."""
+    from nexora import core as _core
+    a = dict((p or paper).ayarlar()["gecerli"]); a["toplam_risk"] = _core.TOPLAM_RISK
+    return a
+
+
+def _btc_canli_fiyat():
+    from nexora import piyasa_canli
+    d = piyasa_canli.oku()
+    if d.get("yas_sn") is None or d["yas_sn"] > 300: return None
+    return next((x["fiyat"] for x in d["fiyatlar"] if x.get("coin") == "BTC"), None)
+
+
+def _kopya_ozet_hesap():
+    from nexora import uye_ekran
+    return uye_ekran.kopya_ozet(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("TRACKER_DB", "nexora_tracker.db"))
+
+
+def _cuzdanlar_hesap():
+    return panel.cuzdanlar(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("TRACKER_DB", "nexora_tracker.db"))
+
+
+def _onbellekli(anahtar, sure, fn, bekle=8.0):
+    """6.0: ağır yanıt arka plan önbelleğinden; hazır değilse 'hazirlaniyor' (uygulama sıfır göstermez, sonra yeniden sorar)."""
+    from nexora import arka_onbellek
+    v, ts, hata = arka_onbellek.al(anahtar, sure, fn, bekle=bekle)
+    if v is None:
+        return dict(hazirlaniyor=True, hata=hata, _ts=None)
+    return dict(v, _ts=ts, _hata=hata) if isinstance(v, dict) else v
+
+
+def _gruplar(now=None):
+    from nexora import operasyon as O, komuta as Km
+    now = now or time.time()
+    ayar = _ayar_risk()
+    sol = O.grup_solana(os.getenv("NEXORA_DB", "nexora_paper.db"), now, ayar, baslangic=paper.start_cash, nabiz=paper.son_nabiz(),
+                        takip=len(panel._read_list("wallets.txt")))
+    hl_ = O.grup_hl(os.getenv("HL_DB", "nexora_hl.db"), now)
+    btc = O.grup_btc(os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), now, fiyat=_btc_canli_fiyat())
+    return [g for g in (sol, hl_, btc) if g is not None], ayar
+
+
+def _operasyon():
+    """6.0 Yönetici Operasyon Merkezi: tek istekte özet kartları, gruplar, sermaye, risk, keşif, servisler, sistem, üyeler, aşamalar.
+    Her bölüm ayrı korunur: biri okunamazsa yalnızca o bölüm None döner, ekran kilitlenmez."""
+    from nexora import operasyon as O, saglik, piyasa_canli, hesap as _hs
+    now = time.time(); out = dict(ts=now, hatalar={})
+    def bolum(ad, fn):
+        try: return fn()
+        except Exception as e:
+            out["hatalar"][ad] = f"{type(e).__name__}"; return None
+    gr = bolum("gruplar", lambda: _gruplar(now))
+    gruplar, ayar = gr if gr else ([], {})
+    out["ozet"] = bolum("ozet", lambda: O.ozet_kartlari(gruplar, now))
+    out["gruplar"] = [O.disa(g) for g in gruplar]
+    out["sermaye"] = bolum("sermaye", lambda: O.sermaye(gruplar))
+    out["risk"] = bolum("risk", lambda: O.risk_ozet(gruplar, ayar))
+    def _kesif():
+        c = _onbellekli("cuzdanlar", 120, _cuzdanlar_hesap, bekle=0.5)
+        from nexora import komuta as Km
+        h = Km._hl(os.getenv("HL_DB", "nexora_hl.db"), now - 86400)
+        return O.kesif(None if c.get("hazirlaniyor") else c, (h or {}).get("lab"))
+    out["kesif"] = bolum("kesif", _kesif)
+    def _servisler():
+        hl_s = piyasa_canli.saglik(now)
+        nabiz = paper.son_nabiz()
+        btc = next((g for g in gruplar if g["kod"] == "btc"), None)
+        olc = [dict(ad="Veritabanı (paper defteri)", **O.db_gecikme(os.getenv("NEXORA_DB", "nexora_paper.db"))),
+               dict(ad="Hyperliquid veri bağlantısı", durum="ok" if hl_s["yas_sn"] is not None and hl_s["yas_sn"] < 120 else "hata",
+                    gecikme_ms=hl_s["gecikme_ms"], son_basari_ts=hl_s["son_basari_ts"], hata=hl_s["hata"]),
+               dict(ad="Solana takip (Helius akışı)", durum="ok" if nabiz and now - nabiz < O.NABIZ_SN else "hata", gecikme_ms=None,
+                    son_basari_ts=nabiz, hata=None if nabiz and now - nabiz < O.NABIZ_SN else "kalp atışı gecikti"),
+               dict(ad="BTC rejim motoru", durum="ok" if btc and btc["durum"] in ("calisiyor", "durduruldu") else "hata", gecikme_ms=None,
+                    son_basari_ts=(btc or {}).get("veri_ts"), hata=None if btc and btc["durum"] != "baglanti_yok" else "günlük karar gecikti")]
+        return dict(systemd=saglik.servisler(), olcumler=olc, yavas_istekler=len(_YAVAS))
+    out["servisler"] = bolum("servisler", _servisler)
+    out["sistem"] = bolum("sistem", O.sistem_olcum)
+    out["uyeler"] = bolum("uyeler", lambda: O.uyeler(os.getenv("UYELIK_DB", "nexora_uyelik.db"),
+                                                    os.path.join(_hs.DIZIN, "hesaplar.db"), now))
+    out["asamalar"] = bolum("asamalar", lambda: O.asamalar(panel.asamalar().get("rows")))
+    out["piyasa"] = bolum("piyasa", lambda: piyasa_canli.oku(now))
+    return out
+
+
+def _grup_detay(kod, uye_id=None):
+    """6.0 grup detay ekranı: metrikler, tüm aralıklarda değer serisi, açık ve kapanan pozisyonlar, ayarlar, kontrol yeteneği.
+    Üye yalnızca kendi Solana hesabını görür."""
+    from nexora import operasyon as O, sembol
+    now = time.time()
+    if uye_id is not None:
+        if kod != "solana": return None
+        from nexora import hesap as _hs
+        k = _hs._kayit(uye_id)
+        if not k: return dict(kod="solana", hesap_yok=True)
+        yol = os.path.join(_hs.DIZIN, f"uye_{int(uye_id)}.db")
+        g = O.grup_solana(yol, now, _ayar_risk(_hs._hesap(uye_id)), baslangic=k["baslangic"], nabiz=paper.son_nabiz())
+    else:
+        gruplar, _ = _gruplar(now)
+        g = next((x for x in gruplar if x["kod"] == kod), None)
+    if g is None: return dict(kod=kod, veri_yok=True)
+    out = O.disa(g)
+    out["seriler"] = {a: O.seri(g["_egri"], now, a) for a in list(O.ARALIKLAR) + ["TUM"]}
+    out["maks_dusus_pct"] = O.maks_dusus(g["_egri"], now)
+    acik, kapanan = g["_acik"], g["_kapanan"]
+    if kod == "solana":
+        adlar = sembol.bul([x["token"] for x in acik + kapanan], _toplu_bilgi, arkaplan=True) or {}
+        for x in acik + kapanan: x["sembol"] = adlar.get(x["token"]) or ""
+        out["ayarlar"] = _ayar_risk() if uye_id is None else None
+    if uye_id is not None:
+        from nexora.uye_ekran import takma_ad
+        for x in acik + kapanan:
+            if x.get("wallet"): x["wallet"] = takma_ad(x["wallet"])
+    out["acik_liste"], out["kapanan_liste"] = acik, kapanan
+    if kod == "btc": out["gunler"] = g.get("_gunler")
+    out["kontrol"] = uye_id is None                     # başlat/durdur yalnızca kurucuda
+    return out
+
+
+def _grup_kontrol(kod, durdur):
+    """6.0: grup(ları) durdur/başlat. Durdurma YALNIZCA yeni pozisyon açılışını keser; açık pozisyonlar kapatılmaz.
+    Yanıt, yazılan durumu veritabanından GERİ OKUYARAK verir (uygulama sunucu onayı olmadan başarı göstermez)."""
+    from nexora import hl_paper, btc_v2
+    kodlar = ("solana", "hl", "btc") if kod == "hepsi" else (kod,)
+    if any(k not in ("solana", "hl", "btc") for k in kodlar): raise ValueError("bilinmeyen grup")
+    sonuc = {}
+    for k in kodlar:
+        if k == "solana":
+            paper.set_kill(durdur); sonuc[k] = paper.killed()
+        elif k == "hl":
+            yol = os.getenv("HL_DB", "nexora_hl.db")
+            if not os.path.exists(yol): sonuc[k] = None; continue
+            hl_paper.durdur_yaz(yol, durdur)
+            c = sqlite3.connect(f"file:{yol}?mode=ro", uri=True, timeout=5)
+            try: r = c.execute("SELECT v FROM hlp_durum WHERE k='durduruldu'").fetchone()
+            finally: c.close()
+            sonuc[k] = bool(r and r[0])
+        else:
+            yol = os.getenv("BTC_V2_DB", "nexora_btc_v2.db")
+            btc_v2.durdur_yaz(durdur, yol)
+            db = btc_v2.baglan(yol)
+            try: sonuc[k] = bool(btc_v2._al(db, "durduruldu"))
+            finally: db.close()
+    return dict(durduruldu=sonuc, ok=all(v == durdur for v in sonuc.values() if v is not None),
+                not_="Durdurma yeni pozisyon açılışını keser; açık pozisyonlar kapatılmaz, çıkış kuralları sürer.")
 
 
 def _komuta(uye_id=None):
@@ -211,7 +358,7 @@ class H(BaseHTTPRequestHandler):
     # Üye yalnızca UYE_GET listesindeki okumaları ve kendi /uye/* işlemlerini yapabilir; geri kalan her şey kurucuya aittir.
     # Yetki SUNUCUDA denetlenir: uygulama kurcalansa bile üye kurucu işlemi yapamaz.
     UYE_GET = {"/durum", "/portfoy", "/islemler", "/gecmis", "/radar", "/uye/ben", "/uye/borsa", "/uye/bakiye", "/uye/bot",
-               "/kopya-ozet", "/asistan", "/uye/risk", "/komuta"}   # 5.26.0: yeni üye ekranları · N30 kişisel risk · 5.37 komuta
+               "/kopya-ozet", "/asistan", "/uye/risk", "/komuta", "/grup"}   # 5.26.0: yeni üye ekranları · N30 kişisel risk · 5.37 komuta
     ACIK_POST = {"/uye/kayit", "/uye/giris", "/uye/sifre-unut", "/uye/sifre-sifirla", "/uye/cikis"}
 
     def _yetki(self):
@@ -333,6 +480,9 @@ class H(BaseHTTPRequestHandler):
             if parts.path == "/uye/bot": self._send(200, _hs.durum(u_["id"])); return
             if parts.path == "/gecmis": self._send(200, []); return      # 5.27: ortak motor geçmişi üyeye gösterilmez; hesap sıfırdan başlar
             if parts.path == "/komuta": self._send(200, _komuta(u_["id"])); return   # 5.37: yalnızca kendi Solana hesabı
+            if parts.path == "/grup":                                                # 6.0: yalnızca kendi Solana hesabı
+                d = _grup_detay((parse_qs(parts.query).get("kod") or [""])[0], u_["id"])
+                self._send(200 if d else 403, d or {"hata": "bu grup yalnızca kurucuya açık"}); return
             if parts.path == "/uye/bakiye":
                 self._send(200, _hs.bakiye(u_["id"], KOMISYON_PCT)); return
             if parts.path == "/asistan":
@@ -341,6 +491,13 @@ class H(BaseHTTPRequestHandler):
                                                acik_pozisyon=len(d_["positions"])), kisisel=True)); return
         if parts.path == "/yedek/son": self._yedek_gonder(); return
         if parts.path == "/komuta": self._send(200, _komuta()); return       # 5.37: ana ekran Canlı Komuta + Haftanın nabzı
+        if parts.path == "/operasyon": self._send(200, _operasyon()); return  # 6.0: Yönetici Operasyon Merkezi
+        if parts.path == "/uyeler":                                           # 6.0: üye listesi (yalnızca kurucu; e-posta maskeli)
+            from nexora import operasyon as _op, hesap as _hs
+            self._send(200, dict(uyeler=_op.uye_listesi(os.getenv("UYELIK_DB", "nexora_uyelik.db"), os.path.join(_hs.DIZIN, "hesaplar.db")))); return
+        if parts.path == "/grup":                                             # 6.0: işlem grubu detayı (solana | hl | btc)
+            d = _grup_detay((parse_qs(parts.query).get("kod") or [""])[0])
+            self._send(200 if d else 404, d or {"hata": "bilinmeyen grup"}); return
         if parts.path == "/borsa":                          # Platform 2 (borsa) paper portföyü
             from nexora import borsa_liste
             yol = os.getenv("BORSA_DB", "nexora_borsa.db")
@@ -454,8 +611,7 @@ class H(BaseHTTPRequestHandler):
             from nexora import hl
             self._send(200, hl.ekran(os.getenv("HL_DB", "nexora_hl.db"))); return
         if parts.path == "/kopya-ozet":                     # 5.26.0: kopyalanan cüzdanlar, takma adla (üye de görür)
-            from nexora import uye_ekran
-            self._send(200, uye_ekran.kopya_ozet(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("TRACKER_DB", "nexora_tracker.db"))); return
+            self._send(200, _onbellekli("kopya_ozet", 120, _kopya_ozet_hesap)); return   # 6.0: zaman aşımı yok, bayatken arka planda
         if parts.path == "/asistan":                        # 5.26.0: NEXO günün özeti (üye de görür; salt okunur)
             from nexora import asistan
             self._send(200, asistan.ozet(paper)); return
@@ -483,8 +639,8 @@ class H(BaseHTTPRequestHandler):
         elif self.path == "/islemler": self._send(200, _sembollu_islemler())
         elif self.path == "/takip": self._send(200, takip_ozeti())
         elif self.path == "/gecmis": self._send(200, panel.gecmis(os.getenv("NEXORA_DB", "nexora_paper.db")))
-        elif self.path == "/cuzdanlar":
-            self._send(200, panel.cuzdanlar(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("TRACKER_DB", "nexora_tracker.db")))
+        elif self.path == "/cuzdanlar":                    # 6.0: arka plan önbelleği (ilk hesap uzunsa 'hazirlaniyor')
+            self._send(200, _onbellekli("cuzdanlar", 60, _cuzdanlar_hesap))
         elif self.path == "/asamalar": self._send(200, panel.asamalar())
         elif self.path == "/defter":
             import portfoy_denetim
@@ -516,6 +672,12 @@ class H(BaseHTTPRequestHandler):
             except ValueError as e: self._send(400, {"hata": str(e)})
             return
         if self.path.startswith("/uye/"): self._uye_islem(self.path, raw); return
+        if self.path in ("/grup/durdur", "/grup/baslat"):   # 6.0: grup başına (ya da 'hepsi') durdur/başlat, yalnızca kurucu
+            try: d = json.loads(raw or b"{}")
+            except ValueError: self._send(400, {"hata": "geçersiz JSON"}); return
+            try: self._send(200, _grup_kontrol(str(d.get("kod") or ""), self.path == "/grup/durdur"))
+            except ValueError as e: self._send(400, {"hata": str(e)})
+            return
         if self.path == "/acil-durdur": paper.set_kill(True); self._send(200, {"acil_durdurma": True})
         elif self.path == "/devam": paper.set_kill(False); self._send(200, {"acil_durdurma": False})
         elif self.path == "/cuzdan-dna":
@@ -568,6 +730,8 @@ if __name__ == "__main__":
         raise SystemExit("Dışarıya açık adreste en az 16 karakterlik NEXORA_API_KEY gerekir.")
     from nexora import piyasa_canli
     piyasa_canli.baslat()                                    # 5.38: canlı fiyat şeridi arka planda (Hyperliquid, 30 sn)
+    from nexora import arka_onbellek                         # 6.0: cüzdan ekranları ilk istekte beklemesin
+    arka_onbellek.isit("kopya_ozet", _kopya_ozet_hesap); arka_onbellek.isit("cuzdanlar", _cuzdanlar_hesap)
     try:
         srv = Sunucu((HOST, PORT), H)
     except OSError:

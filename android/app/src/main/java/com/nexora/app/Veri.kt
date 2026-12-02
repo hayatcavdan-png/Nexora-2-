@@ -106,6 +106,10 @@ class Veri {
     var radarOzet by mutableStateOf("")
     var komuta by mutableStateOf<JSONObject?>(null)          // 5.37: ana ekran kokpit (/komuta); eski sunucuda null → yerel yedek
     var komutaYok by mutableStateOf(false)                   // sunucu /komuta'yı tanımıyor (404): güncellenmemiş
+    var operasyon by mutableStateOf<JSONObject?>(null)       // 6.0: Yönetici Operasyon Merkezi (/operasyon, yalnızca kurucu)
+    var operasyonTs by mutableStateOf(0.0)                   // son başarılı /operasyon (sn)
+    var operasyonYok by mutableStateOf(false)                // sunucu 6.0 öncesi: /operasyon yok (404)
+    var cuzdanTs by mutableStateOf(0.0)                      // cüzdan analizinin sunucuda hesaplandığı an
     var ardisikHata = 0                                      // art arda başarısız yenileme (tek kopma "bağlantı yok" sayılmaz)
     var sonBasari = 0.0                                      // son başarılı yenileme (sn); 2 dk dolmadan "bağlantı yok" denmez
     var eksikUclar by mutableStateOf(listOf<String>())
@@ -126,7 +130,8 @@ class Veri {
         val agir = setOf("/rapor", "/cuzdanlar", "/kanit", "/hazirlik", "/defter", "/radar")
         val yavas = agir + setOf("/asamalar", "/borsa", "/strateji", "/yonlendirici", "/ekosistemler", "/saglik", "/bildirim")
         val tum = listOf("/durum", "/portfoy", "/islemler", "/takip", "/gecmis", "/cuzdanlar", "/asamalar", "/rapor", "/saglik",
-                         "/defter", "/hazirlik", "/borsa", "/strateji", "/yonlendirici", "/kanit", "/bildirim", "/ekosistemler", "/radar", "/komuta")
+                         "/defter", "/hazirlik", "/borsa", "/strateji", "/yonlendirici", "/kanit", "/bildirim", "/ekosistemler", "/radar", "/komuta") +
+                  (if (kurucu) listOf("/operasyon") else emptyList())          // 6.0: yönetici paneli (üyeye 403 olacağı için istenmez)
         val yollar = if (hepsi) tum else tum.filter { it !in yavas }
         val havuz = java.util.concurrent.Executors.newFixedThreadPool(8)
         val gelecek = yollar.associateWith { y -> havuz.submit<String> { api(url, key, y, zamanAsimi = if (y in agir) 25_000 else 15_000) } }
@@ -190,6 +195,9 @@ class Veri {
 
         if (istendi("/cuzdanlar")) try {
             val c = JSONObject(al("/cuzdanlar"))
+            // 6.0: sunucu ilk hesabı arka planda yapıyorsa önceki liste korunur ("0 cüzdan" gösterilmez)
+            if (c.optBoolean("hazirlaniyor")) throw IllegalStateException("cüzdan analizi hazırlanıyor")
+            cuzdanTs = c.optDouble("_ts", 0.0)
             cuzdanOzet = c.optJSONObject("ozet") ?: JSONObject()
             val arr = c.getJSONArray("cuzdanlar")
             cuzdanlar = (0 until arr.length()).map {
@@ -215,6 +223,9 @@ class Veri {
             }
         } catch (e: Exception) { eksik += "yol haritası" }
 
+        if (istendi("/operasyon")) try {
+            operasyon = JSONObject(al("/operasyon")); operasyonTs = System.currentTimeMillis() / 1000.0; operasyonYok = false
+        } catch (e: Exception) { eksik += "operasyon"; if (e.message?.contains("404") == true) operasyonYok = true }
         try { komuta = JSONObject(al("/komuta")); komutaYok = false }
         catch (e: Exception) { eksik += "komuta"; if (e.message?.contains("404") == true) { komuta = null; komutaYok = true } }
         if (istendi("/rapor")) try { rapor = JSONObject(al("/rapor")) } catch (e: Exception) { eksik += "rapor" }

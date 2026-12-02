@@ -94,11 +94,15 @@ class HlPaper:
 
     def _yeni(self, now):
         acilan = 0; son = int(self._al("son_sinyal") or 0)
+        # 6.0: yönetici grubu durdurduysa YENİ pozisyon açılmaz (sinyaller tüketilir, atlandı diye yazılır).
+        # Açık pozisyonlar kapatılmaz; kapanış, tasfiye ve fonlama _guncelle'de aynen sürer.
+        durduruldu = bool(self._al("durduruldu"))
         for sg in self.db.execute("SELECT * FROM hl_sinyal WHERE id>? ORDER BY id", (son,)).fetchall():
             son = sg["id"]
             if now - sg["giris_ts"] > BAYAT_SN: self._atla(sg, now, "bayat sinyal (servis kesintisi)"); continue
             if hl_kadro.durum(self.db, sg["wallet"]) != "kopya":
                 continue                                   # kadroda 'kopya' değil: sessizce geç (çoğunluk)
+            if durduruldu: self._atla(sg, now, "grup durduruldu (yönetici)"); continue
             acik = self._acik()
             if len(acik) >= MAKS_POZ: self._atla(sg, now, f"en fazla {MAKS_POZ} pozisyon"); continue
             if any(p["coin"] == sg["coin"] for p in acik): self._atla(sg, now, "aynı coin'de açık pozisyon var"); continue
@@ -209,3 +213,17 @@ def satirlar(r):
         L.append(f"    AÇIK {p['coin']} {'LONG' if p['yon'] > 0 else 'SHORT'} {p['buyukluk']:.2f}$ · anlık {p['anlik_pnl']:+.3f} $ · {p['wallet'][:8]}")
     for a in r["atlanan"]: L.append(f"    atlanan: {a['neden']} ({a['n']})")
     return L
+
+
+def durdur_yaz(db_yol, durdur, now=None):
+    """6.0 yönetici kontrolü: Hyperliquid paper grubunu durdurur/başlatır. Yalnızca yeni pozisyon açılışını etkiler."""
+    import sqlite3
+    db = sqlite3.connect(db_yol, timeout=30)
+    try:
+        db.executescript(SEMA)
+        db.execute("INSERT OR REPLACE INTO hlp_durum VALUES(?,?)", ("durduruldu", 1 if durdur else 0))
+        db.execute("INSERT OR REPLACE INTO hlp_durum VALUES(?,?)", ("durdur_ts", now or time.time()))
+        db.commit()
+    finally:
+        db.close()
+    return bool(durdur)
