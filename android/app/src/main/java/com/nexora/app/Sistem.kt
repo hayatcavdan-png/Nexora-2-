@@ -36,7 +36,7 @@ fun SistemEkrani(url: String, key: String) {
     var hata by remember { mutableStateOf("") }
     var yukleniyor by remember { mutableStateOf(false) }
     var tetik by remember { mutableIntStateOf(0) }
-    LaunchedEffect(tetik) {
+    LaunchedEffect(url, key, tetik) {
         yukleniyor = true; hata = ""
         try { d = JSONObject(withContext(Dispatchers.IO) { api(url, key, "/sistem", zamanAsimi = 20_000) }) }
         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; hata = if (e.message?.contains("404") == true) "Sunucu güncel değil: guncelle" else "Durum alınamadı: ${e.message}" }
@@ -45,14 +45,15 @@ fun SistemEkrani(url: String, key: String) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         NeonKart(Modifier.fillMaxWidth(), dolgu = Nx.DolguMor) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val sorun = d?.optInt("sorun") ?: 0
-                Nokta(if (d == null) Nx.Soluk else if (sorun == 0) Nx.Yesil else Nx.Kirmizi)
+                val sorun = d?.optDouble("sorun")?.takeIf { it.isFinite() }?.toInt()
+                Nokta(if (sorun == null || hata.isNotEmpty()) Nx.Soluk else if (sorun == 0) Nx.Yesil else Nx.Kirmizi)
                 Spacer(Modifier.width(8.dp))
-                Text(if (d == null) "Sistem durumu" else if (sorun == 0) "Tüm servisler çalışıyor" else "$sorun serviste sorun var",
+                Text(if (hata.isNotEmpty()) "Bağlantı sorunu" else if (sorun == null) "Sistem durumu bekleniyor" else if (sorun == 0) "Tüm servisler çalışıyor" else "$sorun serviste sorun var",
                      color = Nx.Metin, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton({ tetik++ }, enabled = !yukleniyor) { Text(if (yukleniyor) "…" else "Yenile", color = Nx.Nane) }
             }
             if (hata.isNotEmpty()) Text(hata, color = Nx.Kirmizi, fontSize = 13.sp)
+            if (hata.isNotEmpty() && d != null) Text("Son başarılı ölçüm gösteriliyor; güncel olmayabilir.", color = Nx.Kehribar, fontSize = 12.sp)
             d?.optJSONObject("surum")?.let { s ->
                 SatirKV("Kurulu sürüm", s.optString("kurulan", "—") + " · " + sistemTarih(s.optDouble("ts")))
                 if (!s.isNull("mesaj")) Text(s.optString("mesaj"), color = Nx.Soluk, fontSize = 12.sp)
@@ -98,7 +99,15 @@ fun SistemEkrani(url: String, key: String) {
         d?.optJSONObject("panel")?.let { p ->
             NeonKart(Modifier.fillMaxWidth()) {
                 Text("Kaynaklar", color = Nx.Metin, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                p.optJSONObject("disk")?.let { SatirKV("Disk", "%${it.optDouble("dolu_pct")} dolu · ${it.optDouble("bos_gb")} GB boş") }
+                val disk = p.optJSONObject("disk")
+                val dolu = disk?.optDouble("dolu_pct")?.takeIf { it.isFinite() && it in 0.0..100.0 }
+                SatirKV("Disk", dolu?.let { yuzde(it) } ?: "—")
+                if (dolu != null) Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Nx.Cizgi)) {
+                    Box(Modifier.fillMaxWidth((dolu / 100).toFloat()).fillMaxHeight().background(if (dolu >= 90) Nx.Kirmizi else if (dolu >= 75) Nx.Kehribar else Nx.Gok))
+                }
+                SatirKV("Boş disk", disk?.optDouble("bos_gb")?.takeIf { it.isFinite() }?.let { "$it GB" } ?: "—")
+                SatirKV("CPU", "Sunucu ölçümü yok")
+                SatirKV("RAM", "Sunucu ölçümü yok")
                 SatirKV("Paper veritabanı", "${p.optDouble("paper_db_mb")} MB")
                 SatirKV("Son yedek", if (p.isNull("son_yedek_once_sn")) "—" else "${p.optLong("son_yedek_once_sn") / 3600} sa önce")
             }
