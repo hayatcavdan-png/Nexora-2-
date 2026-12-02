@@ -10,6 +10,9 @@ Tanımlar (dürüstlük):
   - Sinyal hunisi yalnızca Solana kopya motorunun bugünkü alım sinyalleridir; 'yalnızca izlenen' cüzdanlar sayılmaz.
 Üye görünümünde yalnızca üyenin kendi Solana hesabı kullanılır ve cüzdan adresleri takma adla gösterilir."""
 import os, sqlite3, time
+from bisect import bisect_right
+
+from nexora.panel import NABIZ_SURE
 
 TZ_SN = 3 * 3600
 GUN_ADI = ("Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz")
@@ -31,7 +34,17 @@ def _ro(yol):
 
 def _q(c, sql, a=()):
     try: return [dict(r) for r in c.execute(sql, a)]
-    except sqlite3.OperationalError: return []
+    except sqlite3.OperationalError as e:
+        if "no such table:" not in str(e): raise
+        return []
+
+
+def _oku(okuyucu, *args):
+    try:
+        return okuyucu(*args)
+    except (OSError, sqlite3.Error, ValueError) as e:
+        print(f"[komuta okuma hatası] {okuyucu.__name__} {type(e).__name__}", flush=True)
+        return None
 
 
 def _kisa(x):
@@ -72,8 +85,9 @@ def _hl(yol, bas):
         poz = _q(c, "SELECT * FROM hlp_poz WHERE durum='acik' OR kapanis_ts >= ? OR acilis_ts >= ? ORDER BY id", (bas, bas))
         kopya = len(_q(c, "SELECT wallet FROM hl_kadro WHERE durum='kopya'"))
         nakit = next((r["v"] for r in _q(c, "SELECT v FROM hlp_durum WHERE k='nakit'")), None)
+        olcum_ts = next((r["v"] for r in _q(c, "SELECT v FROM hlp_durum WHERE k='olcum_ts'")), None)
         kapali = _q(c, "SELECT kapanis_ts, pnl FROM hlp_poz WHERE durum='kapandi' AND kapanis_ts IS NOT NULL")
-        say = lambda sql: next(iter(_q(c, sql)), {}).get("n", 0)
+        say = lambda sql: next(iter(_q(c, sql)), {}).get("n")
         lab = dict(analiz=say("SELECT COUNT(*) n FROM hl_dna WHERE puan IS NOT NULL"),
                    kopyalanabilir=say("SELECT COUNT(*) n FROM hl_dna WHERE karar='kopyalanabilir'"),
                    deneniyor=say("SELECT COUNT(*) n FROM hl_kadro WHERE durum='deneniyor'"),
@@ -90,7 +104,7 @@ def _hl(yol, bas):
             g = gun_bas(p["kapanis_ts"]); gunluk[g] = gunluk.get(g, 0.0) + (p["pnl"] or 0.0)
     pct = lambda p, k: k / p["teminat"] * 100 if p["teminat"] else 0.0
     varlik = None if nakit is None else nakit + sum((p["teminat"] or 0) + (p["anlik_pnl"] or 0) for p in poz if p["durum"] == "acik")
-    return dict(gunluk=gunluk, kopya=kopya, varlik=varlik, lab=lab, kapali=[(r["kapanis_ts"], r["pnl"] or 0.0) for r in kapali],
+    return dict(gunluk=gunluk, kopya=kopya, varlik=varlik, lab=lab, veri_ts=olcum_ts, kapali=[(r["kapanis_ts"], r["pnl"] or 0.0) for r in kapali],
                 hareketler=[dict(wallet=_kisa(r["wallet"]), coin=r["coin"], yon="LONG" if (r["yon"] or 0) > 0 else "SHORT", ts=r["giris_ts"],
                                  puan=r["puan"]) for r in hareket],
                 acik=[dict(token=p["coin"], wallet=p["wallet"], kz=p["anlik_pnl"] or 0.0, pct=pct(p, p["anlik_pnl"] or 0.0),
@@ -120,14 +134,21 @@ def _v2(yol, bas):
 
 
 # ---------------------------------------------------------------- birleşik özet
-def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=None, uye=False, gunluk_limit=None, maks_poz=None):
+def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=None, uye=False, gunluk_limit=None, maks_poz=None,
+         trend_yol=None, uye_bot=None):
     """btc: server'ın hazırladığı ana BTC motoru özeti dict(ana, maruziyet, kz_pct, tut_pct, durum) ya da None.
     sembol_bul(mints) -> {mint: sembol}; uye=True: yalnızca Solana, cüzdanlar takma adla."""
     now = now or time.time()
     bugun = gun_bas(now); hafta_bas = bugun - 6 * 86400
-    s = _paper(paper_yol, hafta_bas - 30 * 86400, now) or dict(gunluk={}, acik=[], kapanan=[], islemler=[], sinyaller=[], st={})
-    h = None if uye else _hl(hl_yol, hafta_bas - 30 * 86400)
-    b = None if uye else _v2(v2_yol, hafta_bas - 30 * 86400)
+    gecmis_bas = hafta_bas - 30 * 86400
+    s = _oku(_paper, paper_yol, gecmis_bas, now) or dict(gunluk={}, acik=[], kapanan=[], islemler=[], sinyaller=[], st={})
+    h = None if uye else _oku(_hl, hl_yol, gecmis_bas)
+    btc = dict(btc) if btc and not uye else None
+    trend = _oku(_paper, trend_yol, gecmis_bas, now) if btc and btc.get("varlik") is not None and btc.get("ana") == "sma100" else None
+    b = _oku(_v2, v2_yol, gecmis_bas) if btc and btc.get("ana") == "v2" else None
+    if b and b["son"]:
+        btc["varlik"] = b["son"]["varlik"]
+        btc["veri_ts"] = b["son"]["ts"]
     adlar = {}
     if sembol_bul:
         try: adlar = sembol_bul([x["token"] for x in s["acik"] + s["kapanan"] + s["islemler"]]) or {}
@@ -140,13 +161,17 @@ def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=Non
         kim = _kisa
 
     gunler_ = {}
-    for kaynak in (s, h, b):
+    for kaynak in (s, h, b, trend):
         for g, v in ((kaynak or {}).get("gunluk") or {}).items(): gunler_[g] = gunler_.get(g, 0.0) + v
-    hesap_bugun = dict(solana=round(s["gunluk"].get(bugun, 0.0), 4))
-    if h is not None: hesap_bugun["hl"] = round(h["gunluk"].get(bugun, 0.0), 4)
+    sol_var = "cash" in s["st"]
+    hl_var = h is not None and h["varlik"] is not None
+    hesap_bugun = dict(solana=round(s["gunluk"].get(bugun, 0.0), 4)) if sol_var else {}
+    if hl_var: hesap_bugun["hl"] = round(h["gunluk"].get(bugun, 0.0), 4)
     if b is not None: hesap_bugun["btc"] = round(b["gunluk"].get(bugun, 0.0), 4)
-    bugun_kz = round(sum(hesap_bugun.values()), 4)
-    acik_kz = sum(x["kz"] for x in s["acik"]) + sum(x["kz"] for x in (h or {}).get("acik", [])) + ((b or {}).get("acik_kz") or 0.0)
+    if trend is not None: hesap_bugun["btc"] = round(trend["gunluk"].get(bugun, 0.0), 4)
+    bugun_kz = round(sum(hesap_bugun.values()), 4) if hesap_bugun else None
+    acik_kz = (sum(x["kz"] for x in s["acik"]) + sum(x["kz"] for x in (h or {}).get("acik", []))
+               + ((b or {}).get("acik_kz") or 0.0) + sum(x["kz"] for x in (trend or {}).get("acik", [])))
 
     seri, g = 0, bugun if gunler_.get(bugun, 0.0) > 0 else bugun - 86400     # bugün henüz artı değilse dünden say
     while gunler_.get(g, 0.0) > 0 and seri < 60: seri += 1; g -= 86400
@@ -156,7 +181,7 @@ def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=Non
         ds, nakit = float(s["st"].get("day_start")), float(s["st"].get("cash"))
     except (TypeError, ValueError):
         ds = nakit = None
-    if ds and gunluk_limit:
+    if ds and ds > 0 and gunluk_limit and s["st"].get("day") == time.strftime("%Y-%m-%d", time.localtime(now)):
         eq = nakit + sum(x["deger"] for x in s["acik"])
         kayip = max(0.0, (ds - eq) / ds)
         kullanilan = min(1.0, kayip / gunluk_limit)
@@ -165,14 +190,22 @@ def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=Non
     durdu = s["st"].get("kill") == "1"
     try: sol_varlik = round(float(s["st"].get("cash")) + sum(x["deger"] for x in s["acik"]), 4)
     except (TypeError, ValueError): sol_varlik = None
-    motorlar = [dict(kod="solana", ad="Solana", acik=len(s["acik"]), kapasite=maks_poz, bugun=hesap_bugun["solana"], varlik=sol_varlik,
-                     durum="durduruldu" if durdu else "çalışıyor")]
+    sol_ts = float(s["st"]["takip_nabiz"]) if s["st"].get("takip_nabiz") else None
+    def olcum_durumu(ts, esik):
+        return "ölçüm yok" if ts is None else "veri eski" if not 0 <= now - ts <= esik else "çalışıyor"
+    sol_durum = "durduruldu" if durdu or uye_bot is False else olcum_durumu(sol_ts, NABIZ_SURE)
+    motorlar = [dict(kod="solana", ad="Solana", acik=len(s["acik"]) if sol_var else None, kapasite=maks_poz,
+                     bugun=hesap_bugun.get("solana"), varlik=sol_varlik, veri_ts=sol_ts, durum=sol_durum)]
     if h is not None:
-        from nexora.hl_paper import MAKS_POZ
-        motorlar.append(dict(kod="hl", ad="Hyperliquid", acik=len(h["acik"]), kapasite=MAKS_POZ, bugun=hesap_bugun["hl"], kopya=h["kopya"],
-                             varlik=None if h["varlik"] is None else round(h["varlik"], 4), durum="çalışıyor"))
+        from nexora.hl_paper import MAKS_POZ, acik_mi
+        hl_durum = olcum_durumu(h["veri_ts"], 5 * int(os.getenv("HL_TUR_SN", "75"))) if acik_mi() else "kapalı"
+        motorlar.append(dict(kod="hl", ad="Hyperliquid", acik=len(h["acik"]) if hl_var else None, kapasite=MAKS_POZ,
+                             bugun=hesap_bugun.get("hl"), kopya=h["kopya"], veri_ts=h["veri_ts"],
+                             varlik=round(h["varlik"], 4) if hl_var else None, durum=hl_durum))
     if btc:
-        motorlar.append(dict(kod="btc", ad="BTC rejim" if btc.get("ana") == "v2" else "BTC trend", **btc, durum="çalışıyor"))
+        durum = btc.get("durum") or ("kapalı" if btc.get("etkin") is False else olcum_durumu(btc.get("veri_ts"), 30 * 3600))
+        motorlar.append(dict(btc, kod="btc", ad="BTC rejim" if btc.get("ana") == "v2" else "BTC trend",
+                             bugun=hesap_bugun.get("btc"), durum=durum))
 
     # akış: son hareketler (en yeni 6)
     akis = []
@@ -188,6 +221,9 @@ def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=Non
     for x in (b or {}).get("islemler", [])[-6:]:
         akis.append(dict(ts=x["ts"], hesap="BTC", metin=("BTC alındı" if x["yon"] == "al" else "BTC satıldı") + f" · {x['usd']:.2f}$",
                          kz=round(x["kz"], 4) if x["kz"] is not None else None))
+    for t in (trend or {}).get("islemler", [])[-6:]:
+        akis.append(dict(ts=t["ts"], hesap="BTC", metin="BTC satıldı" if t["side"] == "sell" else "BTC alındı",
+                         kz=round(t["pnl"], 4) if t["side"] == "sell" and t["pnl"] is not None else None))
     if b and b.get("son"):
         bs = b["son"]
         akis.append(dict(ts=bs["ts"], hesap="BTC", metin=f"Maruziyet %{round(100 * (bs['sonra'] or 0))}" +
@@ -215,10 +251,11 @@ def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=Non
 
     sin = [t for t in s["sinyaller"] if t["ts"] >= bugun and (t["reason"] or "") != IZLENEN]
     erken = sum(1 for t in sin if t["decision"] != "KOPYALANDI" and (t["reason"] or "").startswith(ERKEN_RED))
-    huni = dict(gelen=len(sin), guvenlik=len(sin) - erken, kopyalanan=sum(1 for t in sin if t["decision"] == "KOPYALANDI"))
+    huni = dict(gelen=len(sin), guvenlik=len(sin) - erken, kopyalanan=sum(1 for t in sin if t["decision"] == "KOPYALANDI")) if sol_var else None
 
-    toplam = deger_serisi(s, h, b, sol_varlik, now)
-    return dict(ts=now, uye=uye, bugun=dict(kz=bugun_kz, acik_kz=round(acik_kz, 4), hesaplar=hesap_bugun), seri=seri, toplam=toplam,
+    toplam = deger_serisi(s, h, b, sol_varlik, now, trend, (btc or {}).get("varlik"))
+    toplam["eksik"] = [kod for kod in ("solana", "hl", "btc") if kod not in hesap_bugun and (not uye or kod == "solana")]
+    return dict(ts=now, uye=uye, bugun=dict(kz=bugun_kz, acik_kz=round(acik_kz, 4) if hesap_bugun else None, hesaplar=hesap_bugun), seri=seri, toplam=toplam,
                 hl_radar=None if h is None else dict(h["lab"], hareketler=h["hareketler"],
                                                     varlik=None if h["varlik"] is None else round(h["varlik"], 2), acik=len(h["acik"])),
                 zarar_siniri=zs, motorlar=motorlar, calisan=sum(1 for m in motorlar if m["durum"] == "çalışıyor"),
@@ -228,23 +265,31 @@ def ozet(paper_yol, hl_yol=None, v2_yol=None, btc=None, now=None, sembol_bul=Non
 ARALIKLAR = {"1G": (86400, 3600), "7G": (7 * 86400, 6 * 3600), "30G": (30 * 86400, 86400)}
 
 
-def deger_serisi(s, h, b, sol_varlik, now):
+def deger_serisi(s, h, b, sol_varlik, now, trend=None, btc_varlik=None):
     """Tüm paper hesapların toplam değer eğrisi (5.38 ana sayfa grafiği). Geçmiş noktalar gerçekleşen K/Z'den geriye doğru
     hesaplanır (değer(t) = şimdiki değer − t'den sonra gerçekleşenler − şimdiki açık K/Z); son nokta şimdiki toplam değerdir.
     BTC rejim hesabı günlük değerlerinden. Dönüş: dict(deger, seriler={aralık: [[ts, değer], ...]})."""
-    sol_acik = sum(x["kz"] for x in s["acik"])
-    hl_acik = sum(x["kz"] for x in (h or {}).get("acik", []))
-    def sol(t):
-        if sol_varlik is None: return 0.0
-        return sol_varlik if t >= now else sol_varlik - sum(v for ts, v in s.get("olay", []) if ts > t) - sol_acik
-    def hlv(t):
-        if not h or h.get("varlik") is None: return 0.0
-        return h["varlik"] if t >= now else h["varlik"] - sum(v for ts, v in h.get("kapali", []) if ts > t) - hl_acik
+    def seri(kaynak, alan, varlik):
+        if varlik is None: return lambda t: 0.0
+        acik = sum(x["kz"] for x in kaynak.get("acik", []))
+        zaman, birikim = [], [0.0]
+        for ts, v in sorted(kaynak.get(alan, [])):
+            zaman.append(ts)
+            birikim.append(birikim[-1] + v)
+        return lambda t: varlik if t >= now else varlik - (birikim[-1] - birikim[bisect_right(zaman, t)]) - acik
+    hv = (h or {}).get("varlik")
+    sol = seri(s, "olay", sol_varlik)
+    hlv = seri(h or {}, "kapali", hv)
+    btct = seri(trend or {}, "olay", btc_varlik)
+    e = (b or {}).get("egri") or []
+    btc_zaman = [ts for ts, _ in e]
     def btc(t):
-        e = (b or {}).get("egri") or []
-        if not e: return 0.0
-        onceki = [v for ts, v in e if ts <= t]
-        return onceki[-1] if onceki else e[0][1]
+        if t >= now: return btc_varlik or 0.0
+        if b is None: return btct(t) if trend is not None else 0.0
+        i = bisect_right(btc_zaman, t)
+        return e[i - 1][1] if i else 0.0
+    if sol_varlik is None and hv is None and btc_varlik is None:
+        return dict(deger=None, seriler={})
     toplam = round(sol(now) + hlv(now) + btc(now), 2)
     seriler = {}
     for ad, (sure, adim) in ARALIKLAR.items():
@@ -258,6 +303,8 @@ def nexo_yorum(kz, seri, motorlar, akis, zs, durdu):
     if durdu:
         return dict(metin="Acil durdurma açık: yeni alım yapmıyorum. Açık pozisyonlar yerinde, başlatınca nöbete dönerim.",
                     ifade="UYKU", poz="SERBEST")
+    if kz is None:
+        return dict(metin="Paper hesap ölçümü bekleniyor.", ifade="GULUS", poz="SELAM")
     p = []
     if kz > 0: p.append(f"Bugün +{kz:.2f}$ öndeyiz!")
     elif kz < 0: p.append(f"Bugün {kz:.2f}$ gerideyiz; risk sınırları devrede.")

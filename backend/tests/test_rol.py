@@ -50,8 +50,10 @@ class RolTests(unittest.TestCase):
         self.assertEqual(c, 400)                                                    # kapatma onay ister
         c, d = self.call("/durum", oturum=tok); self.assertEqual((c, d["rol"]), (200, "uye")); self.assertNotIn("ayarlar", d)
         self.assertEqual(self.call("/uye/ben", oturum=tok)[1]["rol"], "uye")
-        for yol in ("/takip", "/cuzdanlar", "/ayarlar", "/rapor", "/karar-izi", "/yedek/son", "/saglik", "/teshis"):
+        for yol in ("/takip", "/cuzdanlar", "/ayarlar", "/rapor", "/karar-izi", "/yedek/son", "/saglik", "/teshis", "/sistem", "/btc", "/hl", "/yz-analiz"):
             self.assertEqual(self.call(yol, oturum=tok)[0], 403, yol)
+        self.assertEqual(self.call("/asistan", oturum=tok)[1]["veri"]["bakiye"], 150)
+        self.assertEqual(self.call("/uye/bilinmeyen", {}, oturum=tok)[0], 404)
         for yol, govde in (("/acil-durdur", {}), ("/devam", {}), ("/ayarlar", {"max_positions": 1}), ("/manuel", {}), ("/yedek", {})):
             self.assertEqual(self.call(yol, govde, oturum=tok)[0], 403, yol)
         self.assertFalse(self.server.paper.killed())

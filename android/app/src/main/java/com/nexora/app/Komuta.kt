@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -49,10 +48,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /*
- * 5.38 · Yeni ana sayfa (sahip onaylı tasarım, 01.12.2026): ekranda NEXO yok. Başlıkta canlılık etiketi, kenardan kenara
- * canlı fiyat şeridi, tüm paper hesapların toplam değer grafiği, Solana kopya · Hyperliquid radar · BTC rejim canlı kartları
- * ve "Bugün" halkaları. Veri: GET /komuta (Veri.komuta). Sunucu eski sürümdeyse yerelKomuta() telefondaki Solana verisiyle
- * aynı düzeni doldurur; HL/BTC kartları o durumda kısa bir "sunucu güncellenince" notuyla durur.
+ * Canlı fiyat şeridi, paper portföyü, işlem grupları ve sinyal halkaları (/komuta).
  */
 
 private val TR = Locale("tr")
@@ -77,51 +73,7 @@ private fun Modifier.tasma(pay: Dp): Modifier = layout { olcen, kisit ->
     layout(kisit.maxWidth, y.height) { y.place(-p, 0) }
 }
 
-/** Sunucu /komuta'yı tanımıyorsa (eski sürüm) ya da henüz gelmediyse: telefondaki Solana verisinden aynı biçimde veri.
- *  Bugün/hafta gerçekleşen K/Z, zarar sınırına uzaklık, bugünün sinyal hunisi, son işlemler ve değer eğrisinden toplam seri. */
-fun yerelKomuta(v: Veri): JSONObject {
-    val c = java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-    }
-    val simdi = System.currentTimeMillis() / 1000.0
-    val bugunBas = c.timeInMillis / 1000.0
-    val satis = v.islemler.filter { it.karar == "KOPYALANDI" && it.yon == "sell" }
-    val bugun = satis.filter { it.ts >= bugunBas }.sumOf { it.kz }
-    val hafta = satis.filter { it.ts >= bugunBas - 6 * 86400 }.sumOf { it.kz }
-    val gunBasi = degerAni(v.gecmis, bugunBas, v.baslangic)
-    val limit = v.ayarlar.optDouble("daily_loss_pct", 0.05).takeIf { it > 0 } ?: 0.05
-    val kayip = if (gunBasi > 0) ((gunBasi - v.toplam) / gunBasi).coerceAtLeast(0.0) else 0.0
-    val erken = listOf("token ", "likidite", "fiyat etkisi", "al-sat kaybı", "geri satış teklifi", "teklif tutarsız", "alış teklifi yok",
-                       "sinyal bayat", "model olasılığı")
-    val sin = v.islemler.filter { it.yon == "buy" && it.ts >= bugunBas && it.neden != "cüzdan yalnızca izleniyor" }
-    val erkenRed = sin.count { it.karar != "KOPYALANDI" && erken.any { e -> it.neden.startsWith(e) } }
-    val akis = JSONArray()
-    v.islemler.filter { it.karar == "KOPYALANDI" }.take(5).forEach { i ->
-        val o = JSONObject().put("ts", i.ts).put("hesap", "SOL")
-            .put("metin", i.sembol.ifEmpty { kisa(i.token) } + if (i.yon == "sell") " satıldı" else " alındı")
-        if (i.yon == "sell") o.put("kz", i.kz)
-        akis.put(o)
-    }
-    val seriler = JSONObject()
-    for ((ad, sure, adim) in listOf(Triple("1G", 86400.0, 3600.0), Triple("7G", 7 * 86400.0, 6 * 3600.0), Triple("30G", 30 * 86400.0, 86400.0))) {
-        val a = JSONArray()
-        var t = simdi - sure
-        while (t < simdi) { a.put(JSONArray().put(t).put(degerAni(v.gecmis, t, v.baslangic))); t += adim }
-        a.put(JSONArray().put(simdi).put(v.toplam))
-        seriler.put(ad, a)
-    }
-    val motorlar = JSONArray().put(JSONObject().put("kod", "solana").put("acik", v.pozisyonlar.size)
-        .put("kapasite", v.ayarlar.optInt("max_positions", 8)).put("bugun", bugun).put("varlik", v.toplam)
-        .put("durum", if (v.acilDurdurma) "durduruldu" else "çalışıyor"))
-    val k = JSONObject().put("yerel", true).put("bugun", JSONObject().put("kz", bugun)).put("hafta", JSONObject().put("toplam", hafta))
-        .put("motorlar", motorlar).put("calisan", if (v.acilDurdurma) 0 else 1).put("akis", akis)
-        .put("huni", JSONObject().put("gelen", sin.size).put("guvenlik", sin.size - erkenRed).put("kopyalanan", sin.count { it.karar == "KOPYALANDI" }))
-        .put("toplam", JSONObject().put("deger", v.toplam).put("seriler", seriler))
-    if (v.gecmis.isNotEmpty()) k.put("zarar_siniri", JSONObject().put("uzaklik_pct", 100.0 * (1 - (kayip / limit).coerceAtMost(1.0))))
-    return k
-}
-
-private fun kk(v: Veri): JSONObject = v.komuta ?: yerelKomuta(v)
+private fun kk(v: Veri): JSONObject = v.komuta ?: JSONObject()
 private fun motor(k: JSONObject, kod: String): JSONObject? {
     val m = k.optJSONArray("motorlar") ?: return null
     for (i in 0 until m.length()) if (m.getJSONObject(i).str("kod") == kod) return m.getJSONObject(i)
@@ -140,12 +92,12 @@ private fun saniyeSaati(): Long {
 @Composable
 fun CanliHap(v: Veri, tikla: () -> Unit) {
     val simdi = saniyeSaati()
-    val yas = if (v.guncelleme > 0) (simdi / 1000.0 - v.guncelleme).toInt().coerceAtLeast(0) else -1
+    val yas = if (v.komutaAlindi > 0) (simdi / 1000.0 - v.komutaAlindi).toInt().coerceAtLeast(0) else -1
     val (metin, renk) = when {
-        yas < 0 -> "BAĞLANIYOR" to Nx.Kehribar
+        yas < 0 -> "VERİ BEKLENİYOR" to Nx.Kehribar
         yas <= 45 -> "CANLI · $yas sn" to Nx.Nane
         yas <= 120 -> "GECİKMELİ · $yas sn" to Nx.Kehribar
-        else -> "BAĞLANTI YOK" to Nx.Kirmizi
+        else -> "VERİ ESKİ · $yas sn" to Nx.Kirmizi
     }
     val sekil = RoundedCornerShape(30.dp)
     Row(Modifier.clip(sekil).background(renk.copy(alpha = 0.12f)).border(1.dp, renk.copy(alpha = 0.4f), sekil).clickable { tikla() }
@@ -161,8 +113,8 @@ fun LazyListScope.anaPanorama(v: Veri, toplamKarti: Boolean, git: (String) -> Un
     if (toplamKarti) item(key = "an_toplam") { ToplamKarti(v) }
     item(key = "an_sol") { SolanaKarti(v, git, durdur, devam) }
     if (v.kurucu) {
-        item(key = "an_hl") { HlRadarKarti(v) { git("hlana") } }
-        item(key = "an_btc") { BtcRejimKarti(v) { git("btc") } }
+        item(key = "an_hl") { HlRadarKarti(v) { git("hl") } }
+        item(key = "an_btc") { BtcRejimKarti(v) { git("yon_btc") } }
     }
     item(key = "an_bugun") { BugunHalkalari(v) }
 }
@@ -227,15 +179,18 @@ private fun ToplamKarti(v: Veri) {
     val k = kk(v)
     val t = k.optJSONObject("toplam")
     var aralik by remember { mutableStateOf("1G") }
-    val kz = k.optJSONObject("bugun")?.optDouble("kz", 0.0) ?: 0.0
+    val kz = k.optJSONObject("bugun")?.dbl("kz")
+    val deger = t?.dbl("deger")
+    val eksik = (t?.optJSONArray("eksik")?.length() ?: 0) > 0
     Column(Modifier.fillMaxWidth().belir().neonIsik(Nx.Lila, 24.dp).clip(RoundedCornerShape(24.dp))
         .background(Brush.linearGradient(listOf(Color(0xFF2A145C), Nx.Yuzey))).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Toplam paper değer", color = Nx.Soluk, fontSize = 12.sp)
+        Text(if (eksik) "Ölçülen paper değer" else "Toplam paper değer", color = Nx.Soluk, fontSize = 12.sp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SayanSayi(t?.dbl("deger") ?: v.toplam, { "$" + String.format(TR, "%,.2f", it) }) {
+            if (deger == null) Text("—", color = Nx.Metin, fontSize = 34.sp)
+            else SayanSayi(deger, { "$" + String.format(TR, "%,.2f", it) }) {
                 Text(it, color = Nx.Metin, fontSize = 34.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron, maxLines = 1)
             }
-            Text((if (kz >= 0) "▲ " else "▼ ") + dolar(kz) + " bugün", color = if (kz >= 0) Nx.UstMetin else Color.White, fontSize = 12.sp,
+            if (kz != null) Text((if (kz >= 0) "▲ " else "▼ ") + dolar(kz) + " bugün", color = if (kz >= 0) Nx.UstMetin else Color.White, fontSize = 12.sp,
                  fontWeight = FontWeight.Bold, maxLines = 1,
                  modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (kz >= 0) Nx.Nane else Nx.Kirmizi).padding(horizontal = 9.dp, vertical = 4.dp))
         }
@@ -285,15 +240,16 @@ private fun MotorKarti(baslik: String, renk: Color, tikla: () -> Unit, sag: @Com
 @Composable
 private fun SolanaKarti(v: Veri, git: (String) -> Unit, durdur: () -> Unit, devam: () -> Unit) {
     val k = kk(v); val m = motor(k, "solana") ?: JSONObject()
-    val bugun = k.optJSONObject("bugun")?.optJSONObject("hesaplar")?.dbl("solana") ?: m.optDouble("bugun", 0.0)
-    val hafta = k.optJSONObject("hafta")?.optDouble("toplam", 0.0) ?: 0.0
+    val bugun = m.dbl("bugun")
+    val poz = m.dbl("acik")?.toInt()
+    val kapasite = m.dbl("kapasite")?.toInt()
     MotorKarti(if (v.kurucu) "SOLANA KOPYA" else "KOPYA HESABIN", Nx.Gok, { git("islemler") }, {
-        Text("${m.optInt("acik", v.pozisyonlar.size)}/${m.optInt("kapasite", 8)} açık", color = Nx.Soluk, fontSize = 12.sp)
+        Text(poz?.let { if (kapasite != null) "$it/$kapasite açık" else "$it açık" } ?: "—", color = Nx.Soluk, fontSize = 12.sp)
     }) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text(bakiye(m.dbl("varlik") ?: v.toplam), color = Nx.Metin, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron, maxLines = 1)
-                Text(dolar(bugun) + " bugün · " + dolar(hafta) + " hafta", color = if (bugun >= 0) Nx.Nane else Nx.Kirmizi, fontSize = 12.5.sp,
+                Text(bakiye(m.dbl("varlik") ?: v.toplam.takeIf { v.portfoyHazir }), color = Nx.Metin, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron, maxLines = 1)
+                Text((bugun?.let { dolar(it) } ?: "—") + " bugün", color = when { bugun == null -> Nx.Soluk; bugun >= 0 -> Nx.Nane; else -> Nx.Kirmizi }, fontSize = 12.5.sp,
                      fontWeight = FontWeight.Bold, maxLines = 1)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -363,15 +319,15 @@ private fun HlRadarKarti(v: Veri, tikla: () -> Unit) {
             Radar(r, Modifier.size(88.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${r?.optInt("analiz") ?: 0}", color = Nx.Metin, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron)
+                    Text("${r?.dbl("analiz")?.toInt() ?: "—"}", color = Nx.Metin, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron)
                     Text("  trader tarandı", color = Nx.Soluk, fontSize = 12.sp, modifier = Modifier.padding(bottom = 3.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RCip("${r?.optInt("kopyalanabilir") ?: 0} kopyalanabilir", Nx.Nane)
-                    RCip("${r?.optInt("deneniyor") ?: 0} deneniyor", Nx.Kehribar)
+                    RCip("${r?.dbl("kopyalanabilir")?.toInt() ?: "—"} kopyalanabilir", Nx.Nane)
+                    RCip("${r?.dbl("deneniyor")?.toInt() ?: "—"} deneniyor", Nx.Kehribar)
                 }
                 val kop = r?.optInt("kopya") ?: 0
-                if (kop > 0) RCip("$kop trader kopyalanıyor · ${r?.optInt("acik") ?: 0} açık", Nx.Pembe)
+                if (kop > 0) RCip("$kop trader kopyalanıyor · ${r?.dbl("acik")?.toInt() ?: "—"} açık", Nx.Pembe)
             }
         }
         val h = r?.optJSONArray("hareketler")
@@ -417,7 +373,7 @@ private fun BtcRejimKarti(v: Veri, tikla: () -> Unit) {
                 Text(btc?.let { "$" + pxBicim(it.optDouble("fiyat")) } ?: "—", color = Nx.Metin, fontSize = 24.sp, fontWeight = FontWeight.Black,
                      fontFamily = Orbitron, maxLines = 1)
                 val d = btc?.dbl("degisim_pct")
-                Text(if (d == null) "canlı fiyat sunucu güncellenince" else (if (d >= 0) "▲ " else "▼ ") + String.format(TR, "%.2f", abs(d)) + "% · 24 saat",
+                Text(if (d == null) "24 saatlik değişim —" else (if (d >= 0) "▲ " else "▼ ") + String.format(TR, "%.2f", abs(d)) + "% · 24 saat",
                      color = if (d == null) Nx.Soluk else if (d >= 0) Nx.Nane else Nx.Kirmizi, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             if (mum != null && mum.length() >= 2) {
@@ -435,14 +391,14 @@ private fun BtcRejimKarti(v: Veri, tikla: () -> Unit) {
             }
         }
         val oy = m?.dbl("oy")?.roundToInt() ?: -1
-        val toplamOy = m?.optInt("oy_sayisi", 6)?.takeIf { it > 0 } ?: 6
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val toplamOy = m?.dbl("oy_sayisi")?.toInt()?.takeIf { it > 0 } ?: 0
+        if (oy >= 0 && toplamOy > 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (i in 0 until toplamOy) Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp))
                 .background(if (i < oy) Nx.Kehribar else Color(0xFF26244A)))
         }
         Row(Modifier.fillMaxWidth()) {
             val mz = m?.dbl("maruziyet")
-            Text((if (oy >= 0) "Trend $oy/$toplamOy " + (if (oy * 2 >= toplamOy) "↑" else "↓") else "Trend —") +
+            Text((if (oy >= 0 && toplamOy > 0) "Trend $oy/$toplamOy " + (if (oy * 2 >= toplamOy) "↑" else "↓") else "Trend —") +
                  (if (mz != null) " · BTC'de %${(mz * 100).roundToInt()}" else ""), color = Nx.Soluk, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
             val kz = m?.dbl("kz_pct"); val tut = m?.dbl("tut_pct")
             Text(buildAnnotatedString {
@@ -466,7 +422,7 @@ private fun BugunHalkalari(v: Veri) {
             if (pay != null) Text(buildAnnotatedString {
                 append("günlük zarar sınırı: ")
                 withStyle(SpanStyle(color = if (pay >= 40) Nx.Nane else Nx.Kirmizi, fontWeight = FontWeight.Bold)) {
-                    append(if (pay >= 40) "güvenli" else "dikkat · %${pay.roundToInt()} pay")
+                    append("%${pay.roundToInt()} pay kaldı")
                 }
             }, color = Nx.Soluk, fontSize = 12.sp, maxLines = 1)
         }

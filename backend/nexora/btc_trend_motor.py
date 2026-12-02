@@ -7,7 +7,7 @@ Bu geçmiş bir sonuçtur, gelecek garantisi değildir; bu motor aynı kuralı c
 
 Varsayılan KAPALI (BTC_TREND=1). Ayrı veritabanı (nexora_btc_trend.db). Günde bir karar: aynı gün için ikinci kez işlem
 yapılmaz (yeniden çalıştırmak güvenlidir). Fiyat etkisi > %1 ise ya da teklif alınamazsa işlem ertelenir."""
-import json, os, sys, time
+import json, os, sqlite3, sys, time
 
 import requests
 
@@ -94,17 +94,37 @@ def calistir(paper, quoter, s=None, now=None):
 
 
 def ozet(paper, son=10):
-    db = paper.db; db.executescript(SEMA)
-    p = paper.portfolio()
-    gunler = [dict(gun=r[0], kapanis=r[1], sma=round(r[2], 2), piyasada=bool(r[3]), karar=r[4], neden=r[5])
-              for r in db.execute("SELECT gun, kapanis, sma, hedef, karar, neden FROM trend_gun ORDER BY gun DESC LIMIT ?", (son,))]
-    kiyas = paper._get("kiyas_fiyat")
+    return _ozet(paper.db, paper.start_cash, son)
+
+
+def dosya_ozeti(yol, son=10):
+    from nexora.core import CFG
+    if not os.path.isfile(yol): return None
+    db = sqlite3.connect(f"file:{yol}?mode=ro", uri=True, timeout=2)
+    try:
+        return _ozet(db, CFG["start_cash"], son)
+    finally:
+        db.close()
+
+
+def _ozet(db, baslangic, son):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='trend_gun'").fetchone():
+        return None
+    gunler = [dict(gun=r[0], kapanis=r[1], sma=round(r[2], 2), piyasada=bool(r[3]),
+                   karar=r[4], neden=r[5], ts=r[6])
+              for r in db.execute("SELECT gun, kapanis, sma, hedef, karar, neden, ts FROM trend_gun ORDER BY gun DESC LIMIT ?", (son,))]
+    if not gunler: return None
+    st = dict((r[0], r[1]) for r in db.execute("SELECT k, v FROM state WHERE k IN ('cash', 'kiyas_fiyat')"))
+    if "cash" not in st: return None
+    acik_poz, deger = db.execute("SELECT COUNT(*), COALESCE(SUM(qty * last_price), 0) FROM positions").fetchone()
+    toplam = float(st["cash"]) + deger
+    kiyas = st.get("kiyas_fiyat")
     guncel = gunler[0]["kapanis"] if gunler else None
-    islem = [t for t in paper.trades(500) if t["decision"] == "KOPYALANDI"]
+    islem = db.execute("SELECT COUNT(*) FROM trades WHERE decision='KOPYALANDI'").fetchone()[0]
     return dict(acik=acik(), mod="PAPER", kural="SMA100 (günlük, uzun/nakit)",
-                toplam=round(p["equity"], 2), kz_pct=round(p["pnl"] / paper.start_cash * 100, 2),
+                toplam=round(toplam, 2), kz_pct=round((toplam / baslangic - 1) * 100, 2),
                 btc_tut_pct=round((guncel / float(kiyas) - 1) * 100, 2) if kiyas and guncel else None,
-                piyasada=bool(p["positions"]), islem=len(islem), son=gunler[0] if gunler else None, gunler=gunler,
+                piyasada=bool(acik_poz), acik_poz=acik_poz, islem=islem, son=gunler[0], gunler=gunler,
                 sinama=dict(donem="2023-03 → 2026-11 (görülmemiş)", getiri_pct=184.2, tut_pct=195.3, dusus_pct=-36.1,
                             tut_dusus_pct=-53.0))
 

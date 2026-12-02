@@ -147,6 +147,8 @@ class HlPaper:
         now = now or self.saat()
         kapanan, tasfiye = self._guncelle(ortalar, now)
         acilan = self._yeni(now)
+        if ortalar and all(ortalar.get(p["coin"]) for p in self._acik()):
+            self._yaz("olcum_ts", now)
         self.db.commit()
         return dict(acilan=acilan, kapanan=kapanan, tasfiye=tasfiye, varlik=round(self.varlik(), 4))
 
@@ -168,6 +170,7 @@ def ozet(db_yol, now=None):
     try:
         if not c.execute("SELECT 1 FROM sqlite_master WHERE name='hlp_durum'").fetchone(): return None
         d = {r["k"]: r["v"] for r in c.execute("SELECT k, v FROM hlp_durum")}
+        if "nakit" not in d: return None
         poz = [dict(r) for r in c.execute("SELECT * FROM hlp_poz ORDER BY id DESC")]
         atla = [dict(r) for r in c.execute("SELECT neden, COUNT(*) n FROM hlp_atla GROUP BY neden ORDER BY n DESC")]
         cz = {}
@@ -191,6 +194,7 @@ def ozet(db_yol, now=None):
     al = ("coin", "yon", "wallet", "acilis_ts", "kapanis_ts", "giris_px", "cikis_px", "teminat", "buyukluk", "pnl", "anlik_pnl", "neden")
     return dict(mod="PAPER", acik=acik_mi(), baslangic=BASLANGIC, varlik=round(varlik, 2), nakit=round(d.get("nakit", BASLANGIC), 2),
                 kz=round(varlik - BASLANGIC, 2), kz_pct=round((varlik / BASLANGIC - 1) * 100, 2), baslangic_ts=d.get("baslangic_ts"),
+                veri_ts=d.get("olcum_ts"),
                 kapanan=_istat([p["pnl"] for p in kap]), tasfiye=sum(1 for p in kap if (p["neden"] or "").startswith("TASFİYE")),
                 pozisyonlar=[{a: p[a] for a in al} for p in acik], son_kapanan=[{a: p[a] for a in al} for p in kap[:20]],
                 uygun=sorted(uy, key=lambda x: -(x["toplam_ort"] or 0)), atlanan=atla,

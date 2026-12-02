@@ -9,26 +9,32 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Üye oturumu (giriş yapılınca dolar). API anahtarı yoksa her istek bu oturumla gider; yetki sunucuda denetlenir. */
-object Oturum { @Volatile var deger: String = "" }
+object Oturum { var deger by mutableStateOf("") }
 
-fun api(base: String, key: String, path: String, post: Boolean = false, govde: String = "{}", zamanAsimi: Int = 8000, oturum: String = ""): String {
-    val c = URL(base.trim().trimEnd('/') + path).openConnection() as HttpURLConnection
+class ApiHatasi(val kod: Int, neden: String) :
+    java.io.IOException("HTTP $kod" + if (neden.isNotEmpty()) ": $neden" else "")
+
+fun api(base: String, key: String, path: String, post: Boolean = false, govde: String = "{}", zamanAsimi: Int = 8000,
+        oturum: String = if (key.isBlank()) Oturum.deger else ""): String {
+    val adres = URL(base.trim().trimEnd('/') + path)
+    require(adres.protocol == "http" || adres.protocol == "https") { "Geçersiz sunucu protokolü" }
+    val c = adres.openConnection() as HttpURLConnection
+    c.instanceFollowRedirects = false
     c.connectTimeout = 8000; c.readTimeout = zamanAsimi
     if (key.isNotBlank()) c.setRequestProperty("X-API-Key", key.trim())
-    val o = oturum.ifEmpty { if (key.isBlank()) Oturum.deger else "" }
-    if (o.isNotEmpty()) c.setRequestProperty("X-Oturum", o)
-    if (post) {
-        c.requestMethod = "POST"; c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json")
-        c.outputStream.write(govde.toByteArray())
-    }
+    if (oturum.isNotEmpty()) c.setRequestProperty("X-Oturum", oturum)
     // 5.37.3: yanıt akışları sonuna kadar okunup KAPATILIR; böylece bağlantı havuza döner ve sonraki istekte yeniden kullanılır
     // (sunucu artık HTTP/1.1). Ağ hatasında bağlantı atılır.
     try {
+        if (post) {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(govde.toByteArray()) }
+        }
         val kod = c.responseCode
         if (kod != 200) {
             val neden = try { JSONObject(c.errorStream?.bufferedReader()?.use { it.readText() } ?: "").optString("hata") } catch (e: Exception) { "" }
-            error("HTTP $kod" + if (neden.isNotEmpty()) ": $neden" else "")
+            throw ApiHatasi(kod, neden)
         }
         return c.inputStream.bufferedReader().use { it.readText() }
     } catch (e: java.io.IOException) {
@@ -37,7 +43,7 @@ fun api(base: String, key: String, path: String, post: Boolean = false, govde: S
 }
 
 fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString(k, "")
-fun JSONObject.dbl(k: String): Double? = if (!has(k) || isNull(k)) null else optDouble(k).takeIf { !it.isNaN() }
+fun JSONObject.dbl(k: String): Double? = if (isNull(k)) null else optDouble(k).takeIf { it.isFinite() }
 
 data class Pozisyon(val token: String, val cuzdan: String, val maliyet: Double, val deger: Double, val durum: String = "ACIK",
                     val acilis: Double? = null, val minPct: Double? = null, val maxPct: Double? = null, val eko: String = "solana",
@@ -49,8 +55,8 @@ data class Sinyal(val ts: Double, val yon: String, val token: String, val cuzdan
 data class TakipCuzdan(val adres: String, val durum: String, val hata: String)
 data class CuzdanSatiri(val adres: String, val takipte: Boolean, val durum: String, val karar: String,
                         val kazanma: Double?, val karFaktoru: Double?, val kaynakKz: Double?, val ortGetiri: Double?,
-                        val tutmaSn: Int?, val paperKopyalanan: Int, val paperKapanan: Int, val paperKz: Double, val paperAcik: Int,
-                        val takipTur: Int = 0, val takipGiris: Double? = null, val takipCikis: Double? = null,
+                        val tutmaSn: Int?, val paperKopyalanan: Int?, val paperKapanan: Int?, val paperKz: Double?, val paperAcik: Int?,
+                        val takipTur: Int? = null, val takipGiris: Double? = null, val takipCikis: Double? = null,
                         val takipKaynak: Double? = null, val takipBizim: Double? = null,
                         val maxDusus: Double? = null, val dususOrani: Double? = null,
                         val kalite: Int? = null, val gerekce: String = "", val medyanGetiri: Double? = null, val sonYari: Double? = null,
@@ -69,6 +75,7 @@ class Veri {
 
     var acilDurdurma by mutableStateOf(false)
     var ayarlar by mutableStateOf(JSONObject())
+    var ayarSinirlari by mutableStateOf<JSONObject?>(null)
     var modelFiltre by mutableStateOf(JSONObject())
     var yz by mutableStateOf<JSONObject?>(null)
 
@@ -105,7 +112,9 @@ class Veri {
     var ekosistemler by mutableStateOf<org.json.JSONArray?>(null)
     var radarOzet by mutableStateOf("")
     var komuta by mutableStateOf<JSONObject?>(null)          // 5.37: ana ekran kokpit (/komuta); eski sunucuda null → yerel yedek
-    var komutaYok by mutableStateOf(false)                   // sunucu /komuta'yı tanımıyor (404): güncellenmemiş
+    var komutaAlindi by mutableStateOf(0.0)
+    var portfoyHazir by mutableStateOf(false)
+    var takipHazir by mutableStateOf(false)
     var ardisikHata = 0                                      // art arda başarısız yenileme (tek kopma "bağlantı yok" sayılmaz)
     var sonBasari = 0.0                                      // son başarılı yenileme (sn); 2 dk dolmadan "bağlantı yok" denmez
     var eksikUclar by mutableStateOf(listOf<String>())
@@ -115,38 +124,54 @@ class Veri {
     val basariOrani: Double? get() = kapananlar.let { k -> if (k.isEmpty()) null else k.count { it.kz > 0 } * 100.0 / k.size }
 
     /** "kurucu" (API anahtarı ya da kurucu oturumu) ya da "uye". Üye ekranlarında kurucu kontrolleri gizlenir. */
-    var rol by mutableStateOf("kurucu")
+    var rol by mutableStateOf("")
     val kurucu get() = rol == "kurucu"
 
-    /** hepsi=false: yalnızca sık değişen uçlar (her 15 sn). Ağır ve yavaş değişen uçlar 60 sn'de bir ya da elle yenilemede istenir;
-     *  istenmeyen uçların önceki değeri ekranda kalır (5.37: mobil ağda 19 eşzamanlı istek bağlantıyı düşürüyordu). */
-    fun yukle(url: String, key: String, hepsi: Boolean = true) {
+    fun yukle(url: String, key: String, oturum: String, ekran: String, kesfetSekme: Int, tam: Boolean) {
         val eksik = mutableListOf<String>()
-        // 5.25.3: uçlar SIRAYLA değil AYNI ANDA istenir (toplam süre ≈ en yavaş uç, toplam değil)
-        val agir = setOf("/rapor", "/cuzdanlar", "/kanit", "/hazirlik", "/defter", "/radar")
-        val yavas = agir + setOf("/asamalar", "/borsa", "/strateji", "/yonlendirici", "/ekosistemler", "/saglik", "/bildirim")
-        val tum = listOf("/durum", "/portfoy", "/islemler", "/takip", "/gecmis", "/cuzdanlar", "/asamalar", "/rapor", "/saglik",
-                         "/defter", "/hazirlik", "/borsa", "/strateji", "/yonlendirici", "/kanit", "/bildirim", "/ekosistemler", "/radar", "/komuta")
-        val yollar = if (hepsi) tum else tum.filter { it !in yavas }
-        val havuz = java.util.concurrent.Executors.newFixedThreadPool(8)
-        val gelecek = yollar.associateWith { y -> havuz.submit<String> { api(url, key, y, zamanAsimi = if (y in agir) 25_000 else 15_000) } }
-        havuz.shutdown()
-        fun istendi(y: String) = y in gelecek
-        fun al(y: String): String = try { gelecek.getValue(y).get() }
-            catch (e: java.util.concurrent.ExecutionException) { throw (e.cause as? Exception) ?: e }
-        // Bağlantı ölçütü yalnızca /durum: bir kez yeniden denenir (mobil ağda tek kopma). Diğer uçların hatası önceki veriyi korur.
-        val d = JSONObject(try { al("/durum") } catch (e: java.io.IOException) { api(url, key, "/durum", zamanAsimi = 15_000) })
-        rol = d.optString("rol", "kurucu")
+        fun iste(y: String, ms: Int) = api(url, key, y, zamanAsimi = ms, oturum = oturum)
+        val d = JSONObject(iste("/durum", 8_000))
+        rol = d.str("rol").ifEmpty { if (d.optJSONObject("ayarlar") != null) "kurucu" else "" }
         acilDurdurma = d.optBoolean("acil_durdurma")
         ayarlar = d.optJSONObject("ayarlar") ?: JSONObject()
         modelFiltre = d.optJSONObject("model_filtre") ?: JSONObject()
         yz = d.optJSONObject("yz")
-        baslangic = ayarlar.optDouble("start_cash", 100.0)
+        val yollar = mutableListOf("/komuta")
+        if (ekran in setOf("ana", "islemler", "portfoy", "karne", "yonetici")) yollar += listOf("/portfoy", "/islemler")
+        if (ekran == "bot" && kurucu) yollar += "/portfoy"
+        if (kurucu) {
+            if (ekran in setOf("ana", "portfoy")) yollar += "/gecmis"
+            if (ekran in setOf("yonetici", "bot", "kesfet")) yollar += "/takip"
+            if (tam) yollar += when (ekran) {
+                "yonetici" -> listOf("/rapor", "/ekosistemler", "/asamalar")
+                "karne" -> listOf("/ekosistemler", "/hazirlik", "/kanit", "/bildirim", "/yonlendirici", "/strateji", "/borsa")
+                "rapor" -> listOf("/rapor")
+                "yol" -> listOf("/asamalar")
+                "bot" -> listOf("/rapor", "/saglik", "/ayarlar")
+                "ayarlar", "yon_ayarlar" -> listOf("/ayarlar")
+                "portfoy" -> listOf("/defter", "/hazirlik")
+                "hazir" -> listOf("/hazirlik")
+                else -> emptyList()
+            }
+            if (ekran == "takip" || (ekran == "kesfet" && kesfetSekme == 0)) yollar += "/cuzdanlar"
+            if (ekran == "kesfet" && kesfetSekme == 2) yollar += "/radar"
+        }
+        val havuz = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val gelecek = yollar.associateWith { y -> havuz.submit<String> { iste(y, 10_000) } }
+        havuz.shutdown()
+        fun istendi(y: String) = y in gelecek
+        fun al(y: String): String = try { gelecek.getValue(y).get() }
+            catch (e: java.util.concurrent.ExecutionException) { throw (e.cause as? Exception) ?: e }
 
-        try {
+        if (istendi("/portfoy")) try {
             val p = JSONObject(al("/portfoy"))
-            if (!p.isNull("baslangic")) baslangic = p.optDouble("baslangic", baslangic)   // 5.27: üye kendi başlangıç değerini kullanır
-            nakit = p.optDouble("cash"); toplam = p.optDouble("equity"); kz = p.optDouble("pnl")
+            p.dbl("baslangic")?.let { baslangic = it }
+            val cash = p.dbl("cash"); val equity = p.dbl("equity"); val pnl = p.dbl("pnl")
+            portfoyHazir = p.optBoolean("var", true) && cash != null && equity != null && pnl != null
+            if (cash != null && equity != null && pnl != null) {
+                nakit = cash; toplam = equity; kz = pnl
+                if (p.isNull("baslangic")) baslangic = equity - pnl
+            }
             val pos = p.getJSONArray("positions")
             pozisyonlar = (0 until pos.length()).map {
                 val x = pos.getJSONObject(it)
@@ -154,8 +179,8 @@ class Veri {
                          x.str("durum").ifEmpty { "ACIK" }, x.dbl("opened_ts"), x.dbl("min_pct"), x.dbl("max_pct"),
                          x.str("ekosistem").ifEmpty { "solana" }, x.str("sembol"))
             }
-        } catch (e: Exception) { eksik += "portföy" }
-        try {
+        } catch (e: Exception) { eksik += "portföy"; portfoyHazir = false }
+        if (istendi("/islemler")) try {
             val t = JSONArray(al("/islemler"))
             islemler = (0 until t.length()).map {
                 val x = t.getJSONObject(it)
@@ -164,8 +189,9 @@ class Veri {
             }
         } catch (e: Exception) { eksik += "işlemler" }
 
-        try {
+        if (istendi("/takip")) try {
             val tk = JSONObject(al("/takip"))
+            takipHazir = tk.optBoolean("hazir", true)
             val ss = tk.getJSONArray("sinyaller")
             sinyaller = (0 until ss.length()).map {
                 val x = ss.getJSONObject(it)
@@ -179,9 +205,9 @@ class Veri {
             }
             val ws = tk.getJSONObject("gecikme").optJSONObject("ws")
             gecikmeP50 = ws?.dbl("p50"); gecikmeP95 = ws?.dbl("p95"); gecikmeN = ws?.optInt("n") ?: 0
-        } catch (e: Exception) { eksik += "takip" }
+        } catch (e: Exception) { eksik += "takip"; takipHazir = false }
 
-        try {
+        if (istendi("/gecmis")) try {
             val gj = JSONObject(al("/gecmis"))
             maxDusus = gj.dbl("max_dusus_pct"); zirvedenUzaklik = gj.dbl("zirveden_uzaklik_pct")
             val g = gj.getJSONArray("noktalar")
@@ -196,9 +222,9 @@ class Veri {
                 val x = arr.getJSONObject(it)
                 CuzdanSatiri(x.str("wallet"), x.optBoolean("takipte"), x.str("durum"), x.str("karar"),
                     x.dbl("kazanma_orani"), x.dbl("kar_faktoru"), x.dbl("kaynak_kz"), x.dbl("ort_getiri"),
-                    x.dbl("medyan_tutma_sn")?.toInt(), x.optInt("paper_kopyalanan"), x.optInt("paper_kapanan"),
-                    x.optDouble("paper_kz", 0.0), x.optInt("paper_acik"),
-                    x.optInt("takip_tur"), x.dbl("takip_giris"), x.dbl("takip_cikis"), x.dbl("takip_kaynak"), x.dbl("takip_bizim"),
+                    x.dbl("medyan_tutma_sn")?.toInt(), x.dbl("paper_kopyalanan")?.toInt(), x.dbl("paper_kapanan")?.toInt(),
+                    x.dbl("paper_kz"), x.dbl("paper_acik")?.toInt(),
+                    x.dbl("takip_tur")?.toInt(), x.dbl("takip_giris"), x.dbl("takip_cikis"), x.dbl("takip_kaynak"), x.dbl("takip_bizim"),
                     x.dbl("max_dusus_usd"), x.dbl("dusus_kazanc_orani"),
                     x.dbl("kalite_puani")?.toInt(), x.str("gerekce"), x.dbl("medyan_getiri"), x.dbl("son_yari_getiri"),
                     x.dbl("en_iyi_haric_usd"), x.str("egilim"), x.optInt("analiz_goruntu"))
@@ -215,9 +241,19 @@ class Veri {
             }
         } catch (e: Exception) { eksik += "yol haritası" }
 
-        try { komuta = JSONObject(al("/komuta")); komutaYok = false }
-        catch (e: Exception) { eksik += "komuta"; if (e.message?.contains("404") == true) { komuta = null; komutaYok = true } }
+        try {
+            val k = JSONObject(al("/komuta"))
+            check(k.optBoolean("uye", !kurucu) != kurucu)
+            komuta = k
+            komutaAlindi = System.currentTimeMillis() / 1000.0
+        } catch (e: Exception) {
+            eksik += "komuta"
+            if ((e as? ApiHatasi)?.kod == 404) { komuta = null; komutaAlindi = 0.0 }
+        }
         if (istendi("/rapor")) try { rapor = JSONObject(al("/rapor")) } catch (e: Exception) { eksik += "rapor" }
+        if (istendi("/ayarlar")) try {
+            ayarSinirlari = JSONObject(al("/ayarlar")).getJSONObject("sinirlar")
+        } catch (e: Exception) { eksik += "risk sınırları"; ayarSinirlari = null }
         if (istendi("/saglik")) try { saglik = JSONObject(al("/saglik")) } catch (e: Exception) { eksik += "saglik" }
         if (istendi("/defter")) try { defter = JSONObject(al("/defter")) } catch (e: Exception) { eksik += "defter" }
         if (istendi("/hazirlik")) try { hazirlik = JSONObject(al("/hazirlik")) } catch (e: Exception) { eksik += "hazırlık" }

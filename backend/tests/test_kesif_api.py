@@ -39,7 +39,10 @@ class RadarTests(unittest.TestCase):
         K.radar(p, lambda ms: (_ for _ in ()).throw(RuntimeError("x")), now=300_000)      # bilgi hatası radarı bozmaz
 
     def test_empty(self):
-        self.assertIn("alım sinyali yok", K.radar(None, lambda m: {}, now=1)["ozet"])
+        self.assertIsNone(K.radar(None, lambda m: {}, now=1)["guncelleme"])
+        p = os.path.join(tempfile.mkdtemp(), "t.db")
+        tracker_db(p, [])
+        self.assertIn("alım sinyali yok", K.radar(p, lambda m: {}, now=1)["ozet"])
 
 
 class DnaTests(unittest.TestCase):

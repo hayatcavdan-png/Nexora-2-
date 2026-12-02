@@ -38,8 +38,11 @@ def kaydet(yol, rows, now=None):
 
 def gecmis(yol, wallet, limit=30):
     if not os.path.exists(yol): return []
-    c = _db(yol)
+    c = sqlite3.connect(f"file:{yol}?mode=ro", uri=True, timeout=2)
+    c.row_factory = sqlite3.Row
     try:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='analiz_gecmis'").fetchone():
+            return []
         return [dict(ts=r["ts"], karar=r["karar"], gerekce=r["gerekce"], **json.loads(r["veri"] or "{}"))
                 for r in c.execute("SELECT * FROM analiz_gecmis WHERE wallet=? ORDER BY ts DESC, id DESC LIMIT ?", (wallet, limit))]
     finally:
@@ -48,9 +51,12 @@ def gecmis(yol, wallet, limit=30):
 
 def egilim(yol, wallet):
     """Son iki görüntüyü karşılaştırır. Dönüş: None (tek görüntü) ya da durum: 'bozuldu' / 'iyilesti' / 'ayni' ve farklar."""
-    g = gecmis(yol, wallet, 2)
+    return _egilim(wallet, gecmis(yol, wallet, 2))
+
+
+def _egilim(wallet, g):
     if len(g) < 2: return None
-    yeni, eski = g
+    yeni, eski = g[:2]
     iyi = lambda k: k == "kopyalanabilir"
     if iyi(eski["karar"]) and not iyi(yeni["karar"]): durum = "bozuldu"
     elif not iyi(eski["karar"]) and iyi(yeni["karar"]): durum = "iyilesti"
@@ -68,7 +74,7 @@ def ozet(yol, wallets):
     for w in wallets:
         g = gecmis(yol, w, SAKLA_ADET)
         if not g: out.append(dict(wallet=w, goruntu=0)); continue
-        e = egilim(yol, w)
+        e = _egilim(w, g)
         out.append(dict(wallet=w, goruntu=len(g), karar=g[0]["karar"], kalite=g[0].get("kalite_puani"), son_ts=g[0]["ts"],
                         egilim=e["durum"] if e else None, kopyalanabilir_orani=round(sum(x["karar"] == "kopyalanabilir" for x in g) / len(g), 2)))
     return out

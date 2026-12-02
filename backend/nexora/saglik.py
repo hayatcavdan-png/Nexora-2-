@@ -8,25 +8,27 @@ from .dosya import json_oku, metin_oku, bayt_oku
 import json, os, sqlite3, subprocess, time
 
 BIRIMLER = ("nexora-sunucu", "nexora-takip", "nexora-piyasa", "nexora-bnb", "nexora-base", "nexora-hl")
-ZAMANLAYICI = ("nexora-kesif.timer", "nexora-yedek.timer", "nexora-bildirim.timer", "nexora-btc-v2.timer")
+ZAMANLAYICI = ("nexora-kesif.timer", "nexora-yedek.timer", "nexora-bildirim.timer", "nexora-btc-v2.timer",
+               "nexora-btc-trend.timer")
 AD = {"nexora-sunucu": "Sunucu (uygulama)", "nexora-takip": "Solana takip", "nexora-piyasa": "Piyasa stratejileri",
       "nexora-bnb": "BNB takip", "nexora-base": "Base takip", "nexora-hl": "Hyperliquid ölçüm",
       "nexora-kesif.timer": "Gece keşfi (zamanlayıcı)", "nexora-yedek.timer": "Yedek (zamanlayıcı)",
-      "nexora-bildirim.timer": "Bildirim (zamanlayıcı)", "nexora-btc-v2.timer": "BTC rejim v2 (zamanlayıcı)"}
+      "nexora-bildirim.timer": "Bildirim (zamanlayıcı)", "nexora-btc-v2.timer": "BTC rejim v2 (zamanlayıcı)",
+      "nexora-btc-trend.timer": "BTC SMA100 (zamanlayıcı)"}
 KESINTI_SN = 90
 DUZELTME_TS = 1795182300          # 20.11.2026 13:45 UTC: pozisyonu yalnızca açan cüzdanın satışı kapatır
 DURUM_DOSYA = "saglik_durum.json"
 
 
 def _calistir(komut):
-    try: return subprocess.run(komut, capture_output=True, text=True, timeout=10).stdout
+    try: return subprocess.run(komut, capture_output=True, text=True, timeout=2).stdout
     except (OSError, subprocess.SubprocessError): return ""
 
 
 def servisler(calistir=_calistir):
     """[dict(birim, ad, durum, yeniden_baslama, baslangic)]; systemd okunamazsa durum 'bilinmiyor'."""
     birimler = BIRIMLER + ZAMANLAYICI
-    cikti = calistir(["systemctl", "show", *birimler, "-p", "Id", "-p", "ActiveState", "-p", "NRestarts", "-p", "ActiveEnterTimestamp"])
+    cikti = calistir(["systemctl", "show", *birimler, "-p", "Id", "-p", "LoadState", "-p", "ActiveState", "-p", "NRestarts", "-p", "ActiveEnterTimestamp"])
     bloklar, b = [], {}
     for satir in (cikti or "").splitlines():
         if not satir.strip():
@@ -34,11 +36,12 @@ def servisler(calistir=_calistir):
             continue
         k, _, v = satir.partition("="); b[k.strip()] = v.strip()
     if b: bloklar.append(b)
-    bul = {x.get("Id"): x for x in bloklar}
+    bul = {x.get("Id", "").removesuffix(".service"): x for x in bloklar}
     out = []
     for u in birimler:
         x = bul.get(u) or {}
-        out.append(dict(birim=u, ad=AD.get(u, u), durum=x.get("ActiveState") or "bilinmiyor",
+        durum = "kurulu değil" if x.get("LoadState") == "not-found" else x.get("ActiveState") or "bilinmiyor"
+        out.append(dict(birim=u, ad=AD.get(u, u), durum=durum,
                         yeniden_baslama=int(x["NRestarts"]) if (x.get("NRestarts") or "").isdigit() else None,
                         baslangic=x.get("ActiveEnterTimestamp") or None))
     return out
@@ -72,27 +75,32 @@ def zamanlar():
     yz = None
     try: yz = os.path.getmtime("yz_model.json")
     except OSError: pass
-    hl = _son_ts(os.getenv("HL_DB", "nexora_hl.db"), "SELECT MAX(son_ms) / 1000.0 FROM hl_imlec")
-    return dict(kesif=k.get("ts"), kesif_durum=k.get("durum"), yz_sonuc=k.get("yz"), yz_model_dosya=yz,
+    hl = _son_ts(os.getenv("HL_DB", "nexora_hl.db"), "SELECT v FROM hlp_durum WHERE k='olcum_ts'")
+    return dict(kesif=k.get("ts"), kesif_durum=k.get("durum"), kesif_aday=k.get("aday") if k.get("durum") == "tamam" else None,
+                kesif_analiz=k.get("analiz_edilen") if k.get("durum") == "tamam" else None, yz_sonuc=k.get("yz"), yz_model_dosya=yz,
                 son_sinyal=_son_ts(os.getenv("TRACKER_DB", "nexora_tracker.db"), "SELECT MAX(ts) FROM tracker_signals"),
                 son_etiket=_son_ts(os.getenv("ETIKET_DB", "nexora_etiket.db"), "SELECT MAX(ts) FROM etiket_olay"),
                 hl_son=hl)
 
 
 def durum(paper=None, calistir=_calistir, now=None):
-    now = now or time.time()
-    d = dict(ts=now, servisler=servisler(calistir), surum=surum(calistir), zamanlar=zamanlar())
+    now = time.time() if now is None else now
+    servis = servisler(calistir)
+    bilinen = [s for s in servis if s["durum"] != "bilinmiyor"]
+    d = dict(ts=now, servisler=servis, servis_bilinmeyen=len(servis) - len(bilinen), surum=surum(calistir), zamanlar=zamanlar())
     if paper is not None:
         try:
             eq, ds = paper.equity(), float(paper._get("day_start") or 0)
             lim = paper.limit("daily_loss_pct")
-            kayip = (ds - eq) / ds if ds > 0 else 0.0
-            d["paper"] = dict(ozkaynak=round(eq, 2), gun_basi=round(ds, 2), gunluk_kayip_pct=round(100 * kayip, 2),
-                              limit_pct=round(100 * lim, 2), limit_doldu=kayip >= lim, acil_durdurma=paper.killed(),
+            gun_basi = ds if paper._get("day") == time.strftime("%Y-%m-%d", time.localtime(now)) and ds > 0 else None
+            kayip = max(0.0, (gun_basi - eq) / gun_basi) if gun_basi is not None else None
+            d["paper"] = dict(ozkaynak=round(eq, 2), gun_basi=round(gun_basi, 2) if gun_basi is not None else None,
+                              gunluk_kayip_pct=round(100 * kayip, 2) if kayip is not None else None,
+                              limit_pct=round(100 * lim, 2), limit_doldu=kayip >= lim if kayip is not None else None, acil_durdurma=paper.killed(),
                               acik_poz=len(paper.portfolio()["positions"]))
         except Exception as e:
             d["paper"] = dict(hata=f"{type(e).__name__}")
-    d["sorun"] = sum(1 for s in d["servisler"] if s["durum"] not in ("active", "bilinmiyor"))
+    d["sorun"] = sum(1 for s in bilinen if s["durum"] != "active") if bilinen else None
     return d
 
 
@@ -103,7 +111,7 @@ def olaylar(son, now=None, calistir=_calistir, yol=DURUM_DOSYA):
     except (OSError, ValueError): kayit = {}
     ilk = not kayit; out = []
     for s in servisler(calistir):
-        if s["durum"] == "bilinmiyor": continue
+        if s["durum"] in ("bilinmiyor", "kurulu değil"): continue
         u, aktif = s["birim"], s["durum"] == "active"
         k = kayit.get(u)
         if k is None or k["aktif"] != aktif:

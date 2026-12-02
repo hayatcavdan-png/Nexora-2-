@@ -3,7 +3,6 @@ from .dosya import json_oku, metin_oku, bayt_oku
 import csv, json, os, sqlite3, time
 
 from nexora.core import CFG
-from nexora.rapor import build_report
 
 
 from nexora.core import kararlilik_hesapla
@@ -70,12 +69,17 @@ def dusus(pts, start):
 def cuzdanlar(paper_path, tracker_path, analiz_csv="cuzdan_analiz.csv", tarama_csv="cuzdan_tarama.csv",
               kayip_json="takip_kaybi.json", gecmis_db=None):
     """Takip edilen ve analiz edilen cüzdanlar: analiz metrikleri + takip durumu + paper performansı."""
-    tracked = [w for w in _read_list("wallets.txt") if w not in set(_read_list("kara_liste.txt"))]
     black = _read_list("kara_liste.txt")
-    analiz = {}
-    if os.path.exists(analiz_csv):
-        for r in csv.DictReader(open(analiz_csv, newline="")): analiz[r["wallet"]] = r
-    taranan = sum(1 for _ in csv.DictReader(open(tarama_csv, newline=""))) if os.path.exists(tarama_csv) else 0
+    tracked = [w for w in _read_list("wallets.txt") if w not in set(black)]
+    def csv_oku(yol):
+        try:
+            with open(yol, newline="") as f:
+                return list(csv.DictReader(f)), os.fstat(f.fileno()).st_mtime
+        except FileNotFoundError:
+            return [], None
+    analiz_satir, analiz_ts = csv_oku(analiz_csv)
+    analiz = {r["wallet"]: r for r in analiz_satir}
+    tarama_satir, tarama_ts = csv_oku(tarama_csv)
 
     status = {}
     tc = _ro(tracker_path)
@@ -85,7 +89,20 @@ def cuzdanlar(paper_path, tracker_path, analiz_csv="cuzdan_analiz.csv", tarama_c
                 status[r["wallet"]] = r
         finally:
             tc.close()
-    perf = {r["wallet"]: r for r in build_report(paper_path, None).get("cuzdanlar", [])}
+    perf, poz = None, None
+    pc = _ro(paper_path)
+    if pc is not None:
+        try:
+            perf = {r["wallet"]: dict(r) for r in pc.execute("""
+                SELECT wallet, COUNT(*) paper_sinyal,
+                       SUM(CASE WHEN decision='KOPYALANDI' AND side='buy' THEN 1 ELSE 0 END) paper_kopyalanan,
+                       SUM(CASE WHEN decision='KOPYALANDI' AND side='sell' THEN 1 ELSE 0 END) paper_kapanan,
+                       SUM(CASE WHEN decision='KOPYALANDI' AND side='sell' THEN COALESCE(pnl, 0) ELSE 0 END) paper_kz
+                FROM trades WHERE wallet IS NOT NULL GROUP BY wallet
+            """)}
+            poz = dict(pc.execute("SELECT wallet, COUNT(*) FROM positions GROUP BY wallet").fetchall())
+        finally:
+            pc.close()
     kayip = {}
     if os.path.exists(kayip_json):
         try:
@@ -101,33 +118,40 @@ def cuzdanlar(paper_path, tracker_path, analiz_csv="cuzdan_analiz.csv", tarama_c
     from nexora import analiz_gecmis
     gecmis_db = gecmis_db or os.getenv("DNA_DB", "nexora_dna.db")
     for w in dict.fromkeys(tracked + [w for w, r in analiz.items() if r.get("karar") == "kopyalanabilir"]):
-        a, s, p, k = analiz.get(w), status.get(w), perf.get(w, {}), kayip.get(w, {})
+        a, s, p, k = analiz.get(w), status.get(w), (perf or {}).get(w, {}), kayip.get(w, {})
         try: eg = analiz_gecmis.ozet(gecmis_db, [w])[0] if os.path.exists(gecmis_db) else {}
         except Exception: eg = {}
         q = (s or {}).get("quarantined") or 0
         out.append(dict(
             wallet=w, takipte=w in tracked,
-            durum="bot" if q == 2 else "karantina" if q == 1 else ("aktif" if w in tracked else "takip dışı"),
+            durum="bot" if q == 2 else "karantina" if q == 1 else ("aktif" if s else "bilinmiyor") if w in tracked else "takip dışı",
             karar=(a or {}).get("karar", "analiz yok"),
             kazanma_orani=num(a, "kazanma_orani"), kar_faktoru=num(a, "kar_faktoru"),
             kaynak_kz=num(a, "gerceklesen_usd"), ort_getiri=num(a, "ort_getiri"),
             medyan_tutma_sn=num(a, "medyan_tutma_sn", lambda v: int(float(v))),
             kapanan_kaynak=num(a, "kapanan", lambda v: int(float(v))),
-            skor=num(a, "skor") or 0.0,
+            skor=num(a, "skor"),
             max_dusus_usd=num(a, "max_dusus_usd"), dusus_kazanc_orani=num(a, "dusus_kazanc_orani"),
             kalite_puani=num(a, "kalite_puani", lambda v: int(float(v))), gerekce=(a or {}).get("gerekce") or "",
             medyan_getiri=num(a, "medyan_getiri"), son_yari_getiri=num(a, "son_yari_getiri"), en_iyi_haric_usd=num(a, "en_iyi_haric_usd"),
             egilim=eg.get("egilim"), analiz_goruntu=eg.get("goruntu", 0), analiz_ts=eg.get("son_ts"),
-            paper_sinyal=p.get("sinyal", 0), paper_kopyalanan=p.get("kopyalanan", 0),
-            paper_kapanan=p.get("kapanan", 0), paper_kz=p.get("gerceklesen_kz", 0.0), paper_acik=p.get("acik", 0),
-            takip_tur=k.get("islem", 0), takip_giris=k.get("giris_kaybi_ort"), takip_cikis=k.get("cikis_kaybi_ort"),
+            paper_sinyal=None if perf is None else p.get("paper_sinyal", 0),
+            paper_kopyalanan=None if perf is None else p.get("paper_kopyalanan", 0),
+            paper_kapanan=None if perf is None else p.get("paper_kapanan", 0),
+            paper_kz=None if perf is None else round(p.get("paper_kz", 0), 2),
+            paper_acik=None if poz is None else poz.get(w, 0),
+            takip_tur=k.get("islem"), takip_giris=k.get("giris_kaybi_ort"), takip_cikis=k.get("cikis_kaybi_ort"),
             takip_kaynak=k.get("kaynak_getiri_ort"), takip_bizim=k.get("bizim_getiri_ort")))
     out.sort(key=lambda r: (not r["takipte"], -(r["skor"] or 0)))
     kararlar = {}
     for r in analiz.values(): kararlar[r.get("karar", "?")] = kararlar.get(r.get("karar", "?"), 0) + 1
-    return dict(ozet=dict(taranan=taranan, analiz=len(analiz), kopyalanabilir=kararlar.get("kopyalanabilir", 0),
-                          takipte=len(tracked), kara_liste=len(black), kararlar=kararlar),
-                cuzdanlar=out)
+    return dict(ozet=dict(taranan=None if tarama_ts is None else len(tarama_satir),
+                          analiz=None if analiz_ts is None else len(analiz),
+                          kopyalanabilir=None if analiz_ts is None else kararlar.get("kopyalanabilir", 0),
+                          takipte=len(tracked) if os.path.isfile("wallets.txt") else None,
+                          kara_liste=len(black) if os.path.isfile("kara_liste.txt") else None, kararlar=kararlar,
+                          tarama_ts=tarama_ts, analiz_ts=analiz_ts),
+                cuzdanlar=out, ts=time.time())
 
 
 def asamalar(path="asamalar.json"):

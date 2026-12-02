@@ -1,7 +1,7 @@
 """Bağımlılıksız NEXORA sunucusu (yalnızca Python stdlib).
 Çalıştır: NEXORA_API_KEY=gizli123 python server.py"""
 from nexora.dosya import json_oku, metin_oku, bayt_oku
-import os, json, sqlite3, time
+import hmac, os, json, sqlite3, time
 from urllib.parse import urlsplit, parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from nexora.core import Paper, CFG
@@ -80,7 +80,8 @@ KEY = os.getenv("NEXORA_API_KEY", "").strip()
 ONBELLEK_SN = {"/rapor": 60, "/cuzdanlar": 60, "/kanit": 60, "/hazirlik": 60, "/defter": 30, "/tutarlilik": 60,
                "/sistem": 15, "/hl": 30, "/strateji": 30, "/yonlendirici": 30, "/ekosistemler": 60, "/gecmis": 30, "/asamalar": 60,
                "/komuta": 10}
-_ONB, _ONB_KILIT = {}, __import__("threading").Lock()
+_ONB = {}
+_ONB_KILIT = {yol: threading.Lock() for yol in ONBELLEK_SN}
 HOST = os.getenv("NEXORA_HOST", "127.0.0.1")
 PORT = int(os.getenv("NEXORA_PORT", "8000"))   # baştaki/sondaki boşluk anahtarı bozmasın
 
@@ -91,7 +92,7 @@ def _read_list(path):
 def takip_ozeti(limit=50):
     """Takip veritabanını SALT OKUNUR açar: cüzdan durumu, son sinyaller, gecikme."""
     path = os.getenv("TRACKER_DB", "nexora_tracker.db")
-    if not os.path.exists(path): return dict(cuzdanlar=[], sinyaller=[], gecikme={})
+    if not os.path.exists(path): return dict(hazir=False, cuzdanlar=[], sinyaller=[], gecikme={})
     active = set(_read_list("wallets.txt")) - set(_read_list("kara_liste.txt"))
     c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     c.row_factory = sqlite3.Row
@@ -102,7 +103,7 @@ def takip_ozeti(limit=50):
         for r in sig:
             r.pop("token_delta", None); r.pop("quote", None)
             r.setdefault("source", "poll")
-        return dict(cuzdanlar=cuz, sinyaller=sig, gecikme=latency_from_db(c))
+        return dict(hazir=True, cuzdanlar=cuz, sinyaller=sig, gecikme=latency_from_db(c))
     finally:
         c.close()
 
@@ -110,22 +111,26 @@ def _btc_halka():
     """Ana ekranın BTC halkası: sınamayı geçtiyse rejim v2, geçmediyse SMA100 trend motoru (ikisi de PAPER)."""
     from nexora import btc_v2, btc_trend_motor
     v2 = btc_v2.ozet()
-    if v2["ana_motor"] == "v2" or not os.path.exists(os.getenv("BTC_TREND_DB", "nexora_btc_trend.db")):
+    if v2["ana_motor"] == "v2":
         return dict(ana=v2["ana_motor"], maruziyet=v2.get("maruziyet"), kz_pct=v2.get("kz_pct"), tut_pct=v2.get("btc_tut_pct"),
-                    oy=v2.get("oy"), oy_sayisi=btc_v2.OY_SAYISI, varlik=v2.get("varlik"), sonraki_karar_ts=sonraki_karar(v2.get("gun")))
-    t = btc_trend_motor.ozet(Paper(os.getenv("BTC_TREND_DB", "nexora_btc_trend.db"), ekosistem="btc_trend", dagit=False))
-    return dict(ana="sma100", maruziyet=1.0 if t["piyasada"] else 0.0, kz_pct=t["kz_pct"], tut_pct=t["btc_tut_pct"], varlik=t["toplam"],
-                oy=v2.get("oy"), oy_sayisi=btc_v2.OY_SAYISI, sonraki_karar_ts=sonraki_karar(v2.get("gun")))
+                    oy=v2.get("oy"), oy_sayisi=btc_v2.OY_SAYISI, varlik=v2.get("varlik"), veri_ts=v2.get("ts"), etkin=v2.get("acik"),
+                    acik=None if v2.get("maruziyet") is None else int(v2["maruziyet"] > 0), kapasite=1,
+                    sonraki_karar_ts=sonraki_karar(v2.get("gun")))
+    yol = os.getenv("BTC_TREND_DB", "nexora_btc_trend.db")
+    t = btc_trend_motor.dosya_ozeti(yol)
+    if t is None: return dict(ana="sma100", etkin=btc_trend_motor.acik())
+    return dict(ana="sma100", maruziyet=float(t["piyasada"]), kz_pct=t["kz_pct"], tut_pct=t["btc_tut_pct"], varlik=t["toplam"],
+                acik=t["acik_poz"], kapasite=1, veri_ts=t["son"]["ts"], etkin=t["acik"],
+                sonraki_karar_ts=sonraki_karar(t["son"]["gun"], dakika=13) if t["acik"] else None)
 
 
-def sonraki_karar(son_gun, now=None):
-    """BTC motorunun bir sonraki karar zamanı (UTC zamanlayıcı 00/06/12/18:19). Günün kararı verildiyse (son kapanmış gün = dün)
-    ertesi gün 00:19; verilmediyse sıradaki deneme saati."""
+def sonraki_karar(son_gun, now=None, dakika=19):
+    """BTC motorunun UTC zamanlayıcısındaki bir sonraki karar denemesi."""
     import datetime as _dt
     now = now or time.time()
     su = _dt.datetime.fromtimestamp(now, _dt.timezone.utc)
     dun = (su - _dt.timedelta(days=1)).strftime("%Y-%m-%d")
-    gun0 = su.replace(hour=0, minute=19, second=0, microsecond=0)
+    gun0 = su.replace(hour=0, minute=dakika, second=0, microsecond=0)
     if son_gun == dun:
         return (gun0 + _dt.timedelta(days=1)).timestamp()
     for saat in (0, 6, 12, 18, 24):
@@ -138,15 +143,23 @@ def _komuta(uye_id=None):
     from nexora import komuta, sembol, piyasa_canli
     bul = lambda ms: sembol.bul(ms, _toplu_bilgi, arkaplan=True)
     if uye_id is None:
+        try:
+            btc = _btc_halka()
+        except (OSError, sqlite3.Error, ValueError) as e:
+            print(f"[BTC okuma hatası] {type(e).__name__}", flush=True)
+            btc = dict(durum="okunamadı")
         k = komuta.ozet(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("HL_DB", "nexora_hl.db"),
-                        os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), btc=_btc_halka(), sembol_bul=bul,
+                        os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), btc=btc, sembol_bul=bul,
+                        trend_yol=os.getenv("BTC_TREND_DB", "nexora_btc_trend.db"),
                         gunluk_limit=paper.limit("daily_loss_pct"), maks_poz=paper.limit("max_positions"))
     else:
         from nexora import hesap as _hs
-        if not _hs.durum(uye_id)["var"]: k = komuta.ozet(None, uye=True)
+        hesap_durum = _hs.durum(uye_id)
+        if not hesap_durum["var"]: k = komuta.ozet(None, uye=True)
         else:
             p = _hs._hesap(uye_id)
-            k = komuta.ozet(p.path, uye=True, sembol_bul=bul, gunluk_limit=p.limit("daily_loss_pct"), maks_poz=p.limit("max_positions"))
+            k = komuta.ozet(p.path, uye=True, uye_bot=hesap_durum["bot"], sembol_bul=bul,
+                            gunluk_limit=p.limit("daily_loss_pct"), maks_poz=p.limit("max_positions"))
     k["piyasa"] = piyasa_canli.oku()                         # 5.38: canlı fiyat şeridi (arka planda yenilenir, istek beklemez)
     return k
 
@@ -185,8 +198,13 @@ class H(BaseHTTPRequestHandler):
         b = json.dumps(obj).encode()
         k = getattr(self, "_onb", None)
         if k is not None and code == 200:
-            with _ONB_KILIT: _ONB[k] = (time.time(), b)
+            _ONB[k] = (time.monotonic(), b)
+        self._json_yaz(code, b)
+
+    def _json_yaz(self, code, b):
         self.send_response(code); self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        if self.close_connection: self.send_header("Connection", "close")
         try:
             self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
         except (BrokenPipeError, ConnectionResetError):
@@ -216,8 +234,10 @@ class H(BaseHTTPRequestHandler):
 
     def _yetki(self):
         # API_ANAHTARI_KAPALI=1: kurucu yalnızca e-posta + parola + iki adımlı kodla girer (anahtar yolu kapanır)
-        if KEY and os.getenv("API_ANAHTARI_KAPALI") != "1" and (self.headers.get("X-API-Key") or "").strip() == KEY: return "kurucu"
-        u = uyelik.uye((self.headers.get("X-Oturum") or "").strip())
+        self._oturum_uye = u = uyelik.uye((self.headers.get("X-Oturum") or "").strip())
+        if KEY and os.getenv("API_ANAHTARI_KAPALI") != "1":
+            verilen = (self.headers.get("X-API-Key") or "").strip().encode()
+            if hmac.compare_digest(verilen, KEY.encode()): return "kurucu"
         if not u: return None
         return "kurucu" if u.get("rol") == "kurucu" else "uye"
 
@@ -237,7 +257,7 @@ class H(BaseHTTPRequestHandler):
         return o
 
     def _uye(self):
-        u = uyelik.uye((self.headers.get("X-Oturum") or "").strip())
+        u = self._oturum_uye
         if not u: self._send(401, {"hata": "oturum yok veya süresi doldu"})
         return u
 
@@ -301,7 +321,8 @@ class H(BaseHTTPRequestHandler):
             if yol == "/uye/baglanti":
                 if d.get("sil"): uyelik.baglanti_sil(u["id"], d.get("tur"))
                 else: uyelik.baglanti_kaydet(u["id"], d.get("tur"), d.get("adres"))
-                self._send(200, uyelik.profil(u))
+                self._send(200, uyelik.profil(u)); return
+            self._send(404, {"hata": "yok"})
         except UyelikHatasi as e: self._send(400, {"hata": str(e)})
         except HesapHatasi as e: self._send(400, {"hata": str(e)})         # 5.27: bot/hesap hatası
         except PermissionError as e: self._send(429, {"hata": str(e)})
@@ -309,25 +330,39 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self._t0 = time.time()
+        self._onb = None
         parts = urlsplit(self.path)
         izin, yetki = self._izin(parts.path, False)
         if not izin: return
-        self._onb = None
         sure = ONBELLEK_SN.get(parts.path)
-        if sure and yetki == "kurucu" and not parts.query:   # 22.11: ağır raporlar kısa süre önbellekte (yenileme hızı)
-            k = (parts.path, yetki)
-            with _ONB_KILIT: v = _ONB.get(k)
-            if v and time.time() - v[0] < sure:
-                b = v[1]; self.send_response(200); self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
-            self._onb = k
+        kilit = _ONB_KILIT[parts.path] if sure and yetki == "kurucu" and not parts.query else None
+        if kilit is not None and not kilit.acquire(timeout=2):
+            self._send(503, {"hata": "ölçüm hazırlanıyor; bir sonraki yenilemede tekrar deneyin"})
+            return
+        try:
+            if kilit is not None:
+                v = _ONB.get(parts.path)
+                if v and time.monotonic() - v[0] < sure:
+                    self._sure_kaydet(200)
+                    self._json_yaz(200, v[1])
+                    return
+                self._onb = parts.path
+            self._get(parts, yetki)
+        except (OSError, sqlite3.Error, ValueError) as e:
+            print(f"[okuma hatası] {parts.path} {type(e).__name__}", flush=True)
+            self._send(503, {"hata": "kaynak veri şu anda okunamadı"})
+        finally:
+            self._onb = None
+            if kilit is not None: kilit.release()
+
+    def _get(self, parts, yetki):
         if yetki == "uye":                                  # üye: sınırlı ve cüzdansız görünüm
             if parts.path == "/durum":
                 self._send(200, dict(mod="PAPER", gercek_islem="KAPALI", acil_durdurma=paper.killed(), takip_nabiz=paper.son_nabiz(),
                                      rol="uye")); return
             # 5.27: üye ekranları yalnızca kendi ayrı paper hesabını görür; ortak motor verisi üyeye gösterilmez
             from nexora import hesap as _hs
-            u_ = uyelik.uye((self.headers.get("X-Oturum") or "").strip())
+            u_ = self._oturum_uye
             if parts.path == "/portfoy": self._send(200, self._cuzdansiz(_hs.portfoy(u_["id"]))); return
             if parts.path == "/islemler": self._send(200, self._cuzdansiz(_hs.islemler(u_["id"]))); return
             if parts.path == "/uye/bot": self._send(200, _hs.durum(u_["id"])); return
@@ -337,8 +372,13 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, _hs.bakiye(u_["id"], KOMISYON_PCT)); return
             if parts.path == "/asistan":
                 d_ = _hs.portfoy(u_["id"])
-                self._send(200, dict(ozet=dict(hesap_var=d_["var"], bot=d_["bot"], bakiye=d_["equity"], kar_zarar=d_["pnl"],
-                                               acik_pozisyon=len(d_["positions"])), kisisel=True)); return
+                from nexora import asistan
+                if d_["var"]:
+                    v = asistan.veri(_hs._hesap(u_["id"]))
+                    self._send(200, dict(metin=asistan.kural_ozet(v), kaynak="kural", ts=time.time(), veri=v, kisisel=True))
+                else:
+                    self._send(200, dict(metin="Paper hesabınız açıldığında sonuçlarınızı burada özetleyeceğim.", kaynak="kural", kisisel=True))
+                return
         if parts.path == "/yedek/son": self._yedek_gonder(); return
         if parts.path == "/komuta": self._send(200, _komuta()); return       # 5.37: ana ekran Canlı Komuta + Haftanın nabzı
         if parts.path == "/borsa":                          # Platform 2 (borsa) paper portföyü
@@ -367,7 +407,7 @@ class H(BaseHTTPRequestHandler):
         if parts.path == "/btc":                           # BTC öngörü (PAPER): YZ tahmini, isabet karnesi, cbBTC sanal portföy
             from nexora import btc_ongoru, btc_trend_motor, btc_v2
             yol, tyol = os.getenv("BTC_DB", "nexora_btc.db"), os.getenv("BTC_TREND_DB", "nexora_btc_trend.db")
-            trend = btc_trend_motor.ozet(Paper(tyol, ekosistem="btc_trend", dagit=False)) if os.path.exists(tyol) else None
+            trend = btc_trend_motor.dosya_ozeti(tyol)
             v2 = btc_v2.ozet()                              # 5.37: rejim motoru v2 (ana motor: sınama kabulüne göre v2 ya da SMA100)
             if not os.path.exists(yol):
                 self._send(200, dict(acik=btc_ongoru.acik(), bos=True, mod="PAPER", trend=trend, v2=v2, ana_motor=v2["ana_motor"],
@@ -421,8 +461,7 @@ class H(BaseHTTPRequestHandler):
             if u: self._send(200, _hs.durum(u["id"]))
             return
         if parts.path == "/radar":
-            from nexora.token_bilgi import toplu
-            self._send(200, kesif_api.radar(os.getenv("TRACKER_DB", "nexora_tracker.db"), lambda ms: toplu(servis("bilgi"), ms)))
+            self._send(200, kesif_api.radar(os.getenv("TRACKER_DB", "nexora_tracker.db"), _toplu_bilgi, arkaplan=True))
             return
         if parts.path == "/cuzdan-dna":
             adres = (parse_qs(parts.query).get("adres") or [""])[0]
@@ -477,7 +516,7 @@ class H(BaseHTTPRequestHandler):
                                           kesif_path="kesif_son.json", ozet=True))
             return
         if self.path == "/durum":
-            self._send(200, dict(mod="PAPER", gercek_islem="KAPALI", acil_durdurma=paper.killed(), ayarlar=paper.ayarlar()["gecerli"],
+            self._send(200, dict(mod="PAPER", gercek_islem="KAPALI", rol="kurucu", acil_durdurma=paper.killed(), ayarlar=paper.ayarlar()["gecerli"],
                                  takip_nabiz=paper.son_nabiz(), model_filtre=model_kapisi.ModelKapisi().durum(), yz=_yz_ozet()))
         elif self.path == "/portfoy": self._send(200, _sembollu_portfoy())
         elif self.path == "/islemler": self._send(200, _sembollu_islemler())
@@ -503,16 +542,30 @@ class H(BaseHTTPRequestHandler):
         else: self._send(404, {"hata": "yok"})
     def do_POST(self):
         self._t0 = time.time()
-        izin, _ = self._izin(urlsplit(self.path).path, True)
+        self._onb = None
+        # Yetkisiz POST gövdesi okunmaz; sonraki istekle karışmaması için bağlantıyı kapat.
+        self.close_connection = True
+        izin, yetki = self._izin(urlsplit(self.path).path, True)
         if not izin: return
-        n = int(self.headers.get("Content-Length", 0) or 0)
+        try: n = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError: n = -1
+        if n < 0:
+            self._send(400, {"hata": "geçersiz istek boyutu"}); return
+        if n > 1024 * 1024:
+            self._send(413, {"hata": "istek çok büyük"}); return
         raw = self.rfile.read(n) if n else b"{}"
         if self.path == "/uye/asistan":                      # 5.26.0: NEXO Asistan'a soru (kurucu anahtarla da sorabilir)
             from nexora import asistan
             try: d = json.loads(raw or b"{}")
             except ValueError: d = {}
-            u = uyelik.uye((self.headers.get("X-Oturum") or "").strip())
-            try: self._send(200, asistan.sor(paper, u["id"] if u else "kurucu", d.get("soru")))
+            u = self._oturum_uye
+            hedef = paper
+            if yetki == "uye":
+                from nexora import hesap
+                if not hesap.durum(u["id"])["var"]:
+                    self._send(200, dict(metin="Paper hesabınız açıldığında işlemlerinizi yorumlayabilirim.", kaynak="kural")); return
+                hedef = hesap._hesap(u["id"])
+            try: self._send(200, asistan.sor(hedef, u["id"] if u else "kurucu", d.get("soru")))
             except ValueError as e: self._send(400, {"hata": str(e)})
             return
         if self.path.startswith("/uye/"): self._uye_islem(self.path, raw); return

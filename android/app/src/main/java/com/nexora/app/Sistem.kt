@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -37,23 +38,41 @@ fun SistemEkrani(url: String, key: String) {
     var yukleniyor by remember { mutableStateOf(false) }
     var tetik by remember { mutableIntStateOf(0) }
     LaunchedEffect(url, key, tetik) {
-        yukleniyor = true; hata = ""
-        try { d = JSONObject(withContext(Dispatchers.IO) { api(url, key, "/sistem", zamanAsimi = 20_000) }) }
-        catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; hata = if (e.message?.contains("404") == true) "Sunucu güncel değil: guncelle" else "Durum alınamadı: ${e.message}" }
-        yukleniyor = false
+        while (true) {
+            yukleniyor = true
+            try {
+                d = JSONObject(withContext(Dispatchers.IO) { api(url, key, "/sistem", zamanAsimi = 10_000) })
+                hata = ""
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                hata = "Sistem ölçümü alınamadı: ${e.message}"
+            } finally {
+                yukleniyor = false
+            }
+            delay(30_000)
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         NeonKart(Modifier.fillMaxWidth(), dolgu = Nx.DolguMor) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val sorun = d?.optDouble("sorun")?.takeIf { it.isFinite() }?.toInt()
-                Nokta(if (sorun == null || hata.isNotEmpty()) Nx.Soluk else if (sorun == 0) Nx.Yesil else Nx.Kirmizi)
+                val sorun = d?.dbl("sorun")?.toInt()
+                val bilinmeyen = d?.dbl("servis_bilinmeyen")?.toInt()
+                Nokta(if (sorun == null || hata.isNotEmpty()) Nx.Soluk else if (sorun > 0) Nx.Kirmizi else if (bilinmeyen == 0) Nx.Yesil else Nx.Kehribar)
                 Spacer(Modifier.width(8.dp))
-                Text(if (hata.isNotEmpty()) "Bağlantı sorunu" else if (sorun == null) "Sistem durumu bekleniyor" else if (sorun == 0) "Tüm servisler çalışıyor" else "$sorun serviste sorun var",
+                Text(when {
+                    hata.isNotEmpty() -> "Sistem verisi yenilenemedi"
+                    sorun == null -> "Servis durumu bilinmiyor"
+                    sorun > 0 -> "$sorun serviste sorun var"
+                    bilinmeyen == 0 -> "Tüm servisler çalışıyor"
+                    else -> "Bazı servisler doğrulanamadı"
+                },
                      color = Nx.Metin, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton({ tetik++ }, enabled = !yukleniyor) { Text(if (yukleniyor) "…" else "Yenile", color = Nx.Nane) }
             }
             if (hata.isNotEmpty()) Text(hata, color = Nx.Kirmizi, fontSize = 13.sp)
             if (hata.isNotEmpty() && d != null) Text("Son başarılı ölçüm gösteriliyor; güncel olmayabilir.", color = Nx.Kehribar, fontSize = 12.sp)
+            SatirKV("Sistem ölçümü", d?.dbl("ts")?.let { sistemTarih(it) } ?: "—")
             d?.optJSONObject("surum")?.let { s ->
                 SatirKV("Kurulu sürüm", s.optString("kurulan", "—") + " · " + sistemTarih(s.optDouble("ts")))
                 if (!s.isNull("mesaj")) Text(s.optString("mesaj"), color = Nx.Soluk, fontSize = 12.sp)
@@ -63,10 +82,10 @@ fun SistemEkrani(url: String, key: String) {
             if (!p.has("hata")) NeonKart(Modifier.fillMaxWidth(), kenar = if (p.optBoolean("limit_doldu") || p.optBoolean("acil_durdurma")) Nx.KenarParlak else Nx.Kenar) {
                 Text("Paper hesap", color = Nx.Metin, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 SatirKV("Özkaynak", String.format(Locale.US, "%.2f $", p.optDouble("ozkaynak")))
-                SatirKV("Bugünkü kayıp / sınır", String.format(Locale.US, "%%%.2f / %%%.0f", p.optDouble("gunluk_kayip_pct"), p.optDouble("limit_pct")))
-                SatirKV("Açık pozisyon", "${p.optInt("acik_poz")}")
+                SatirKV("Bugünkü kayıp / sınır", "${p.dbl("gunluk_kayip_pct")?.let { yuzde(it) } ?: "—"} / ${p.dbl("limit_pct")?.let { yuzde(it) } ?: "—"}")
+                SatirKV("Açık pozisyon", p.dbl("acik_poz")?.toInt()?.toString() ?: "—")
                 if (p.optBoolean("limit_doldu"))
-                    Text("Günlük zarar sınırı doldu: yeni alım yok. 03:00'te (UTC gece yarısı) sıfırlanır.", color = Nx.Kehribar, fontSize = 13.sp)
+                    Text("Günlük zarar sınırı doldu. Yeni alımlar duraklatıldı.", color = Nx.Kehribar, fontSize = 13.sp)
                 if (p.optBoolean("acil_durdurma")) Text("Acil durdurma AÇIK: yeni alım yok.", color = Nx.Kirmizi, fontSize = 13.sp)
             }
         }
@@ -91,8 +110,18 @@ fun SistemEkrani(url: String, key: String) {
                 Text("Son çalışma", color = Nx.Metin, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 SatirKV("Son Solana sinyali", sistemOnce(z.optDouble("son_sinyal")))
                 SatirKV("Son etiketlenen sinyal", sistemOnce(z.optDouble("son_etiket")))
-                SatirKV("Hyperliquid son okuma", sistemOnce(z.optDouble("hl_son")))
-                SatirKV("Gece keşfi", sistemOnce(z.optDouble("kesif")) + if (z.optString("kesif_durum") == "hata") " · HATA" else "")
+                SatirKV("Hyperliquid son paper ölçümü", sistemOnce(z.optDouble("hl_son")))
+                val kesif = z.dbl("kesif")
+                val yas = if (kesif == null) null else d?.dbl("ts")?.minus(kesif)
+                SatirKV("Gece keşfi", sistemOnce(z.optDouble("kesif")) + when {
+                    z.str("kesif_durum") == "hata" -> " · HATA"
+                    yas != null && yas > 26 * 3600 -> " · GECİKMİŞ"
+                    z.str("kesif_durum") == "atlandı" -> " · ATLANDI"
+                    else -> ""
+                })
+                SatirKV("Keşif adayları", z.dbl("kesif_aday")?.toInt()?.toString() ?: "—")
+                SatirKV("Keşifte analiz edilen", z.dbl("kesif_analiz")?.toInt()?.toString() ?: "—")
+                SatirKV("Son model dosyası", sistemOnce(z.optDouble("yz_model_dosya")))
                 if (!z.isNull("yz_sonuc")) SatirKV("Yapay zekâ sınaması", z.optString("yz_sonuc").removePrefix("Karar: ").take(40))
             }
         }
@@ -115,7 +144,7 @@ fun SistemEkrani(url: String, key: String) {
                 if (ram != null) Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Nx.Cizgi)) {
                     Box(Modifier.fillMaxWidth((ram / 100).toFloat()).fillMaxHeight().background(if (ram >= 90) Nx.Kirmizi else if (ram >= 75) Nx.Kehribar else Nx.Gok))
                 }
-                SatirKV("Paper veritabanı", "${p.optDouble("paper_db_mb")} MB")
+                SatirKV("Paper veritabanı", p.dbl("paper_db_mb")?.let { "$it MB" } ?: "—")
                 SatirKV("Son yedek", if (p.isNull("son_yedek_once_sn")) "—" else "${p.optLong("son_yedek_once_sn") / 3600} sa önce")
             }
         }

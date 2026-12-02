@@ -43,7 +43,7 @@ class ServerTests(unittest.TestCase):
         req = urllib.request.Request(self.base + path, headers={"X-API-Key": key})
         with urllib.request.urlopen(req, timeout=5) as r: return json.loads(r.read())
     def test_takip_empty_then_with_data(self):
-        self.assertEqual(self.get("/takip"), dict(cuzdanlar=[], sinyaller=[], gecikme={}))
+        self.assertEqual(self.get("/takip"), dict(hazir=False, cuzdanlar=[], sinyaller=[], gecikme={}))
         client = Mock(); client.call = Mock(side_effect=lambda m, p: swap_tx(p[0], "A") if m == "getTransaction" else [])
         tr = LiveTracker(client, Paper(os.environ["NEXORA_DB"]), os.environ["TRACKER_DB"], ["A", "B"],
                          clock=lambda: 1002, sleep=lambda s: None)
@@ -60,8 +60,13 @@ class ServerTests(unittest.TestCase):
         d = self.get("/btc")
         self.assertEqual((d["toplam"], d["kz"], d["yz"]["n"], d["mod"]), (100.0, 0.0, 0, "PAPER"))
     def test_btc_trend_bolumu(self):
+        from nexora import btc_trend_motor
         self.assertIsNone(self.get("/btc")["trend"])
-        Paper(os.path.join(self.d, "nexora_btc_trend.db"), ekosistem="btc_trend", dagit=False)
+        p = Paper(os.path.join(self.d, "nexora_btc_trend.db"), ekosistem="btc_trend", dagit=False)
+        self.assertIsNone(self.get("/btc")["trend"])
+        p.db.executescript(btc_trend_motor.SEMA)
+        p.db.execute("INSERT INTO trend_gun VALUES('2026-11-30', 1796126400, 87000, 90000, 0, 'bekle', 'x')")
+        p.db.commit()
         t = self.get("/btc")["trend"]
         self.assertEqual((t["mod"], t["toplam"], t["kural"]), ("PAPER", 100.0, "SMA100 (günlük, uzun/nakit)"))
     def test_hl_paper_bos_sonra_ozet(self):

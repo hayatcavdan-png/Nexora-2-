@@ -80,7 +80,7 @@ class SeriVeRadarTests(unittest.TestCase):
         for ad, n in (("1G", 25), ("7G", 29), ("30G", 31)):
             self.assertEqual(len(t["seriler"][ad]), n, ad); self.assertAlmostEqual(t["seriler"][ad][-1][1], t["deger"])
         ilk = t["seriler"]["30G"][0][1]
-        self.assertAlmostEqual(ilk, (104.0 - 2.0 - 2.01 + 0.01) + (101.0 - 1.0) + 100.0, places=3)   # tüm K/Z öncesi
+        self.assertAlmostEqual(ilk, (104.0 - 2.0 - 2.01 + 0.01) + (101.0 - 1.0), places=3)   # BTC'nin ilk ölçümünden önce
         bir_saat_once = [v for ts, v in t["seriler"]["1G"] if ts <= NOW - 3600][-1]
         # tam o anda gerçekleşen satış dahil; HL'nin sonraki kapanışı hariç; BTC o saatte bir önceki günün değerinde
         self.assertAlmostEqual(bir_saat_once, 104.0 + (101.0 - 1.0) + 101.0, places=3)
@@ -99,6 +99,7 @@ class SeriVeRadarTests(unittest.TestCase):
         self.assertEqual(server.sonraki_karar("2026-11-30", bugun_utc), 1796170740.0)      # karar verildi: 02.12 00:19
         self.assertEqual(server.sonraki_karar("2026-11-29", bugun_utc), 1796127540.0)      # verilmedi: sıradaki deneme 12:19
         self.assertEqual(server.sonraki_karar(None, 1796104800.0), 1796104800.0 + 1140)   # 06:00 → 06:19
+        self.assertEqual(server.sonraki_karar(None, 1796104800.0, dakika=13), 1796104800.0 + 780)
 
 
 if __name__ == "__main__":

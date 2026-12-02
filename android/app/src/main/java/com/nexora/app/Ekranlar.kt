@@ -162,15 +162,14 @@ fun BotEkrani(v: Veri, durdurIste: () -> Unit, devam: () -> Unit) {
         Text("Strateji ayarları", color = Nx.Metin, fontWeight = FontWeight.SemiBold)
         val a = v.ayarlar
         Satir("İşlem modu", "Paper (sanal)")
-        Satir("Başlangıç sermayesi", "${usd(a.optDouble("start_cash", 100.0))} USDC")
-        Satir("İşlem başına risk", yuzde(a.optDouble("max_pos_pct", 0.05) * 100))
-        Satir("En fazla açık pozisyon", a.optInt("max_positions", 8).toString())
-        Satir("Cüzdan başına pozisyon", a.optInt("max_positions_per_wallet", 2).toString())
-        Satir("Token başına günlük giriş", a.optInt("max_token_entries_per_day", 2).toString())
-        Satir("Günlük zarar sınırı", yuzde(a.optDouble("daily_loss_pct", 0.03) * 100))
-        Satir("Al-sat kaybı sınırı", yuzde(a.optDouble("max_roundtrip_loss_pct", 6.0)))
-        Satir("Sinyal tazelik sınırı", "${a.optInt("max_signal_age_s", 10)} sn")
-        Text("Ayarları uygulamadan değiştirme: yakında", color = Nx.Soluk, fontSize = 12.sp)
+        Satir("Başlangıç sermayesi", a.dbl("start_cash")?.let { "${usd(it)} USDC" } ?: "—")
+        Satir("İşlem başına risk", a.dbl("max_pos_pct")?.let { yuzde(it * 100) } ?: "—")
+        Satir("En fazla açık pozisyon", a.dbl("max_positions")?.toInt()?.toString() ?: "—")
+        Satir("Cüzdan başına pozisyon", a.dbl("max_positions_per_wallet")?.toInt()?.toString() ?: "—")
+        Satir("Token başına günlük giriş", a.dbl("max_token_entries_per_day")?.toInt()?.toString() ?: "—")
+        Satir("Günlük zarar sınırı", a.dbl("daily_loss_pct")?.let { yuzde(it * 100) } ?: "—")
+        Satir("Al-sat kaybı sınırı", a.dbl("max_roundtrip_loss_pct")?.let { yuzde(it) } ?: "—")
+        Satir("Sinyal tazelik sınırı", a.dbl("max_signal_age_s")?.let { "${it.toInt()} sn" } ?: "—")
     }
     Baslik("Son sinyaller", if (v.gecikmeP50 == null) null else "${v.gecikmeN} anlık sinyal · P50 ${v.gecikmeP50!!.toInt()} sn · P95 ${v.gecikmeP95?.toInt() ?: 0} sn")
 }
@@ -195,15 +194,17 @@ fun SinyalKarti(s: Sinyal) {
 @Composable
 fun CuzdanOzeti(v: Veri) {
     val o = v.cuzdanOzet
+    fun adet(k: String) = o.dbl(k)?.toInt()?.toString() ?: "—"
     NeonKart(Modifier.fillMaxWidth(), dolgu = Nx.DolguMor) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Sayac("Taranan", o.optInt("taranan").toString())
-            Sayac("Analiz", o.optInt("analiz").toString())
-            Sayac("Kopyalanabilir", o.optInt("kopyalanabilir").toString(), Nx.Yesil)
-            Sayac("Kara liste", o.optInt("kara_liste").toString(), Nx.Kirmizi)
+            Sayac("Taranan", adet("taranan"))
+            Sayac("Analiz", adet("analiz"))
+            Sayac("Kopyalanabilir", adet("kopyalanabilir"), Nx.Yesil)
+            Sayac("Kara liste", adet("kara_liste"), Nx.Kirmizi)
         }
-        Text("Sıralama, son 200 işlemin gerçekleşmiş kârlılığına göre. Kaynak cüzdanın getirisi bizim getirimiz değildir; aşağıdaki \"paper\" satırı bizim sonucumuzdur.",
-             color = Nx.Soluk, fontSize = 12.sp)
+        Satir("Son analiz dosyası", o.dbl("analiz_ts")?.let { onceMetni(it) } ?: "—")
+        Satir("Son tarama dosyası", o.dbl("tarama_ts")?.let { onceMetni(it) } ?: "—")
+        if ("cüzdanlar" in v.eksikUclar) Text("Cüzdan verisi yenilenemedi.", color = Nx.Kehribar, fontSize = 12.sp)
     }
 }
 
@@ -254,9 +255,10 @@ fun CuzdanKarti(sira: Int, c: CuzdanSatiri) {
         if (c.maxDusus != null && c.maxDusus > 0)
             Text("En büyük düşüş ${usd(c.maxDusus)} $" + (c.dususOrani?.let { " (kazancın %${(it * 100).toInt()}'i)" } ?: ""),
                  color = if ((c.dususOrani ?: 0.0) > 0.5) Nx.Sari else Nx.Soluk, fontSize = 12.sp)
-        Text("Paper: ${c.paperKopyalanan} kopyalandı · ${c.paperKapanan} kapandı · ${c.paperAcik} açık · K/Z ${isaretli(c.paperKz)} USDC",
-             color = kzRenk(c.paperKz).takeIf { c.paperKapanan > 0 } ?: Nx.Soluk, fontSize = 12.sp)
-        if (c.takipTur > 0) {
+        val sonuc = c.paperKz?.let { "${isaretli(it)} USDC" } ?: "—"
+        Text("Paper: ${c.paperKopyalanan ?: "—"} kopyalandı · ${c.paperKapanan ?: "—"} kapandı · ${c.paperAcik ?: "—"} açık · K/Z $sonuc",
+             color = c.paperKz?.takeIf { (c.paperKapanan ?: 0) > 0 }?.let { kzRenk(it) } ?: Nx.Soluk, fontSize = 12.sp)
+        if ((c.takipTur ?: 0) > 0) {
             fun p(x: Double?) = x?.let { (if (it >= 0) "+" else "") + yuzde(it * 100) } ?: "—"
             val kotu = (c.takipGiris ?: 0.0) + (c.takipCikis ?: 0.0) > 0.10
             Text("Takip kaybı (${c.takipTur} tur): giriş ${p(c.takipGiris)} · çıkış ${p(c.takipCikis)}",
@@ -547,7 +549,7 @@ fun AyarlarEkrani(v: Veri, url: String, key: String, bildirim: Boolean, bildirim
         }
         if (v.eksikUclar.isNotEmpty()) Text("Sunucu eski sürümde olabilir; okunamayan: ${v.eksikUclar.joinToString()}", color = Nx.Sari, fontSize = 12.sp)
     }
-    Kart(Modifier.fillMaxWidth()) {
+    if (v.kurucu) Kart(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Filled.Notifications, null, tint = Nx.Mor)
@@ -561,7 +563,7 @@ fun AyarlarEkrani(v: Veri, url: String, key: String, bildirim: Boolean, bildirim
         }
         AyarSatiri(Icons.Filled.Person, "Solana cüzdan bağlantısı", "Gerçek işlem aşamasında (N12), açık onayınızla")
     }
-    if (v.bagli && v.kurucu) RiskAyarlari(v.ayarlar, riskKaydet)
+    if (v.bagli && v.kurucu) RiskAyarlari(v.ayarlar, v.ayarSinirlari, riskKaydet)
     if (v.bagli && v.kurucu) Kart(Modifier.fillMaxWidth()) {
         AyarSatiri(Icons.Filled.Done, "Yedek", "Sunucu her gece yedek alır. Bildirimler açıkken uygulama yeni yedeği günde bir " +
             "kez İndirilenler/NEXORA klasörüne kopyalar (son 7 tanesi saklanır). Anahtarlar yedekte yoktur.")
@@ -576,26 +578,31 @@ fun AyarlarEkrani(v: Veri, url: String, key: String, bildirim: Boolean, bildirim
 
 /** (anahtar, ad, birim, çarpan, en düşük, en yüksek, tam sayı mı). Aralıklar sunucudakiyle aynıdır; asıl denetim sunucudadır. */
 private val RISK_ALANLARI = listOf(
-    RiskAlani("max_pos_pct", "Pozisyon büyüklüğü", "% portföy", 100.0, 0.5, 5.0, false),
-    RiskAlani("daily_loss_pct", "Günlük zarar sınırı", "% portföy", 100.0, 0.5, 3.0, false),
-    RiskAlani("max_positions", "En fazla açık pozisyon", "adet", 1.0, 1.0, 16.0, true),
-    RiskAlani("max_positions_per_wallet", "Cüzdan başına pozisyon", "adet", 1.0, 1.0, 2.0, true),
-    RiskAlani("max_token_entries_per_day", "Token başına günlük giriş", "adet", 1.0, 1.0, 2.0, true),
-    RiskAlani("max_signal_age_s", "En eski sinyal", "sn", 1.0, 3.0, 10.0, true),
-    RiskAlani("max_price_impact_pct", "En yüksek fiyat etkisi", "%", 1.0, 0.5, 3.0, false),
-    RiskAlani("max_roundtrip_loss_pct", "En yüksek al-sat kaybı", "%", 1.0, 1.0, 6.0, false),
+    RiskAlani("max_pos_pct", "Pozisyon büyüklüğü", "% portföy", 100.0, false),
+    RiskAlani("daily_loss_pct", "Günlük zarar sınırı", "% portföy", 100.0, false),
+    RiskAlani("max_positions", "En fazla açık pozisyon", "adet", 1.0, true),
+    RiskAlani("max_positions_per_wallet", "Cüzdan başına pozisyon", "adet", 1.0, true),
+    RiskAlani("max_token_entries_per_day", "Token başına günlük giriş", "adet", 1.0, true),
+    RiskAlani("max_signal_age_s", "En eski sinyal", "sn", 1.0, true),
+    RiskAlani("max_price_impact_pct", "En yüksek fiyat etkisi", "%", 1.0, false),
+    RiskAlani("max_roundtrip_loss_pct", "En yüksek al-sat kaybı", "%", 1.0, false),
 )
-data class RiskAlani(val anahtar: String, val ad: String, val birim: String, val carpan: Double,
-                     val enDusuk: Double, val enYuksek: Double, val tam: Boolean)
+private data class RiskAlani(val anahtar: String, val ad: String, val birim: String, val carpan: Double, val tam: Boolean)
 
 private fun bicim(x: Double, tam: Boolean) = if (tam) x.toInt().toString() else
     java.lang.String.format(java.util.Locale.US, "%.2f", x).trimEnd('0').trimEnd('.')
 
 @Composable
-fun RiskAyarlari(ayarlar: org.json.JSONObject, kaydet: (org.json.JSONObject) -> Unit) {
+fun RiskAyarlari(ayarlar: org.json.JSONObject, sinirlar: org.json.JSONObject?, kaydet: (org.json.JSONObject) -> Unit) {
+    val alanlar = RISK_ALANLARI.mapNotNull { a ->
+        val s = sinirlar?.optJSONObject(a.anahtar) ?: return@mapNotNull null
+        val lo = s.dbl("en_dusuk") ?: return@mapNotNull null
+        val hi = s.dbl("en_yuksek") ?: return@mapNotNull null
+        Triple(a, lo * a.carpan, hi * a.carpan)
+    }
     val metinler = remember(ayarlar.toString()) {
         mutableStateMapOf<String, String>().apply {
-            RISK_ALANLARI.forEach { a -> put(a.anahtar, if (ayarlar.has(a.anahtar)) bicim(ayarlar.optDouble(a.anahtar) * a.carpan, a.tam) else "") }
+            RISK_ALANLARI.forEach { a -> put(a.anahtar, ayarlar.dbl(a.anahtar)?.let { bicim(it * a.carpan, a.tam) } ?: "") }
         }
     }
     var hata by remember { mutableStateOf("") }
@@ -604,13 +611,11 @@ fun RiskAyarlari(ayarlar: org.json.JSONObject, kaydet: (org.json.JSONObject) -> 
             Icon(Icons.Filled.Warning, null, tint = Nx.Sari)
             Text("Risk sınırları", color = Nx.Metin, fontWeight = FontWeight.SemiBold)
         }
-        Text("Üst değerler proje kuralıdır (%5 pozisyon, %3 günlük zarar, 16 pozisyon). Pozisyon büyüklüğü x pozisyon sayısı " +
-             "en fazla %40 olabilir (örneğin 8 x %5 ya da 16 x %2,5). Sunucu aşan değeri reddeder; her değişiklik kayıt altına alınır.",
-             color = Nx.Soluk, fontSize = 12.sp)
-        RISK_ALANLARI.forEach { a ->
+        if (alanlar.isEmpty()) Text("Sunucunun risk sınırları bekleniyor.", color = Nx.Soluk, fontSize = 12.sp)
+        alanlar.forEach { (a, lo, hi) ->
             OutlinedTextField(metinler[a.anahtar] ?: "", { metinler[a.anahtar] = it.replace(',', '.') },
                 label = { Text("${a.ad} (${a.birim})") },
-                supportingText = { Text("${bicim(a.enDusuk, a.tam)} – ${bicim(a.enYuksek, a.tam)}", fontSize = 11.sp) },
+                supportingText = { Text("${bicim(lo, a.tam)} – ${bicim(hi, a.tam)}", fontSize = 11.sp) },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
@@ -618,15 +623,15 @@ fun RiskAyarlari(ayarlar: org.json.JSONObject, kaydet: (org.json.JSONObject) -> 
         if (hata.isNotEmpty()) Text(hata, color = Nx.Kirmizi, fontSize = 13.sp)
         Button({
             val j = org.json.JSONObject(); hata = ""
-            for (a in RISK_ALANLARI) {
+            for ((a, lo, hi) in alanlar) {
                 val x = metinler[a.anahtar]?.trim()?.toDoubleOrNull()
-                if (x == null || x < a.enDusuk || x > a.enYuksek || (a.tam && x != Math.floor(x))) {
-                    hata = "${a.ad}: ${bicim(a.enDusuk, a.tam)} ile ${bicim(a.enYuksek, a.tam)} arasında olmalı"; return@Button
+                if (x == null || !x.isFinite() || x < lo || x > hi || (a.tam && x != Math.floor(x))) {
+                    hata = "${a.ad}: ${bicim(lo, a.tam)} ile ${bicim(hi, a.tam)} arasında olmalı"; return@Button
                 }
                 if (a.tam) j.put(a.anahtar, x.toInt()) else j.put(a.anahtar, x / a.carpan)
             }
             kaydet(j)
-        }, colors = NxButonRenk(), modifier = Modifier.fillMaxWidth()) {
+        }, enabled = alanlar.isNotEmpty(), colors = NxButonRenk(), modifier = Modifier.fillMaxWidth()) {
             Text("Sınırları kaydet")
         }
     }

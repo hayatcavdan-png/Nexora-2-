@@ -71,6 +71,11 @@ class BildirimServisi : Service() {
                     hataBas = 0L; uyarildi = false
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (e is ApiHatasi && e.kod in setOf(401, 403)) {
+                    stopSelf()
+                    return
+                }
                 // Sunucu kapalı ya da ağ yok. 5 dakika sürerse bir kez uyar (Termux kapanmış olabilir).
                 val simdi = System.currentTimeMillis()
                 if (hataBas == 0L) hataBas = simdi

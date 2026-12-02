@@ -16,6 +16,11 @@ class SaglikTests(unittest.TestCase):
         s = {x["birim"]: x for x in S.servisler(systemd({"nexora-hl": "failed"}))}
         self.assertEqual(s["nexora-hl"]["durum"], "failed"); self.assertEqual(s["nexora-takip"]["durum"], "active")
         self.assertTrue(all(x["durum"] == "bilinmiyor" for x in S.servisler(lambda k: "")))
+        cikti = "Id=nexora-hl.service\nLoadState=loaded\nActiveState=active\n"
+        d = S.durum(calistir=lambda komut: cikti if komut[0] == "systemctl" else "")
+        self.assertEqual(d["sorun"], 0)
+        self.assertEqual(d["servis_bilinmeyen"], len(d["servisler"]) - 1)
+        self.assertIsNone(S.durum(calistir=lambda komut: "")["sorun"])
 
     def test_kesinti_bildirimi(self):
         yol = os.path.join(tempfile.mkdtemp(), "s.json")

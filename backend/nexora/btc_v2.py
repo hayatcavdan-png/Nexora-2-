@@ -270,7 +270,7 @@ def ozet(yol=None, sinama_yolu=None):
                 varlik=round(son["varlik"], 2), kz_pct=round((son["varlik"] / BASLANGIC - 1) * 100, 2),
                 btc_tut_pct=round((son["kapanis"] / bf - 1) * 100, 2) if bf else None,
                 en_kotu_pct=round(dd * 100, 2), maruziyet=son["sonra"], hedef=son["hedef"], oy=son["oy"], oy_sayisi=OY_SAYISI,
-                oylar=json.loads(son["oylar"] or "{}"), oyn=son["oyn"], carpan=son["carpan"], gun=son["gun"],
+                oylar=json.loads(son["oylar"] or "{}"), oyn=son["oyn"], carpan=son["carpan"], gun=son["gun"], ts=son["ts"],
                 islem=n_islem, gunluk=[{a: g[a] for a in ("gun", "kapanis", "oy", "hedef", "onceki", "sonra", "karar", "neden", "varlik")}
                                        for g in gunler[:14]],
                 islemler=[{a: x[a] for a in ("ts", "yon", "usd", "fiyat", "kz")} for x in islem],

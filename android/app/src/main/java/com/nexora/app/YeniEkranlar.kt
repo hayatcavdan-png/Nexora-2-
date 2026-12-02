@@ -159,7 +159,7 @@ private fun nedenMetni(r: String): String {
     }
 }
 
-private fun onceMetni(ts: Double): String {
+internal fun onceMetni(ts: Double): String {
     val sn = (System.currentTimeMillis() / 1000.0 - ts).toInt().coerceAtLeast(0)
     return when { sn < 60 -> "az önce"; sn < 3600 -> "${sn / 60} dk önce"; sn < 86400 -> "${sn / 3600} sa önce"; else -> "${sn / 86400} gün önce" }
 }
@@ -210,9 +210,10 @@ fun LazyListScope.uyeAnaSayfa(v: Veri, gizle: Boolean, gizleDegis: () -> Unit, a
                     Icon(if (gizle) Icons.Filled.Lock else Icons.Filled.Search, "Gizle", tint = Color(0xFFEDE9FE), modifier = Modifier.size(18.dp))
                 }
             }
-            if (gizle) Text("•••••• $", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+            if (!v.portfoyHazir) Text("—", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+            else if (gizle) Text("•••••• $", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
             else SayanSayi(v.toplam, { "$" + usd(it) }) { Text(it, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (v.portfoyHazir && !gizle) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text((if (d24 >= 0) "▲ %" else "▼ %") + String.format(java.util.Locale("tr"), "%.2f", kotlin.math.abs(d24)) + if (eskiVar) " · 24 saat" else " · başlangıçtan",
                      color = if (d24 >= 0) Nx.UstMetin else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                      modifier = Modifier.clip(RoundedCornerShape(50)).background(if (d24 >= 0) Nx.Nane else Nx.Kirmizi).padding(horizontal = 10.dp, vertical = 5.dp))
@@ -529,14 +530,14 @@ fun LazyListScope.yoneticiPaneli(v: Veri, url: String, key: String, git: (String
         val gun = k?.optJSONObject("bugun")?.optDouble("kz")?.takeIf { it.isFinite() }
         val hafta = k?.optJSONObject("hafta")?.optDouble("toplam")?.takeIf { it.isFinite() }
         NeonKart(Modifier.fillMaxWidth(), dolgu = Nx.DolguMor) {
-            Text("TOPLAM PAPER PORTFÖY", color = Nx.Soluk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if ((k?.optJSONObject("toplam")?.optJSONArray("eksik")?.length() ?: 0) > 0) "ÖLÇÜLEN PAPER PORTFÖY" else "TOPLAM PAPER PORTFÖY", color = Nx.Soluk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(toplam?.let { "$" + usd(it) } ?: "—", color = Nx.Metin, fontSize = 32.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KucukKutu("Bugün", gun?.let { isaretli(it) } ?: "—", gun?.let { kzRenk(it) } ?: Nx.Soluk, Modifier.weight(1f))
                 KucukKutu("Hafta", hafta?.let { isaretli(it) } ?: "—", hafta?.let { kzRenk(it) } ?: Nx.Soluk, Modifier.weight(1f))
             }
             Satir("Solana botu", if (!v.bagli) "Bağlantı yok" else if (v.acilDurdurma) "Durduruldu" else "Acil durdurma kapalı", if (!v.bagli) Nx.Kehribar else if (v.acilDurdurma) Nx.Kirmizi else Nx.Gok)
-            Satir("Aktif cüzdan", if (v.bagli && v.takipCuzdanlar.isNotEmpty()) v.takipCuzdanlar.count { it.durum == "aktif" }.toString() else "—")
+            Satir("Aktif cüzdan", if (v.takipHazir) v.takipCuzdanlar.count { it.durum == "aktif" }.toString() else "—")
             Button(onClick = { git("bot") }, colors = NxButonRenk(), modifier = Modifier.fillMaxWidth()) { Text("Bot ve risk kontrolleri") }
         }
     }

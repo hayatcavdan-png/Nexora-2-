@@ -52,12 +52,14 @@ fun App() {
     val sp = remember { ctx.getSharedPreferences("nx", Context.MODE_PRIVATE) }
     var url by remember { mutableStateOf(sp.getString("url", "http://127.0.0.1:8000")!!) }
     var key by remember { mutableStateOf(Kasa.oku(sp, "key").trim()) }
-    remember { Oturum.deger = Kasa.oku(sp, "oturum"); 0 }      // API anahtarı yoksa istekler üye oturumuyla gider
+    remember { Oturum.deger = Kasa.oku(sp, "oturum"); Unit }
+    val oturum = if (key.isBlank()) Oturum.deger else ""
     var ekran by rememberSaveable { mutableStateOf("ana") }
     var durdurOnay by remember { mutableStateOf(false) }
     var acilis by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) { Gorunum.sade = sp.getBoolean("sade", false) }
-    val v = remember { Veri() }
+    val v = remember(url, key, oturum) { Veri() }
+    val yenilemeKilidi = remember(v) { kotlinx.coroutines.sync.Mutex() }
     var yenileniyor by remember { mutableStateOf(false) }
 
     // ekran durumları
@@ -97,48 +99,56 @@ fun App() {
     fun bildirimAyarla(acik: Boolean) {
         bildirim = acik
         sp.edit().putBoolean("bildirim", acik).apply()
-        if (acik) BildirimServisi.baslat(ctx) else BildirimServisi.durdur(ctx)
     }
     val izinIste = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { verildi ->
         bildirimAyarla(verildi)
         if (!verildi) v.hata = "Bildirim izni verilmedi: telefon ayarlarından NEXORA için bildirimlere izin verin."
     }
-    LaunchedEffect(Unit) { if (bildirim) BildirimServisi.baslat(ctx) }
+    LaunchedEffect(v.kurucu, bildirim) {
+        if (bildirim && v.kurucu) BildirimServisi.baslat(ctx) else BildirimServisi.durdur(ctx)
+    }
     val scope = rememberCoroutineScope()
 
-    val tur = remember { intArrayOf(0) }
+    val tur = remember(v) { intArrayOf(0) }
     suspend fun yukleSessiz(hepsi: Boolean = false) {
-        if (key.isEmpty() && Oturum.deger.isEmpty()) return
-        // 5.37: ağır uçlar her 4. turda (≈60 sn), ilk yüklemede ve elle yenilemede; tek bir kopma "bağlantı yok" sayılmaz
-        val tam = hepsi || v.guncelleme == 0.0 || tur[0] % 4 == 0
-        tur[0]++
+        if (key.isEmpty() && oturum.isEmpty()) return
+        yenilemeKilidi.lock()
         try {
-            withContext(Dispatchers.IO) { v.yukle(url, key, tam) }
+            val tam = hepsi || v.guncelleme == 0.0 || tur[0] % 4 == 0
+            tur[0]++
+            val hedef = ekran
+            val sekme = kesfetSekme
+            withContext(Dispatchers.IO) { v.yukle(url, key, oturum, hedef, sekme, tam) }
             v.bagli = true; v.hata = ""; v.guncelleme = System.currentTimeMillis() / 1000.0; v.ardisikHata = 0; v.sonBasari = v.guncelleme
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             v.ardisikHata++
-            // 5.37.3: son başarılı yenilemeden bu yana 2 dk dolmadıysa uyarı gösterilmez; son veriler kalır, sessizce yeniden denenir
+            val yetkisiz = (e as? ApiHatasi)?.kod in setOf(401, 403)
             val gecen = System.currentTimeMillis() / 1000.0 - v.sonBasari
-            if (v.sonBasari > 0 && gecen < 120 && e.message?.contains("401") != true) { if (tam) tur[0] = 0; return }
+            if (v.sonBasari > 0 && gecen < 120 && !yetkisiz) return
+            if (yetkisiz) {
+                v.rol = ""
+                v.komuta = null
+                v.komutaAlindi = 0.0
+                v.portfoyHazir = false
+            }
             v.bagli = false
             v.hata = when {
-                e.message?.contains("401") == true && key.isEmpty() -> "Oturum süresi doldu: Profil › Hesabım'dan yeniden giriş yapın."
-                e.message?.contains("401") == true -> "API anahtarı sunucudakiyle aynı değil."
+                yetkisiz && key.isEmpty() -> "Oturum süresi doldu: Profil › Hesabım'dan yeniden giriş yapın."
+                yetkisiz -> "Sunucu API anahtarını kabul etmedi."
                 url.contains("127.0.0.1") -> "Sunucuya bağlanılamadı: adres hâlâ telefonun kendisi (127.0.0.1)."
                 else -> "Sunucuya bağlanılamadı. Tailscale açık mı?"
             }
+        } finally {
+            yenilemeKilidi.unlock()
         }
     }
     fun yenile() = scope.launch { yukleSessiz() }
-    // Gösterge her durumda kapanabilsin diye en az 600 ms sürer (anında biten yenileme göstergeyi askıda bırakıyordu).
     fun cekYenile() = scope.launch {
+        if (yenileniyor) return@launch
         yenileniyor = true
-        val bas = System.currentTimeMillis()
-        tur[0] = 0                                   // ağır uçlar bir sonraki otomatik turda (arka planda) gelir
-        yukleSessiz(hepsi = false)                   // 5.37.3: aşağı çekince yalnızca hızlı uçlar: gösterge hemen kapanır
-        val kalan = 600 - (System.currentTimeMillis() - bas)
-        if (kalan > 0) delay(kalan)
-        yenileniyor = false
+        try { yukleSessiz(hepsi = true) }
+        finally { yenileniyor = false }
     }
     fun mesaj(m: String) = android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_LONG).show()
     fun komut(path: String) = scope.launch {
@@ -199,7 +209,10 @@ fun App() {
         }
         islemMesgul = false
     }
-    LaunchedEffect(key, url) { while (true) { yukleSessiz(); delay(15_000) } }
+    LaunchedEffect(v, ekran, if (ekran == "kesfet") kesfetSekme else 0) {
+        yukleSessiz(hepsi = true)
+        while (true) { delay(15_000); yukleSessiz() }
+    }
     fun ust(e: String) = when (e) {
         "yonetici" -> "profil"; "yon_btc" -> "yon_gruplar"; "yon_ayarlar" -> "yon_ayar"; in YONETICI -> "yonetici"; "uye", "ayarlar" -> "profil"; else -> "ana" }
     BackHandler(enabled = ekran != "ana") { ekran = if (ekran in ANA_SEKMELER) "ana" else ust(ekran) }
@@ -219,7 +232,7 @@ fun App() {
         )
     }
 
-    val yonetici = ekran in YONETICI
+    val yonetici = ekran in YONETICI && v.kurucu
     val menuSecili = if (ekran in ANA_SEKMELER) ekran else if (ekran == "btc" || ekran == "hlana") "ana" else "profil"
     Box(Modifier.fillMaxSize()) {
     AiArkaplan()
@@ -243,7 +256,7 @@ fun App() {
                         sp.edit().putString("url", u).apply(); Kasa.yaz(sp, "key", k)
                         if (k.isBlank() && Oturum.deger.isEmpty()) ekran = "uye" else cekYenile()   // üye: önce giriş
                     }
-                } else if (yonetici && !v.kurucu) item(key = "yon_uye") { BilgiKutusu(KURUCU_NOTU) }
+                } else if (ekran in YONETICI && !v.kurucu) item(key = "yon_uye") { BilgiKutusu(KURUCU_NOTU) }
                 else when (ekran) {
                     // ---- üye görünümü
                     "ana" -> uyeAnaSayfa(v, gizle, { gizle = !gizle; sp.edit().putBoolean("gizle", gizle).apply() }, aralik, { aralik = it },
@@ -255,7 +268,7 @@ fun App() {
                     "islemler" -> uyeIslemler(v, islemFiltre) { islemFiltre = it }
                     "profil" -> uyeProfil(v, url, key) { ekran = it }
                     "btc", "yon_btc" -> if (v.kurucu) item(key = "btc") { BtcDetayEkrani(url, key) } else item(key = "btc_yok") { BilgiKutusu("BTC motoru yalnızca kurucuya açık.") }
-                    "uye" -> item(key = "uye") { UyeEkrani(url, key, sp, v.kurucu) { cekYenile() } }
+                    "uye" -> item(key = "uye") { UyeEkrani(url, key, sp, v.kurucu) }
                     "ayarlar", "yon_ayarlar" -> {
                         item(key = "ayarlar") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             AyarlarEkrani(v, url, key, bildirim, { acik ->

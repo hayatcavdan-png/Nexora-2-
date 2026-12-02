@@ -72,6 +72,9 @@ def oku(now=None):
     """Son değerler: dict(fiyatlar, btc_mum, yas_sn) — hiç veri yoksa boş listeler."""
     now = now or time.time()
     with _kilit:
-        d = dict(fiyatlar=list(_durum["fiyatlar"]), btc_mum=list(_durum["btc_mum"]))
-        d["yas_sn"] = round(now - _durum["ts"]) if _durum["ts"] else None
+        yas = round(now - _durum["ts"]) if _durum["ts"] else None
+        mum_yas = round(now - _durum["mum_ts"]) if _durum["mum_ts"] else None
+        d = dict(fiyatlar=list(_durum["fiyatlar"]) if yas is not None and 0 <= yas <= 3 * YENILE_SN else [],
+                 btc_mum=list(_durum["btc_mum"]) if mum_yas is not None and 0 <= mum_yas <= 3 * MUM_SN else [],
+                 yas_sn=yas)
     return d

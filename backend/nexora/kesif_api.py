@@ -10,6 +10,7 @@ DNA_GUNLUK = int(os.getenv("DNA_GUNLUK", "20"))
 DNA_ONBELLEK_SN = 6 * 3600
 _kilit = threading.Lock()
 _radar = {"ts": 0, "veri": None}
+_radar_bilgi = {"ts": 0, "anahtar": None, "veri": {}, "is": None, "deneme": 0}
 
 
 def _ro(path):
@@ -25,42 +26,73 @@ def _f(v):
         return None
 
 
-def radar(tracker_path, bilgi_getir, now=None, limit=40):
+def _arka_bilgi(mints, getir, now):
+    if not mints: return {}, None
+    anahtar = frozenset(mints)
+    def yenile():
+        try: bilgi = getir(mints) or {}
+        except Exception: bilgi = {}
+        if bilgi:
+            with _kilit:
+                _radar_bilgi.update(anahtar=anahtar, veri=bilgi, ts=time.time())
+    with _kilit:
+        b = _radar_bilgi
+        yas = now - b["ts"]
+        if (anahtar != b["anahtar"] or yas >= RADAR_ONBELLEK_SN) and now - b["deneme"] >= 30:
+            if b["is"] is None or not b["is"].is_alive():
+                b["deneme"] = now
+                b["is"] = threading.Thread(target=yenile, daemon=True, name="radar-bilgi")
+                b["is"].start()
+        return (b["veri"], b["ts"]) if 0 <= yas < RADAR_ONBELLEK_SN else ({}, None)
+
+
+def radar(tracker_path, bilgi_getir, now=None, limit=40, arkaplan=False):
     """bilgi_getir(mints) -> {mint: MintInformation}. 2 dk önbellek."""
     now = now if now is not None else time.time()
     with _kilit:
-        if _radar["veri"] is not None and now - _radar["ts"] < RADAR_ONBELLEK_SN: return _radar["veri"]
+        if not arkaplan and _radar.get("kaynak") == (tracker_path, limit) and _radar["veri"] is not None and now - _radar["ts"] < RADAR_ONBELLEK_SN:
+            return _radar["veri"]
     c = _ro(tracker_path)
     satir = []
-    if c is not None:
+    hazir = c is not None
+    if hazir:
         try:
             satir = [dict(r) for r in c.execute("""SELECT token, COUNT(DISTINCT wallet) cuzdan, COUNT(*) alim, MIN(ts) ilk, MAX(ts) son,
-                SUM(decision='KOPYALANDI') kopya FROM tracker_signals WHERE side='BUY' AND ts >= ? GROUP BY token
+                SUM(decision='KOPYALANDI') kopya FROM tracker_signals WHERE side IN ('BUY', 'buy') AND ts >= ? GROUP BY token
                 ORDER BY son DESC LIMIT ?""", (now - 86400, limit))]
         except sqlite3.OperationalError:
-            satir = []
+            hazir = False
         finally:
             c.close()
-    try: bilgi = bilgi_getir([r["token"] for r in satir]) if satir else {}
-    except Exception: bilgi = {}
+    mints = [r["token"] for r in satir]
+    bilgi_ts = None
+    if arkaplan:
+        bilgi, bilgi_ts = _arka_bilgi(mints, bilgi_getir, now)
+    else:
+        try: bilgi = bilgi_getir(mints) if mints else {}
+        except Exception: bilgi = {}
     out = []
     for r in satir:
         b = bilgi.get(r["token"]) or {}
         st = b.get("stats24h") or {}
-        hacim = (_f(st.get("buyVolume")) or 0) + (_f(st.get("sellVolume")) or 0)
+        alim, satim = _f(st.get("buyVolume")), _f(st.get("sellVolume"))
+        hacim = alim + satim if alim is not None and satim is not None else None
         out.append(dict(token=r["token"], sembol=b.get("symbol") or r["token"][:4], ad=b.get("name") or "",
-                        fiyat=_f(b.get("usdPrice")), degisim_24s=_f(st.get("priceChange")), hacim_24s=hacim or None,
-                        likidite=_f(b.get("liquidity")), organik=_f(b.get("organicScore")), dogrulanmis=bool(b.get("isVerified")),
+                        fiyat=_f(b.get("usdPrice")), degisim_24s=_f(st.get("priceChange")), hacim_24s=hacim,
+                        likidite=_f(b.get("liquidity")), organik=_f(b.get("organicScore")), dogrulanmis=b.get("isVerified"),
                         cuzdan=r["cuzdan"], alim=r["alim"], ilk=r["ilk"], son=r["son"], kopyalandi=bool(r["kopya"])))
     if out:
         en = max(out, key=lambda x: (x["cuzdan"], x["alim"]))
         ozet = (f"Son 24 saatte takip edilen cüzdanlar {len(out)} farklı token aldı. En çok ilgi: {en['sembol']} "
                 f"({en['cuzdan']} cüzdan, {en['alim']} alım). {sum(1 for x in out if x['kopyalandi'])} tanesi kopyalandı.")
-    else:
+    elif hazir:
         ozet = "Son 24 saatte takip edilen cüzdanlardan alım sinyali yok."
-    veri = dict(tokenler=out, ozet=ozet, guncelleme=now)
-    with _kilit:
-        _radar.update(ts=now, veri=veri)
+    else:
+        ozet = "Takip verisi okunamadı."
+    veri = dict(tokenler=out, ozet=ozet, guncelleme=now if hazir else None, bilgi_ts=bilgi_ts)
+    if not arkaplan:
+        with _kilit:
+            _radar.update(ts=now, veri=veri, kaynak=(tracker_path, limit))
     return veri
 
 

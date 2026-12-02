@@ -1,5 +1,5 @@
 """Ana ekran Canlı Komuta + Haftanın nabzı (/komuta, 5.37)."""
-import json, os, shutil, sys, tempfile, threading, unittest, urllib.error, urllib.request
+import json, os, shutil, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 from unittest import mock
 
 from nexora import btc_v2, hl, komuta as K
@@ -17,6 +17,8 @@ class Ortam(unittest.TestCase):
         self.sol = os.path.join(self.d, "p.db"); self.hl = os.path.join(self.d, "h.db"); self.v2 = os.path.join(self.d, "v2.db")
         p = Paper(self.sol, dagit=False); self.p = p
         p._set("day_start", 100.0); p._set("cash", 96.0)
+        p._set("day", time.strftime("%Y-%m-%d", time.localtime(NOW)))
+        p._set("takip_nabiz", NOW - 30)
         ek = lambda ts, side, pnl, fee, dec="KOPYALANDI", reason="ok", w=W1, tok=TOK: p.db.execute(
             "INSERT INTO trades(ts,event_id,wallet,token,side,qty,price,fee,pnl,decision,reason) VALUES(?,?,?,?,?,1,1,?,?,?,?)",
             (ts, f"e{ts}{side}{reason}", w, tok, side, fee, pnl, dec, reason))
@@ -33,6 +35,7 @@ class Ortam(unittest.TestCase):
         o = hl.Olcer(self.hl, object())
         from nexora import hl_paper
         hl_paper.HlPaper(o.db, saat=lambda: NOW)
+        o.db.execute("INSERT INTO hlp_durum VALUES('olcum_ts', ?)", (NOW - 60,))
         o.db.execute("""INSERT INTO hlp_poz(sinyal_id, wallet, coin, yon, acilis_ts, giris_px, teminat, buyukluk, kaldirac, durum,
                         kapanis_ts, pnl, anlik_pnl) VALUES(1,?,?,-1,?,100,5,15,3,'kapandi',?,0.6,0.6)""", (W2, "ETH", BUGUN + 600, BUGUN + 5000))
         o.db.execute("""INSERT INTO hlp_poz(sinyal_id, wallet, coin, yon, acilis_ts, giris_px, teminat, buyukluk, kaldirac, durum,
@@ -50,8 +53,9 @@ class Ortam(unittest.TestCase):
 
 class KomutaTests(Ortam):
     def ozet(self, **kw):
-        return K.ozet(self.sol, self.hl, self.v2, btc=dict(ana="v2", maruziyet=0.6, kz_pct=1.0, tut_pct=2.0), now=NOW,
-                      gunluk_limit=0.05, maks_poz=8, **kw)
+        with mock.patch("nexora.hl_paper.acik_mi", return_value=True):
+            return K.ozet(self.sol, self.hl, self.v2, btc=dict(ana="v2", maruziyet=0.6, kz_pct=1.0, tut_pct=2.0), now=NOW,
+                          gunluk_limit=0.05, maks_poz=8, **kw)
 
     def test_bugun_seri_zarar_siniri_motorlar(self):
         o = self.ozet()
@@ -89,7 +93,19 @@ class KomutaTests(Ortam):
         self.assertEqual([m["kod"] for m in o["motorlar"]], ["solana"]); self.assertNotIn("hl", o["bugun"]["hesaplar"])
         self.assertNotIn(W1, json.dumps(o)); self.assertNotIn(W2, json.dumps(o))
         bos = K.ozet(None, uye=True, now=NOW)
-        self.assertEqual(bos["bugun"]["kz"], 0); self.assertEqual(bos["huni"]["gelen"], 0)
+        self.assertIsNone(bos["bugun"]["kz"]); self.assertIsNone(bos["huni"])
+        self.assertIsNone(bos["toplam"]["deger"])
+
+    def test_sma100_secilince_v2_bakiyesi_ve_hareketleri_disarida(self):
+        o = K.ozet(self.sol, self.hl, self.v2, btc=dict(ana="sma100", etkin=False), now=NOW)
+        self.assertAlmostEqual(o["toplam"]["deger"], 204.8)
+        self.assertIn("btc", o["toplam"]["eksik"])
+        self.assertNotIn("btc", o["bugun"]["hesaplar"])
+        self.assertFalse(any(a["hesap"] == "BTC" for a in o["akis"]))
+
+    def test_eski_gun_baslangici_risk_gostergesine_girmez(self):
+        self.p._set("day", "2026-11-30"); self.p.db.commit()
+        self.assertIsNone(self.ozet()["zarar_siniri"])
 
     def test_acil_durdurma_motoru_durdurur(self):
         self.p.set_kill(True)

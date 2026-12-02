@@ -357,7 +357,15 @@ private val RISK_ON_AYAR = listOf(
 fun LazyListScope.autoPilot(v: Veri, geri: () -> Unit, ayarla: (JSONObject) -> Unit, baslat: () -> Unit, durdurIste: () -> Unit,
                             modelKapat: () -> Unit = {}) {
     val a = v.ayarlar
-    val pos = a.optDouble("max_pos_pct", 0.05); val gunluk = a.optDouble("daily_loss_pct", 0.03); val maxp = a.optInt("max_positions", 8)
+    val pos = a.dbl("max_pos_pct")
+    val gunluk = a.dbl("daily_loss_pct")
+    val maxp = a.dbl("max_positions")?.toInt()
+    val kayipSiniri = v.ayarSinirlari?.optJSONObject("daily_loss_pct")
+    val minKayip = kayipSiniri?.dbl("en_dusuk")
+    val maxKayip = kayipSiniri?.dbl("en_yuksek")
+    val pozSiniri = v.ayarSinirlari?.optJSONObject("max_positions")
+    val minPoz = pozSiniri?.dbl("en_dusuk")?.toInt()
+    val maxPoz = pozSiniri?.dbl("en_yuksek")?.toInt()
     item(key = "ap_bas") {
         SayfaBasligi("AutoPilot X", "Öncü cüzdan kopyalama botu", geri = geri,
             sag = { Icon(Icons.Outlined.Info, null, tint = Nx.Soluk) })
@@ -373,7 +381,10 @@ fun LazyListScope.autoPilot(v: Veri, geri: () -> Unit, ayarla: (JSONObject) -> U
                     }
                     Text("Öncü cüzdanların alımlarını kopyalar; her işlem güvenlik, maliyet ve risk kontrolünden geçer.",
                          color = Nx.Soluk, fontSize = 12.sp)
-                    Text(if (v.acilDurdurma) "● Durduruldu" else "● Çalışıyor", color = if (v.acilDurdurma) Nx.Kirmizi else Nx.Yesil, fontSize = 12.sp)
+                    val motorlar = v.komuta?.optJSONArray("motorlar")
+                    val solana = motorlar?.optJSONObject(0)?.takeIf { it.str("kod") == "solana" }
+                    val durum = if (v.acilDurdurma) "durduruldu" else solana?.str("durum").orEmpty()
+                    Text(durum.ifEmpty { "Durum bekleniyor" }, color = if (durum == "çalışıyor") Nx.Yesil else Nx.Kehribar, fontSize = 12.sp)
                 }
             }
         }
@@ -382,11 +393,12 @@ fun LazyListScope.autoPilot(v: Veri, geri: () -> Unit, ayarla: (JSONObject) -> U
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("İşlem Başına Tutar (USDC)", color = Nx.Metin, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Nx.Mor, RoundedCornerShape(14.dp)).padding(14.dp)) {
-                Text("${usd(v.toplam * pos)}  (portföyün %${String.format(Locale.US, "%.1f", pos * 100)})", color = Nx.Metin, fontSize = 16.sp)
+                Text(if (pos != null && v.portfoyHazir) "${usd(v.toplam * pos)}  (portföyün %${String.format(Locale.US, "%.1f", pos * 100)})" else "—",
+                     color = Nx.Metin, fontSize = 16.sp)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0.01, 0.02, 0.03, 0.05).forEach { p ->
-                    Hap("%${(p * 100).toInt()}", kotlin.math.abs(pos - p) < 1e-6, Modifier.weight(1f)) { ayarla(JSONObject().put("max_pos_pct", p)) }
+                    Hap("%${(p * 100).toInt()}", pos != null && kotlin.math.abs(pos - p) < 1e-6, Modifier.weight(1f)) { ayarla(JSONObject().put("max_pos_pct", p)) }
                 }
             }
         }
@@ -396,17 +408,21 @@ fun LazyListScope.autoPilot(v: Veri, geri: () -> Unit, ayarla: (JSONObject) -> U
             Text("Risk Seviyesi", color = Nx.Metin, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Nx.Yuzey2).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 RISK_ON_AYAR.forEach { (ad, m) ->
-                    val secili = kotlin.math.abs(pos - (m["max_pos_pct"] as Double)) < 1e-6 && maxp == m["max_positions"] &&
+                    val secili = pos != null && gunluk != null && kotlin.math.abs(pos - (m["max_pos_pct"] as Double)) < 1e-6 && maxp == m["max_positions"] &&
                                  kotlin.math.abs(gunluk - (m["daily_loss_pct"] as Double)) < 1e-6
                     Hap(ad, secili, Modifier.weight(1f)) { ayarla(JSONObject(m)) }
                 }
             }
-            Adim("Günlük Zarar Sınırı", "%" + String.format(Locale.US, "%.1f", gunluk * 100),
-                { ayarla(JSONObject().put("daily_loss_pct", (gunluk - 0.005).coerceAtLeast(0.005))) },
-                { ayarla(JSONObject().put("daily_loss_pct", (gunluk + 0.005).coerceAtMost(0.03))) })
-            Adim("Maks. Açık Pozisyon", "$maxp adet",
-                { ayarla(JSONObject().put("max_positions", (maxp - 1).coerceAtLeast(1))) },
-                { ayarla(JSONObject().put("max_positions", (maxp + 1).coerceAtMost(8))) })
+            if (gunluk != null && minKayip != null && maxKayip != null) {
+                Adim("Günlük Zarar Sınırı", "%" + String.format(Locale.US, "%.1f", gunluk * 100),
+                    { ayarla(JSONObject().put("daily_loss_pct", (gunluk - 0.005).coerceAtLeast(minKayip))) },
+                    { ayarla(JSONObject().put("daily_loss_pct", (gunluk + 0.005).coerceAtMost(maxKayip))) })
+            } else Satir("Günlük zarar sınırı", gunluk?.let { yuzde(it * 100) } ?: "—")
+            if (maxp != null && minPoz != null && maxPoz != null) {
+                Adim("Maks. Açık Pozisyon", "$maxp adet",
+                    { ayarla(JSONObject().put("max_positions", (maxp - 1).coerceAtLeast(minPoz))) },
+                    { ayarla(JSONObject().put("max_positions", (maxp + 1).coerceAtMost(maxPoz))) })
+            } else Satir("En fazla açık pozisyon", maxp?.toString() ?: "—")
         }
     }
     item(key = "ap_dugme") {

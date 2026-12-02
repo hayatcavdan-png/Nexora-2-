@@ -65,13 +65,13 @@ fun V6AltMenu(secili: String, admin: Boolean, sec: (String) -> Unit) {
 fun V6Gruplar(v: Veri, admin: Boolean, git: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Baslik("İşlem Grupları", "Bağımsız paper işlem merkezleri")
-        val motors = if (v.kurucu) v.komuta?.optJSONArray("motorlar") else null
+        val motors = v.komuta?.optJSONArray("motorlar")
         if (admin && v.kurucu) V6SermayeRisk(v)
         listOf(Triple("solana", "Solana", Nx.Lila), Triple("hl", "Hyperliquid", Nx.Nane), Triple("btc", "BTC", Nx.Kehribar)).forEach { (code, name, color) ->
             val data = motors?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.optString("kod") == code } }
             NeonKart(Modifier.fillMaxWidth(), dolgu = Brush.linearGradient(listOf(color.copy(alpha = .13f), Nx.Yuzey))) {
                 Text(name, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                if (v.kurucu) {
+                if ((admin && v.kurucu) || (code == "solana" && !v.kurucu)) {
                     Satir("Paper değer", data?.optDouble("varlik")?.takeIf { it.isFinite() }?.let { "$" + usd(it) } ?: "—")
                     Satir("Günlük K/Z", data?.optDouble("bugun")?.takeIf { it.isFinite() }?.let { isaretli(it) } ?: "—")
                     val acik = data?.optDouble("acik")?.takeIf { it.isFinite() && it >= 0 }?.toInt()
@@ -79,8 +79,11 @@ fun V6Gruplar(v: Veri, admin: Boolean, git: (String) -> Unit) {
                     Satir("Açık pozisyon", acik?.let { if (kapasite != null) "$it / $kapasite" else it.toString() } ?: "—")
                     if (acik != null && kapasite != null) V6Cubuk((acik.toFloat() / kapasite).coerceIn(0f, 1f), color)
                     Satir("Durum", data?.optString("durum")?.takeIf { it.isNotBlank() } ?: "Veri bekleniyor")
-                } else Text(if (code == "solana") "Kendi paper işlemleriniz" else "Üye erişimi henüz desteklenmiyor.", color = Nx.Soluk)
-                if (v.kurucu || code == "solana") Button(onClick = { git(when(code) { "solana" -> if(admin) "portfoy" else "islemler"; "hl" -> if(admin) "hl" else "hlana"; else -> if(admin) "yon_btc" else "btc" }) }, colors = NxButonRenk()) { Text("İşlem merkezi") }
+                    data?.dbl("veri_ts")?.let { Satir("Son ölçüm", onceMetni(it)) }
+                } else if (!v.kurucu) Text("Yönetici erişimi", color = Nx.Soluk)
+                if (v.kurucu || code == "solana") Button(onClick = {
+                    git(when (code) { "solana" -> if (v.kurucu) "portfoy" else "islemler"; "hl" -> "hl"; else -> "yon_btc" })
+                }, colors = NxButonRenk()) { Text("İşlem merkezi") }
             }
         }
     }
