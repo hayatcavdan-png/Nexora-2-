@@ -28,9 +28,9 @@ fun V6AltMenu(secili: String, admin: Boolean, sec: (String) -> Unit) {
     val tabs = if (admin) listOf("yonetici" to "Kontrol", "yon_gruplar" to "Gruplar", "yon_ai" to "NEXORA AI", "rapor" to "Raporlar", "yon_ayar" to "Ayarlar")
         else listOf("ana" to "Ana Sayfa", "gruplar" to "Gruplar", "ai" to "NEXORA AI", "islemler" to "İşlemler", "profil" to "Profil")
     val active = when (secili) {
-        "hl", "btc", "portfoy" -> "yon_gruplar"
+        "hl", "btc", "yon_btc", "portfoy" -> "yon_gruplar"
         "kesfet", "takip" -> "yon_ai"
-        "sistem", "bot", "yol", "hazir", "karne" -> "yon_ayar"
+        "sistem", "bot", "yol", "hazir", "karne", "yon_ayarlar" -> "yon_ayar"
         else -> secili
     }
     Column(Modifier.fillMaxWidth().background(Nx.Zemin).navigationBarsPadding()) {
@@ -80,7 +80,7 @@ fun V6Gruplar(v: Veri, admin: Boolean, git: (String) -> Unit) {
                     if (acik != null && kapasite != null) V6Cubuk((acik.toFloat() / kapasite).coerceIn(0f, 1f), color)
                     Satir("Durum", data?.optString("durum")?.takeIf { it.isNotBlank() } ?: "Veri bekleniyor")
                 } else Text(if (code == "solana") "Kendi paper işlemleriniz" else "Üye erişimi henüz desteklenmiyor.", color = Nx.Soluk)
-                if (v.kurucu || code == "solana") Button(onClick = { git(when(code) { "solana" -> if(admin) "portfoy" else "islemler"; "hl" -> if(admin) "hl" else "hlana"; else -> "btc" }) }, colors = NxButonRenk()) { Text("İşlem merkezi") }
+                if (v.kurucu || code == "solana") Button(onClick = { git(when(code) { "solana" -> if(admin) "portfoy" else "islemler"; "hl" -> if(admin) "hl" else "hlana"; else -> if(admin) "yon_btc" else "btc" }) }, colors = NxButonRenk()) { Text("İşlem merkezi") }
             }
         }
     }
@@ -144,7 +144,7 @@ private fun V6AnalizModul(ad: String, alt: String, renk: Color, git: () -> Unit)
 fun V6Yonetim(git: (String) -> Unit) {
     NeonKart(Modifier.fillMaxWidth()) {
         Baslik("Yönetim Merkezi")
-        listOf("bot" to "Bot ve risk yönetimi", "sistem" to "Sistem sağlığı", "yol" to "Geliştirme aşamaları", "karne" to "Performans karnesi", "ayarlar" to "Uygulama ayarları").forEach { (id, label) ->
+        listOf("bot" to "Bot ve risk yönetimi", "sistem" to "Sistem sağlığı", "yol" to "Geliştirme aşamaları", "karne" to "Performans karnesi", "yon_ayarlar" to "Uygulama ayarları").forEach { (id, label) ->
             Button(onClick = { git(id) }, modifier = Modifier.fillMaxWidth(), colors = NxGriButon()) { Text(label) }
         }
     }
