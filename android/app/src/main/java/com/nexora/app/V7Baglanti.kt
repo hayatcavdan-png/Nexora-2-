@@ -114,19 +114,29 @@ fun BaglantiTestiEkrani(url: String, key: String, kurucu: Boolean) {
             dur(0); calisiyor = false; return@launch
         }
         yaz(0, 2, "$ms0 ms · ${u.host}")
-        // /ping 7.0 sunucusunda var; eski sunucu 404 (ya da kimliksiz 401) döner: bu da sunucunun ÇALIŞTIĞINI gösterir
-        var eskiSunucu = false
+        var pingNotu = ""
         val ping = withContext(Dispatchers.IO) {
             val t = System.nanoTime()
-            try { api(url, "", "/ping", zamanAsimi = 10_000); (System.nanoTime() - t) / 1_000_000 }
-            catch (e: IllegalStateException) { if ((e.message ?: "").contains("HTTP 40")) { eskiSunucu = true; (System.nanoTime() - t) / 1_000_000 } else -1L }
-            catch (e: Exception) { agHata = baglantiNedeni(e); -2L }
+            try {
+                api(url, key, "/ping", zamanAsimi = 10_000)
+                (System.nanoTime() - t) / 1_000_000
+            } catch (e: ApiHttpHatasi) {
+                when (e.kod) {
+                    401, 403 -> pingNotu = " · kimlik denetimi gerekiyor"
+                    404 -> pingNotu = " · /ping yok, /durum ile denetleniyor"
+                    else -> { agHata = "HTTP ${e.kod}"; return@withContext -1L }
+                }
+                (System.nanoTime() - t) / 1_000_000
+            } catch (e: Exception) {
+                agHata = baglantiNedeni(e)
+                -1L
+            }
         }
         if (ping < 0) {
-            yaz(1, 3, "Ağ açık ama NEXORA yazılımı yanıt vermiyor ($agHata). Sunucuda: sudo systemctl restart nexora-sunucu")
+            yaz(1, 3, "NEXORA /ping yanıtı alınamadı ($agHata)")
             dur(1); calisiyor = false; return@launch
         }
-        yaz(1, 2, "$ping ms" + if (eskiSunucu) " · sunucu 7.0 öncesi sürümde (güncelleme önerilir)" else "")
+        yaz(1, 2, "$ping ms$pingNotu")
         val kimlik = withContext(Dispatchers.IO) { try { api(url, key, "/durum", zamanAsimi = 10_000); null } catch (e: Exception) { e.message ?: "hata" } }
         if (kimlik != null) {
             yaz(2, 3, if ("401" in kimlik) "Anahtar ya da oturum geçersiz: Profil › Hesabım'dan yeniden giriş yapın." else "Kimlik denetimi yapılamadı: $kimlik"); dur(2); calisiyor = false; return@launch
@@ -134,14 +144,17 @@ fun BaglantiTestiEkrani(url: String, key: String, kurucu: Boolean) {
         yaz(2, 2, "geçerli")
         val canli = withContext(Dispatchers.IO) {
             try { val t = System.nanoTime(); val ham = api(url, key, "/canli", zamanAsimi = 15_000); ((System.nanoTime() - t) / 1_000_000) to ham.length }
-            catch (e: Exception) { -1L to (if ("404" in (e.message ?: "")) -404 else 0) }
+            catch (e: ApiHttpHatasi) { -1L to -e.kod }
+            catch (e: Exception) { -1L to 0 }
         }
         if (canli.first < 0) {
-            if (canli.second == -404) yaz(3, 3, "Sunucu 7.0 öncesi sürümde: uygulama eski yöntemle çalışır (bağlantı iyileştirmeleri için sudo bash /opt/nexora/deploy/guncelle.sh)")
-            else { yaz(3, 3, "Canlı veri alınamadı (zaman aşımı olabilir)"); dur(3); calisiyor = false; return@launch }
-            if (a.size > 4) a[4] = a[4].copy(durum = 1); adimlar = a.toList()
-        }
-        else yaz(3, 2, "${canli.first} ms · ${canli.second / 1024} KB (açılmış)")
+            if (canli.second == -404) {
+                yaz(3, 2, "/durum doğrulandı · ayrı veri uçları kullanılıyor")
+            } else {
+                yaz(3, 3, "Canlı veri alınamadı")
+                dur(3); calisiyor = false; return@launch
+            }
+        } else yaz(3, 2, "${canli.first} ms · ${canli.second / 1024} KB (açılmış)")
         if (kurucu) {
             val s = withContext(Dispatchers.IO) { try { JSONObject(api(url, key, "/sistem", zamanAsimi = 15_000)) } catch (e: Exception) { null } }
             val bozuk = s?.optJSONArray("servisler").nesneler().filter { it.str("durum") !in setOf("active", "bilinmiyor") }

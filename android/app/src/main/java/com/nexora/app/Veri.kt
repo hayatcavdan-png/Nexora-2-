@@ -15,6 +15,8 @@ object Oturum { @Volatile var deger: String = "" }
  *  (Android HttpURLConnection gzip'i kendiliğinden ister ve açar; sunucu 1 KB üstü yanıtı sıkıştırır.) */
 object Etag { val m = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>() }
 
+internal class ApiHttpHatasi(val kod: Int, mesaj: String) : IllegalStateException(mesaj)
+
 fun api(base: String, key: String, path: String, post: Boolean = false, govde: String = "{}", zamanAsimi: Int = 8000, oturum: String = ""): String {
     val c = URL(base.trim().trimEnd('/') + path).openConnection() as HttpURLConnection
     c.connectTimeout = 8000; c.readTimeout = zamanAsimi
@@ -23,14 +25,13 @@ fun api(base: String, key: String, path: String, post: Boolean = false, govde: S
     if (o.isNotEmpty()) c.setRequestProperty("X-Oturum", o)
     val etAnahtar = base.trim() + path + "|" + key.hashCode() + "|" + o.hashCode()
     if (!post) Etag.m[etAnahtar]?.let { c.setRequestProperty("If-None-Match", it.first) }
-    if (post) {
-        c.requestMethod = "POST"; c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json")
-        c.outputStream.write(govde.toByteArray())
-    }
-    // 5.37.3: yanıt akışları sonuna kadar okunup KAPATILIR; böylece bağlantı havuza döner ve sonraki istekte yeniden kullanılır
-    // (sunucu artık HTTP/1.1). Ağ hatasında bağlantı atılır.
     try {
+        if (post) {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(govde.toByteArray(Charsets.UTF_8)) }
+        }
         val kod = c.responseCode
         if (kod == 304 && !post) {
             val onceki = Etag.m[etAnahtar]
@@ -45,10 +46,10 @@ fun api(base: String, key: String, path: String, post: Boolean = false, govde: S
         }
         if (kod != 200) {
             val neden = try { JSONObject(c.errorStream?.bufferedReader()?.use { it.readText() } ?: "").optString("hata") } catch (e: Exception) { "" }
-            error("HTTP $kod" + if (neden.isNotEmpty()) ": $neden" else "")
+            throw ApiHttpHatasi(kod, "HTTP $kod" + if (neden.isNotEmpty()) ": $neden" else "")
         }
         return c.inputStream.bufferedReader().use { it.readText() }
-    } catch (e: java.io.IOException) {
+    } catch (e: Exception) {
         c.disconnect(); throw e
     }
 }
@@ -186,8 +187,8 @@ class Veri {
                 val c = JSONObject(ham)
                 gecikmeMs = (System.nanoTime() - t0) / 1_000_000
                 canliUygula(c); sonCanliHam = ham; onbellekten = false
-            } catch (e: IllegalStateException) {
-                if (e.message?.contains("404") == true) { canliYok = true; eski = true } else throw e
+            } catch (e: ApiHttpHatasi) {
+                if (e.kod == 404) { canliYok = true; eski = true } else throw e
             }
         }
         val uyeUclari = setOf("/durum", "/portfoy", "/islemler", "/radar", "/komuta")
@@ -199,7 +200,18 @@ class Veri {
         val yollar = ek.distinct().filter { kurucu || it in uyeUclari }
         val agir = setOf("/rapor", "/cuzdanlar", "/kanit", "/hazirlik", "/defter", "/radar")
         val havuz = java.util.concurrent.Executors.newFixedThreadPool(4)
-        val gelecek = yollar.associateWith { y -> havuz.submit<String> { api(url, key, y, zamanAsimi = if (y in agir) 25_000 else 15_000) } }
+        val gelecek = yollar.associateWith { y ->
+            havuz.submit<String> {
+                val zamanAsimi = if (y in agir) 25_000 else 15_000
+                try {
+                    api(url, key, y, zamanAsimi = zamanAsimi)
+                } catch (e: ApiHttpHatasi) {
+                    if (e.kod != 503) throw e
+                    Thread.sleep(1_000)
+                    api(url, key, y, zamanAsimi = zamanAsimi)
+                }
+            }
+        }
         havuz.shutdown()
         fun istendi(y: String) = y in gelecek
         fun al(y: String): String = try { gelecek.getValue(y).get() }
@@ -211,10 +223,10 @@ class Veri {
             gecikmeMs = (System.nanoTime() - t0) / 1_000_000
             try { portfoyOku(JSONObject(al("/portfoy"))) } catch (e: Exception) { eksik += "portföy" }
             try { komuta = JSONObject(al("/komuta")); komutaYok = false }
-            catch (e: Exception) { eksik += "komuta"; if (e.message?.contains("404") == true) { komuta = null; komutaYok = true } }
+            catch (e: Exception) { eksik += "komuta"; if (e is ApiHttpHatasi && e.kod == 404) { komuta = null; komutaYok = true } }
             if (istendi("/operasyon")) try {
                 operasyon = JSONObject(al("/operasyon")); operasyonTs = System.currentTimeMillis() / 1000.0; operasyonYok = false
-            } catch (e: Exception) { eksik += "operasyon"; if (e.message?.contains("404") == true) operasyonYok = true }
+            } catch (e: Exception) { eksik += "operasyon"; if (e is ApiHttpHatasi && e.kod == 404) operasyonYok = true }
         }
         if (istendi("/islemler")) try {
             val t = JSONArray(al("/islemler"))
