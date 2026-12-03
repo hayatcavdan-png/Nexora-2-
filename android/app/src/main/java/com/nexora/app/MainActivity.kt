@@ -124,8 +124,7 @@ fun App() {
             if (e is kotlinx.coroutines.CancellationException) throw e
             v.ardisikHata++
             val yetkisiz = (e as? ApiHatasi)?.kod in setOf(401, 403)
-            val gecen = System.currentTimeMillis() / 1000.0 - v.sonBasari
-            if (v.sonBasari > 0 && gecen < 120 && !yetkisiz) return
+            // Bağlantı hatasını ilk başarısız istekte göster; eski veriyi silme.
             if (yetkisiz) {
                 v.rol = ""
                 v.komuta = null
@@ -137,7 +136,14 @@ fun App() {
                 yetkisiz && key.isEmpty() -> "Oturum süresi doldu: Profil › Hesabım'dan yeniden giriş yapın."
                 yetkisiz -> "Sunucu API anahtarını kabul etmedi."
                 url.contains("127.0.0.1") -> "Sunucuya bağlanılamadı: adres hâlâ telefonun kendisi (127.0.0.1)."
-                else -> "Sunucuya bağlanılamadı. Tailscale açık mı?"
+                e is java.net.SocketTimeoutException -> "Sunucu zamanında yanıt vermedi. Sunucu servisini ve ağ bağlantısını kontrol edin."
+                e is java.net.UnknownHostException -> "Sunucu adresi çözümlenemedi. Adresi ve DNS bağlantısını kontrol edin."
+                e is java.net.ConnectException -> "Sunucu bağlantıyı kabul etmedi. Servis, port ve Tailscale bağlantısını kontrol edin."
+                e is javax.net.ssl.SSLException -> "TLS güvenli bağlantı hatası. Sunucu sertifikasını kontrol edin."
+                e is java.net.NoRouteToHostException -> "Sunucuya ağ yolu bulunamadı. Tailscale ve internet bağlantısını kontrol edin."
+                e is ApiHatasi -> "Sunucu HTTP ${e.kod} hatası döndürdü."
+                e is org.json.JSONException -> "Sunucu geçerli API yanıtı döndürmedi."
+                else -> "Sunucuya bağlanılamadı. Adres ve ağ bağlantısını kontrol edin."
             }
         } finally {
             yenilemeKilidi.unlock()
