@@ -607,6 +607,13 @@ class H(BaseHTTPRequestHandler):
         if parts.path == "/hl-paper":                       # 5.35.0: ana sayfa Hyperliquid paper kartı (yalnızca kurucu, hafif)
             from nexora import hl_paper
             self._send(200, hl_paper.ozet(os.getenv("HL_DB", "nexora_hl.db")) or {"bos": True}); return
+        if parts.path == "/hl/aday":                        # 6.0.1: elle kopyaya alınabilecek trader'lar (yalnızca kurucu)
+            from nexora import hl_kadro, komuta as _km
+            c = _km._ro(os.getenv("HL_DB", "nexora_hl.db"))
+            if c is None: self._send(200, dict(adaylar=[], veri_yok=True)); return
+            try: self._send(200, hl_kadro.adaylar(c))
+            finally: c.close()
+            return
         if parts.path == "/hl":                             # N39: Hyperliquid gölge ölçümü (yalnızca kurucu)
             from nexora import hl
             self._send(200, hl.ekran(os.getenv("HL_DB", "nexora_hl.db"))); return
@@ -672,6 +679,21 @@ class H(BaseHTTPRequestHandler):
             except ValueError as e: self._send(400, {"hata": str(e)})
             return
         if self.path.startswith("/uye/"): self._uye_islem(self.path, raw); return
+        if self.path == "/hl/kadro":                        # 6.0.1: yönetici onayıyla kopyaya al / kopyadan çıkar (PAPER)
+            from nexora import hl_kadro
+            try: d = json.loads(raw or b"{}")
+            except ValueError: self._send(400, {"hata": "geçersiz JSON"}); return
+            yol = os.getenv("HL_DB", "nexora_hl.db")
+            if not os.path.exists(yol): self._send(404, {"hata": "Hyperliquid veritabanı yok"}); return
+            db = sqlite3.connect(yol, timeout=30); db.row_factory = sqlite3.Row
+            try:
+                w, kopya = str(d.get("wallet") or ""), bool(d.get("kopya", True))
+                r = hl_kadro.elle_hepsi(db) if (kopya and w == "hepsi") else [hl_kadro.elle_ata(db, w, kopya)]
+                durum_ = {x["wallet"]: hl_kadro.durum(db, x["wallet"]) for x in r}     # veritabanından geri oku
+                self._send(200, dict(ok=all(durum_[x["wallet"]] == x["yeni"] for x in r), sonuc=r, durum=durum_))
+            except ValueError as e: self._send(400, {"hata": str(e)})
+            finally: db.close()
+            return
         if self.path in ("/grup/durdur", "/grup/baslat"):   # 6.0: grup başına (ya da 'hepsi') durdur/başlat, yalnızca kurucu
             try: d = json.loads(raw or b"{}")
             except ValueError: self._send(400, {"hata": "geçersiz JSON"}); return

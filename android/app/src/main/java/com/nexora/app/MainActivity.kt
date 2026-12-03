@@ -222,6 +222,22 @@ fun App() {
     val kopyaD = rememberUc(url, key, "/kopya-ozet", 60_000, v.bagli && (uyeAnaEkran || ekran == "ai"))
     val asistanD = rememberUc(url, key, "/asistan", 300_000, v.bagli && (uyeAnaEkran || ekran == "ai"))
     val uyelerD = rememberUc(url, key, "/uyeler", 60_000, v.bagli && v.kurucu && ekran == "uyeler")
+    val hlAdayD = rememberUc(url, key, "/hl/aday", 60_000, v.bagli && v.kurucu && ekran == "grup_hl")      // 6.0.1
+    var hlKomut by remember { mutableStateOf<HlKomut?>(null) }
+    fun hlKadroKomut(k: HlKomut) = scope.launch {
+        val r = komutGonder(url, key, "/hl/kadro", JSONObject().put("wallet", k.wallet).put("kopya", k.kopya))
+        val j = r.getOrNull()
+        if (j != null && j.optBoolean("ok")) {
+            val n = j.optJSONArray("sonuc")?.length() ?: 0
+            mesaj(if (n == 0) "Kopyaya alınabilecek trader kalmamış." else "Sunucu onayladı: $n trader " + if (k.kopya) "kopyaya alındı (PAPER)" else "kopyadan çıkarıldı")
+        } else if (j != null) mesaj("Sunucu komutu tam uygulayamadı; liste yenilendi.")
+        else {
+            val m = (r.exceptionOrNull() as? Exception)?.message.orEmpty()
+            mesaj(if (m.startsWith("HTTP 400")) "Yapılmadı: " + m.substringAfter("HTTP 400: ", "geçersiz istek")
+                  else "Komut gönderilemedi: " + kisaHata((r.exceptionOrNull() as? Exception) ?: Exception("bilinmeyen hata")))
+        }
+        hlAdayD.yenile(); grupD.yenile()
+    }
     fun grupKomut(k: BekleyenKomut) = scope.launch {
         val r = komutGonder(url, key, if (k.durdur) "/grup/durdur" else "/grup/baslat", JSONObject().put("kod", k.kod))
         val j = r.getOrNull()
@@ -249,6 +265,7 @@ fun App() {
     }
 
     KomutOnayDiyalogu(bekleyen, { bekleyen = null }) { grupKomut(it) }
+    HlKomutOnayi(hlKomut, { hlKomut = null }) { hlKadroKomut(it) }
 
     val yonetici = ekran in YONETICI                 // eski yönetici alt ekranları (karne, keşfet, bot, sistem…)
     val menuSecili = if (yonetimEkrani) when {
@@ -295,6 +312,7 @@ fun App() {
                                         ekran = if (v.kurucu) "bot" else "profil" }
                                 }
                                 Grup.HL -> if (v.kurucu && v.bagli) {
+                                    item(key = "gd_hl_aday") { HlAdayKarti(hlAdayD) { hlKomut = it } }
                                     item(key = "gd_hl_b") { BolumBasligi("Trader Laboratuvarı", "DNA · gölge yarış · sosyal · ölçüm", Nx.Zumrut) }
                                     item(key = "gd_hl") { HlEkrani(url, key) }
                                 }
