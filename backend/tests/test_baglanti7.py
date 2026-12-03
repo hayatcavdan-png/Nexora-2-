@@ -87,3 +87,29 @@ class SunucuTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HizliDurumTest(unittest.TestCase):
+    """7.0.2: /durum ve /canli'nin ağır kısmı (model dosyası, etiket sayımı) her istekte yeniden hesaplanmaz."""
+    def test_agir_kisim_onbellekten(self):
+        import time as _t
+        d = tempfile.mkdtemp()
+        env = mock.patch.dict(os.environ, dict(NEXORA_API_KEY="k", NEXORA_DB=os.path.join(d, "p.db"), UYELIK_DB=os.path.join(d, "u.db"),
+                                               ETIKET_DB=os.path.join(d, "e.db")))
+        env.start(); arka_onbellek.temizle(); sys.modules.pop("server", None)
+        try:
+            import server
+            sayac = {"n": 0}
+            def yavas():
+                sayac["n"] += 1; _t.sleep(0.4); return dict(model_filtre=dict(acik=False), yz=dict(etiketli=5))
+            with mock.patch.object(server, "_durum_agir", yavas):
+                d1 = server._durum_kurucu()
+                self.assertEqual(d1["yz"], dict(etiketli=5)); self.assertEqual(d1["mod"], "PAPER")
+                t0 = _t.time()
+                for _ in range(5): server._durum_kurucu()
+                self.assertLess(_t.time() - t0, 0.3)                       # sonraki çağrılar beklemez
+                self.assertEqual(sayac["n"], 1)
+                server.paper.set_kill(True)
+                self.assertTrue(server._durum_kurucu()["acil_durdurma"])  # hızlı alanlar canlı
+        finally:
+            env.stop(); sys.modules.pop("server", None); arka_onbellek.temizle(); shutil.rmtree(d, ignore_errors=True)
