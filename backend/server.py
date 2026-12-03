@@ -1,7 +1,7 @@
 """Bağımlılıksız NEXORA sunucusu (yalnızca Python stdlib).
 Çalıştır: NEXORA_API_KEY=gizli123 python server.py"""
 from nexora.dosya import json_oku, metin_oku, bayt_oku
-import os, json, sqlite3, time
+import os, json, sqlite3, time, gzip, hashlib
 from urllib.parse import urlsplit, parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from nexora.core import Paper, CFG
@@ -77,9 +77,9 @@ KEY = os.getenv("NEXORA_API_KEY", "").strip()
 # Telefonda yalnızca bu cihazdan erişilir. Sunucuda (N13) özel ağ adresi verilir: NEXORA_HOST=100.x.y.z
 # 22.11: yenileme yavaşlığı. Tüm işlem geçmişini okuyan raporlar (her redle büyüyen tablo) her çekişte baştan hesaplanıyordu.
 # Bunlar kısa süre önbellekte tutulur; portföy, işlemler, durum ve bildirimler önbelleksizdir (anlık).
-ONBELLEK_SN = {"/rapor": 60, "/operasyon": 10, "/kanit": 60, "/hazirlik": 60, "/defter": 30, "/tutarlilik": 60,
+ONBELLEK_SN = {"/rapor": 60, "/kanit": 60, "/hazirlik": 60, "/defter": 30, "/tutarlilik": 60,
                "/sistem": 15, "/hl": 30, "/strateji": 30, "/yonlendirici": 30, "/ekosistemler": 60, "/gecmis": 30, "/asamalar": 60,
-               "/komuta": 10}
+               }
 _ONB, _ONB_KILIT = {}, __import__("threading").Lock()
 HOST = os.getenv("NEXORA_HOST", "127.0.0.1")
 PORT = int(os.getenv("NEXORA_PORT", "8000"))   # baştaki/sondaki boşluk anahtarı bozmasın
@@ -219,6 +219,48 @@ def _operasyon():
     return out
 
 
+def _komuta_onb(uye_id=None):
+    """7.0: /komuta arka plan önbelleğinden (10 sn); istek hesaplamayı beklemez."""
+    return _onbellekli(("komuta", uye_id, os.getenv("NEXORA_DB", "")), 10, lambda: _komuta(uye_id))
+
+
+def _operasyon_onb():
+    """7.0: /operasyon arka plan önbelleğinden (12 sn); istek hesaplamayı beklemez."""
+    return _onbellekli(("operasyon", os.getenv("NEXORA_DB", ""), os.getenv("HL_DB", "")), 12, _operasyon)
+
+
+def _onbellek_bosalt():
+    """Kontrol komutlarından sonra (durdur/başlat, kopyaya al) bayat durum gösterilmesin."""
+    from nexora import arka_onbellek
+    arka_onbellek.sil(lambda k: isinstance(k, tuple) and k[:1] in (("komuta",), ("operasyon",)))
+
+
+def _durum_kurucu():
+    return dict(mod="PAPER", gercek_islem="KAPALI", acil_durdurma=paper.killed(), ayarlar=paper.ayarlar()["gecerli"],
+                takip_nabiz=paper.son_nabiz(), model_filtre=model_kapisi.ModelKapisi().durum(), yz=_yz_ozet())
+
+
+def _canli(uye_id=None, cuzdansiz=None):
+    """7.0 TEK HAFİF İSTEK: telefonun 15 sn'lik döngüsü yalnızca bunu ister (eskiden 7 ayrı istek). Durum, portföy, ana ekran
+    özeti ve (kurucuda) operasyon özeti. Her parça ayrı korunur: biri hata verirse yalnızca o parça None döner."""
+    out = dict(ts=time.time(), hatalar={})
+    def parca(ad, fn):
+        try: return fn()
+        except Exception as e:
+            out["hatalar"][ad] = type(e).__name__; return None
+    if uye_id is None:
+        out["durum"] = parca("durum", _durum_kurucu)
+        out["portfoy"] = parca("portfoy", _sembollu_portfoy)
+        out["komuta"] = parca("komuta", _komuta_onb)
+        out["operasyon"] = parca("operasyon", _operasyon_onb)
+    else:
+        from nexora import hesap as _hs
+        out["durum"] = dict(mod="PAPER", gercek_islem="KAPALI", acil_durdurma=paper.killed(), takip_nabiz=paper.son_nabiz(), rol="uye")
+        out["portfoy"] = parca("portfoy", lambda: cuzdansiz(_hs.portfoy(uye_id)))
+        out["komuta"] = parca("komuta", lambda: _komuta_onb(uye_id))
+    return out
+
+
 def _grup_detay(kod, uye_id=None):
     """6.0 grup detay ekranı: metrikler, tüm aralıklarda değer serisi, açık ve kapanan pozisyonlar, ayarlar, kontrol yeteneği.
     Üye yalnızca kendi Solana hesabını görür."""
@@ -329,12 +371,31 @@ class H(BaseHTTPRequestHandler):
 
     def _send(self, code, obj):
         self._sure_kaydet(code)
-        b = json.dumps(obj).encode()
+        b = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
         k = getattr(self, "_onb", None)
         if k is not None and code == 200:
             with _ONB_KILIT: _ONB[k] = (time.time(), b)
-        self.send_response(code); self.send_header("Content-Type", "application/json")
+        self._govde(code, b)
+
+    def _govde(self, code, b, tur="application/json"):
+        """7.0 bağlantı: (1) ETag — telefon aynı veriyi If-None-Match ile sorarsa 304 ve boş gövde döner (veri tekrar gönderilmez);
+        (2) gzip — telefon kabul ediyorsa 1 KB üstü yanıt sıkıştırılır (JSON'da ~%75-85 küçülür). Mobil ağ + Tailscale'de
+        zaman aşımlarının ana nedeni büyük, sıkıştırmasız ve her 15 sn'de tekrar gönderilen yanıtlardı."""
+        etag = None
+        if code == 200:
+            etag = '"' + hashlib.sha1(b).hexdigest()[:20] + '"'
+            if (self.headers.get("If-None-Match") or "").strip() == etag:
+                try:
+                    self.send_response(304); self.send_header("ETag", etag); self.send_header("Content-Length", "0"); self.end_headers()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+        gz = len(b) > 1024 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        if gz: b = gzip.compress(b, 5)
         try:
+            self.send_response(code); self.send_header("Content-Type", tur + ("; charset=utf-8" if tur == "application/json" else ""))
+            if etag: self.send_header("ETag", etag)
+            if gz: self.send_header("Content-Encoding", "gzip"); self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
         except (BrokenPipeError, ConnectionResetError):
             pass    # telefon yanıtı beklemeden ayrıldı (ekran değişti / ağ koptu): sunucu hatası değil, kayda yazılmaz
@@ -358,7 +419,7 @@ class H(BaseHTTPRequestHandler):
     # Üye yalnızca UYE_GET listesindeki okumaları ve kendi /uye/* işlemlerini yapabilir; geri kalan her şey kurucuya aittir.
     # Yetki SUNUCUDA denetlenir: uygulama kurcalansa bile üye kurucu işlemi yapamaz.
     UYE_GET = {"/durum", "/portfoy", "/islemler", "/gecmis", "/radar", "/uye/ben", "/uye/borsa", "/uye/bakiye", "/uye/bot",
-               "/kopya-ozet", "/asistan", "/uye/risk", "/komuta", "/grup"}   # 5.26.0: yeni üye ekranları · N30 kişisel risk · 5.37 komuta
+               "/kopya-ozet", "/asistan", "/uye/risk", "/komuta", "/grup", "/canli"}   # 5.26.0: yeni üye ekranları · N30 kişisel risk · 5.37 komuta
     ACIK_POST = {"/uye/kayit", "/uye/giris", "/uye/sifre-unut", "/uye/sifre-sifirla", "/uye/cikis"}
 
     def _yetki(self):
@@ -457,6 +518,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         self._t0 = time.time()
         parts = urlsplit(self.path)
+        if parts.path == "/ping":                           # 7.0 bağlantı testi: kimlik gerektirmez, yalnızca canlılık ve zaman
+            self._send(200, dict(ok=True, ts=time.time())); return
         izin, yetki = self._izin(parts.path, False)
         if not izin: return
         self._onb = None
@@ -465,8 +528,7 @@ class H(BaseHTTPRequestHandler):
             k = (parts.path, yetki)
             with _ONB_KILIT: v = _ONB.get(k)
             if v and time.time() - v[0] < sure:
-                b = v[1]; self.send_response(200); self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+                self._sure_kaydet(200); self._govde(200, v[1]); return
             self._onb = k
         if yetki == "uye":                                  # üye: sınırlı ve cüzdansız görünüm
             if parts.path == "/durum":
@@ -479,7 +541,8 @@ class H(BaseHTTPRequestHandler):
             if parts.path == "/islemler": self._send(200, self._cuzdansiz(_hs.islemler(u_["id"]))); return
             if parts.path == "/uye/bot": self._send(200, _hs.durum(u_["id"])); return
             if parts.path == "/gecmis": self._send(200, []); return      # 5.27: ortak motor geçmişi üyeye gösterilmez; hesap sıfırdan başlar
-            if parts.path == "/komuta": self._send(200, _komuta(u_["id"])); return   # 5.37: yalnızca kendi Solana hesabı
+            if parts.path == "/komuta": self._send(200, _komuta_onb(u_["id"])); return   # 5.37: yalnızca kendi Solana hesabı
+            if parts.path == "/canli": self._send(200, _canli(u_["id"], self._cuzdansiz)); return   # 7.0: tek hafif istek
             if parts.path == "/grup":                                                # 6.0: yalnızca kendi Solana hesabı
                 d = _grup_detay((parse_qs(parts.query).get("kod") or [""])[0], u_["id"])
                 self._send(200 if d else 403, d or {"hata": "bu grup yalnızca kurucuya açık"}); return
@@ -490,8 +553,9 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, dict(ozet=dict(hesap_var=d_["var"], bot=d_["bot"], bakiye=d_["equity"], kar_zarar=d_["pnl"],
                                                acik_pozisyon=len(d_["positions"])), kisisel=True)); return
         if parts.path == "/yedek/son": self._yedek_gonder(); return
-        if parts.path == "/komuta": self._send(200, _komuta()); return       # 5.37: ana ekran Canlı Komuta + Haftanın nabzı
-        if parts.path == "/operasyon": self._send(200, _operasyon()); return  # 6.0: Yönetici Operasyon Merkezi
+        if parts.path == "/komuta": self._send(200, _komuta_onb()); return   # 5.37 ana ekran; 7.0 arka plan önbelleği
+        if parts.path == "/operasyon": self._send(200, _operasyon_onb()); return  # 6.0 Operasyon Merkezi; 7.0 arka plan önbelleği
+        if parts.path == "/canli": self._send(200, _canli()); return          # 7.0: telefonun tek hafif isteği
         if parts.path == "/uyeler":                                           # 6.0: üye listesi (yalnızca kurucu; e-posta maskeli)
             from nexora import operasyon as _op, hesap as _hs
             self._send(200, dict(uyeler=_op.uye_listesi(os.getenv("UYELIK_DB", "nexora_uyelik.db"), os.path.join(_hs.DIZIN, "hesaplar.db")))); return
@@ -640,8 +704,7 @@ class H(BaseHTTPRequestHandler):
                                           kesif_path="kesif_son.json", ozet=True))
             return
         if self.path == "/durum":
-            self._send(200, dict(mod="PAPER", gercek_islem="KAPALI", acil_durdurma=paper.killed(), ayarlar=paper.ayarlar()["gecerli"],
-                                 takip_nabiz=paper.son_nabiz(), model_filtre=model_kapisi.ModelKapisi().durum(), yz=_yz_ozet()))
+            self._send(200, _durum_kurucu())
         elif self.path == "/portfoy": self._send(200, _sembollu_portfoy())
         elif self.path == "/islemler": self._send(200, _sembollu_islemler())
         elif self.path == "/takip": self._send(200, takip_ozeti())
@@ -690,6 +753,7 @@ class H(BaseHTTPRequestHandler):
                 w, kopya = str(d.get("wallet") or ""), bool(d.get("kopya", True))
                 r = hl_kadro.elle_hepsi(db) if (kopya and w == "hepsi") else [hl_kadro.elle_ata(db, w, kopya)]
                 durum_ = {x["wallet"]: hl_kadro.durum(db, x["wallet"]) for x in r}     # veritabanından geri oku
+                _onbellek_bosalt()
                 self._send(200, dict(ok=all(durum_[x["wallet"]] == x["yeni"] for x in r), sonuc=r, durum=durum_))
             except ValueError as e: self._send(400, {"hata": str(e)})
             finally: db.close()
@@ -697,7 +761,7 @@ class H(BaseHTTPRequestHandler):
         if self.path in ("/grup/durdur", "/grup/baslat"):   # 6.0: grup başına (ya da 'hepsi') durdur/başlat, yalnızca kurucu
             try: d = json.loads(raw or b"{}")
             except ValueError: self._send(400, {"hata": "geçersiz JSON"}); return
-            try: self._send(200, _grup_kontrol(str(d.get("kod") or ""), self.path == "/grup/durdur"))
+            try: r_ = _grup_kontrol(str(d.get("kod") or ""), self.path == "/grup/durdur"); _onbellek_bosalt(); self._send(200, r_)
             except ValueError as e: self._send(400, {"hata": str(e)})
             return
         if self.path == "/acil-durdur": paper.set_kill(True); self._send(200, {"acil_durdurma": True})

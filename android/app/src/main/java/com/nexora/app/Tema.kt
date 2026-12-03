@@ -43,7 +43,7 @@ import java.util.Locale
  *  Eski adlar korunur (tüm ekranlar aynı paleti kullanır): Nane = pozitif yeşil, Gok = neon turkuaz, Lila = neon mor,
  *  Kehribar = altın, Kirmizi = negatif. Grup kimlikleri: Solana mor+turkuaz, Hyperliquid zümrüt+turkuaz, BTC altın+turuncu. */
 object Nx {
-    val Zemin = Color(0xFF030712)         // ana arka plan
+    val Zemin = Color(0xFF05060F)         // ana arka plan (7.0 Aurora)
     val Arka2 = Color(0xFF080F24)         // ikincil arka plan
     val Yuzey = Color(0xFF10182F)         // kart
     val Yuzey2 = Color(0xFF16213F)        // kart içi yükseltilmiş alan, çip
@@ -83,6 +83,16 @@ val NxRenkler = darkColorScheme(
     onPrimary = Nx.UstMetin, onSecondary = Nx.UstMetin, onBackground = Nx.Metin, onSurface = Nx.Metin,
     onSurfaceVariant = Nx.Soluk, error = Nx.Kirmizi, outline = Nx.Cizgi,
 )
+
+/** 7.0 Aurora tipografisi: tüm metinler varsayılan olarak Inter (MaterialTheme üzerinden). */
+val NxYazi: Typography = Typography().let { t ->
+    fun TextStyleDegis(x: androidx.compose.ui.text.TextStyle) = x.copy(fontFamily = Inter)
+    Typography(displayLarge = TextStyleDegis(t.displayLarge), displayMedium = TextStyleDegis(t.displayMedium), displaySmall = TextStyleDegis(t.displaySmall),
+               headlineLarge = TextStyleDegis(t.headlineLarge), headlineMedium = TextStyleDegis(t.headlineMedium), headlineSmall = TextStyleDegis(t.headlineSmall),
+               titleLarge = TextStyleDegis(t.titleLarge), titleMedium = TextStyleDegis(t.titleMedium), titleSmall = TextStyleDegis(t.titleSmall),
+               bodyLarge = TextStyleDegis(t.bodyLarge), bodyMedium = TextStyleDegis(t.bodyMedium), bodySmall = TextStyleDegis(t.bodySmall),
+               labelLarge = TextStyleDegis(t.labelLarge), labelMedium = TextStyleDegis(t.labelMedium), labelSmall = TextStyleDegis(t.labelSmall))
+}
 
 fun kisa(a: String): String = if (a.length > 10) a.take(4) + "…" + a.takeLast(4) else a
 fun saat(ts: Double): String = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date((ts * 1000).toLong()))

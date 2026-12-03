@@ -211,8 +211,26 @@ private fun DrawScope.nexoGovdeCiz(poz: NexoPoz, f: Float, yazi: TextLayoutResul
 }
 
 /** Tam beden, canlı Nexo: süzülür, göz kırpar, elleri oynar, kıvılcımı döner; ifadeye göre ek efektler. */
+/** 7.0: eski ifadeler Nexo 2.0 ifadelerine eşlenir; uygulamadaki tüm Nexo çizimleri artık Nexo 2.0'dır. */
+fun NexoIfade.hal(): NexoHal = when (this) {
+    NexoIfade.SEVINC, NexoIfade.GULUS, NexoIfade.KIRPMA, NexoIfade.HAVALI -> NexoHal.MUTLU
+    NexoIfade.ODAK -> NexoHal.ODAK
+    NexoIfade.MERAK, NexoIfade.DUSUN -> NexoHal.DUSUN
+    NexoIfade.YILDIZ -> NexoHal.KAZANC
+    NexoIfade.ENDISE -> NexoHal.DIKKAT
+    NexoIfade.UYKU -> NexoHal.UYKU
+}
+
 @Composable
-fun Nexo(boyut: Dp, ifade: NexoIfade = NexoIfade.GULUS, poz: NexoPoz = NexoPoz.KAVUS, modifier: Modifier = Modifier) {
+fun Nexo(boyut: Dp, ifade: NexoIfade = NexoIfade.GULUS, poz: NexoPoz = NexoPoz.KAVUS, modifier: Modifier = Modifier) =
+    Nexo2(boyut, ifade.hal(), modifier)
+
+@Composable
+fun NexoYuz(boyut: Dp, ifade: NexoIfade, modifier: Modifier = Modifier) = Nexo2(boyut, ifade.hal(), modifier, halka = false, golge = false)
+
+/** 5.x eski robot çizimi (artık kullanılmıyor; geçmiş için tutuldu). */
+@Composable
+fun NexoEski(boyut: Dp, ifade: NexoIfade = NexoIfade.GULUS, poz: NexoPoz = NexoPoz.KAVUS, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "nexo").animateFloat(0f, 1f, infiniteRepeatable(tween(4000, easing = LinearEasing)), label = "t")
     var kapali by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { delay(2200L + (0..2800).random()); kapali = true; delay(130); kapali = false } }
@@ -260,7 +278,7 @@ fun Nexo(boyut: Dp, ifade: NexoIfade = NexoIfade.GULUS, poz: NexoPoz = NexoPoz.K
 
 /** Yalnızca kafa: düğme, sekme ve başlıklar için hafif (animasyonsuz) sürüm. Her yerde farklı bir ifade kullanılır. */
 @Composable
-fun NexoYuz(boyut: Dp, ifade: NexoIfade, modifier: Modifier = Modifier) {
+fun NexoYuzEski(boyut: Dp, ifade: NexoIfade, modifier: Modifier = Modifier) {
     Canvas(modifier.size(boyut)) {
         val o = size.width / 200f
         withTransform({ scale(o, o, pivot = Offset.Zero); translate(0f, 10f) }) { nexoKafaCiz(ifade, false, 0.7f, kivilcim = false) }

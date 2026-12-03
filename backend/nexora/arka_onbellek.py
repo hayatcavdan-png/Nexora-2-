@@ -49,3 +49,9 @@ def isit(anahtar, fn):
 
 def temizle():
     with _KILIT: _KAYIT.clear()
+
+
+def sil(kosul):
+    """kosul(anahtar) doğru olan kayıtları siler (kontrol komutundan sonra bayat değer gösterilmesin)."""
+    with _KILIT:
+        for k in [k for k in _KAYIT if kosul(k) and not _KAYIT[k]["calisiyor"]]: del _KAYIT[k]
