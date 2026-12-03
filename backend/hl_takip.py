@@ -6,6 +6,9 @@
   python3 hl_takip.py sosyal     # sosyal nabız ve katkı raporu
   python3 hl_takip.py rapor      # ölçüm raporu
   python3 hl_takip.py paper      # PAPER kopya hesabı (HL_PAPER=0 ile kapanır; gerçek işlem YOK)
+  python3 hl_takip.py adaylar    # elle kopyaya alınabilecek 'kopyalanabilir' trader'lar (6.0.1)
+  python3 hl_takip.py kopyaya-al CUZDAN|hepsi     # yönetici onayı: gölge yarış beklenmeden PAPER kopyaya al
+  python3 hl_takip.py kopyadan-cikar CUZDAN       # kopyadan deneniyor'a döndür
 
 5.37 (01.12.2026): liste günde bir kez Trader DNA'ya göre yenilenir (liderlik tablosundan geniş aday havuzu → DNA → kadro).
 DNA taraması ve sosyal nabız ARKA PLANDA çalışır (ölçüm döngüsünü bekletmez); kadro saatte bir güncellenir.
@@ -98,6 +101,23 @@ def main(argv):
         print(f"katkı: {e['katki']}"); return
     if argv[:1] == ["rapor"]:
         print("\n".join(hl.satirlar(hl.rapor(DB)))); return
+    if argv[:1] == ["adaylar"]:
+        db = _db(); a = hl_kadro.adaylar(db); db.close()
+        for x in a["adaylar"]:
+            print(f"  {x['wallet']}  DNA {x['puan']}  {str(x['durum'] or '-'):<10} gölge n={x['golge_islem']} %{x['golge_getiri_pct']:+.2f} "
+                  f"düşüş %{x['golge_dusus_pct']}  {'ALINABİLİR' if x['kopyalanabilir'] else ''}")
+        return
+    if argv[:1] in (["kopyaya-al"], ["kopyadan-cikar"]) and len(argv) > 1:
+        db = _db()
+        try:
+            r = hl_kadro.elle_hepsi(db) if argv[0] == "kopyaya-al" and argv[1] == "hepsi" else [hl_kadro.elle_ata(db, argv[1], argv[0] == "kopyaya-al")]
+        except ValueError as e:
+            print(f"Yapılmadı: {e}"); return
+        finally:
+            db.close()
+        for x in r: print(f"  {x['wallet']}: {x['eski']} → {x['yeni']} ({x['neden']})")
+        if not r: print("Kopyaya alınabilecek trader yok.")
+        return
     if argv[:1] == ["paper"]:
         print("\n".join(hl_paper.satirlar(hl_paper.ozet(DB)))); return
     o = hl.Olcer(DB); son_kesif = son_kadro = son_sosyal = son_yaz = 0

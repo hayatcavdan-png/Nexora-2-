@@ -57,7 +57,8 @@ def _paper(yol, bas, now):
         g = gun_bas(t["ts"])
         gunluk[g] = gunluk.get(g, 0.0) + ((t["pnl"] or 0.0) if t["side"] == "sell" else -(t["fee"] or 0.0))
     acik = [dict(token=p["token"], wallet=p["wallet"], pct=((p["qty"] or 0) * (p["last_price"] or 0) / p["cost"] - 1) * 100 if p["cost"] else 0.0,
-                 kz=(p["qty"] or 0) * (p["last_price"] or 0) - (p["cost"] or 0), deger=(p["qty"] or 0) * (p["last_price"] or 0)) for p in poz]
+                 kz=(p["qty"] or 0) * (p["last_price"] or 0) - (p["cost"] or 0), deger=(p["qty"] or 0) * (p["last_price"] or 0),
+                 maliyet=p["cost"], giris_px=(p["cost"] / p["qty"]) if p["qty"] else None, guncel_px=p["last_price"]) for p in poz]
     kapanan = [dict(token=r["token"], wallet=r["wallet"], ts=r["closed_ts"], pct=(r["pnl"] or 0) / r["cost"] * 100 if r["cost"] else 0.0,
                     kz=r["pnl"] or 0.0) for r in iz]
     olay = [(t["ts"], (t["pnl"] or 0.0) if t["side"] == "sell" else -(t["fee"] or 0.0)) for t in tum]

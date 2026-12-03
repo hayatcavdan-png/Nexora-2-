@@ -10,7 +10,7 @@ YENILE_SN = 30
 MUM_SN = 300
 
 _kilit = threading.Lock()
-_durum = dict(ts=0.0, fiyatlar=[], btc_mum=[], mum_ts=0.0, hata=None)
+_durum = dict(ts=0.0, fiyatlar=[], btc_mum=[], mum_ts=0.0, hata=None, gecikme_ms=None, deneme_ts=0.0)
 _is = {"t": None}
 
 
@@ -39,12 +39,14 @@ def cozumle_mum(r):
 def yenile(ist, now=None):
     """Bir yenileme turu (ağ). Hata önceki değeri korur."""
     now = now or time.time()
+    t0 = time.monotonic()
     try:
         f = cozumle_ctx(ist.info({"type": "metaAndAssetCtxs"}))
         with _kilit:
+            _durum.update(gecikme_ms=round((time.monotonic() - t0) * 1000), deneme_ts=now)
             if f: _durum.update(fiyatlar=f, ts=now, hata=None)
     except Exception as e:
-        with _kilit: _durum["hata"] = f"{type(e).__name__}"
+        with _kilit: _durum.update(hata=f"{type(e).__name__}", deneme_ts=now, gecikme_ms=None)
     if now - _durum["mum_ts"] >= MUM_SN:
         try:
             m = cozumle_mum(ist.info({"type": "candleSnapshot", "req": {"coin": "BTC", "interval": "1h",
@@ -75,3 +77,11 @@ def oku(now=None):
         d = dict(fiyatlar=list(_durum["fiyatlar"]), btc_mum=list(_durum["btc_mum"]))
         d["yas_sn"] = round(now - _durum["ts"]) if _durum["ts"] else None
     return d
+
+
+def saglik(now=None):
+    """6.0 sistem kartı: Hyperliquid veri bağlantısının GERÇEK ölçümü (son başarılı yanıt, istek süresi, son hata)."""
+    now = now or time.time()
+    with _kilit:
+        return dict(son_basari_ts=_durum["ts"] or None, gecikme_ms=_durum["gecikme_ms"], hata=_durum["hata"],
+                    yas_sn=round(now - _durum["ts"]) if _durum["ts"] else None, deneme_ts=_durum["deneme_ts"] or None)

@@ -173,6 +173,17 @@ def _yaz(db, k, v):
     db.execute("INSERT OR REPLACE INTO v2_durum VALUES(?,?)", (k, str(v)))
 
 
+def durdur_yaz(durdur, yol=None, now=None):
+    """6.0 yönetici kontrolü: BTC rejim grubunu durdurur/başlatır. Durdurulunca yeni ALIM yapılmaz; mevcut BTC tutulur,
+    hedef düşerse satış (risk azaltma) yine yapılır."""
+    db = baglan(yol)
+    try:
+        _yaz(db, "durduruldu", 1 if durdur else 0); _yaz(db, "durdur_ts", now or time.time()); db.commit()
+    finally:
+        db.close()
+    return bool(durdur)
+
+
 def calistir(db, quoter, gunluk_fn=None, now=None):
     """Bir tur (günde bir karar; aynı gün için ikinci kez karar verilmez). Dönüş: dict(durum, karar, neden, ...)."""
     if not acik(): return dict(durum="kapali")
@@ -201,6 +212,8 @@ def calistir(db, quoter, gunluk_fn=None, now=None):
     varlik = nakit + adet * fiyat
     mevcut = adet * fiyat / varlik if varlik > 0 else 0.0
     ne, neden = karar_ver(m["hedef"], mevcut)
+    if ne == "al" and _al(db, "durduruldu"):              # 6.0: yönetici durdurdu: yeni alım yok; riski azaltan satış sürer
+        ne, neden = "bekle", "grup durduruldu (yönetici): yeni alım yapılmıyor"
     islem_usd = 0.0
     try:
         if ne == "al":

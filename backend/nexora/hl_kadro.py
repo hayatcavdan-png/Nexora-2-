@@ -9,7 +9,12 @@ Kadro (durum makinesi):
   deneniyor  DNA ≥ 70 ve karar 'kopyalanabilir' olan trader takibe alınır, gölgede ölçülür.
   kopya      deneniyor + gölgede ≥ 10 kapanan işlem, yarış getirisi > 0 ve düşüş %8'den küçük. hl_paper YALNIZCA bunları kopyalar.
   elendi     gölge düşüşü %12'yi aşarsa ya da DNA 55'in altına inerse. 14 gün sonra DNA yine ≥ 70 ise yeniden denenir.
-Her durum değişikliği hl_kadro_gecmis'e yazılır."""
+Her durum değişikliği hl_kadro_gecmis'e yazılır.
+
+6.0.1 (03.12.2026, sahip isteği "kopyalanabilir cüzdanları işleme alalım"): YÖNETİCİ ONAYIYLA ELLE KOPYAYA ALMA.
+  Yalnızca DNA kararı 'kopyalanabilir' olan ve elenmemiş trader gölge yarışı beklemeden 'kopya'ya alınabilir (PAPER).
+  Eleme kuralları aynen geçerlidir (gölge düşüşü %12 ya da DNA < 55 → elendi); pozisyon sınırları hl_paper'da değişmez.
+  'Kopyadan çıkar' trader'ı 'deneniyor'a döndürür (açık paper pozisyonu kapatılmaz; kendi çıkış kuralıyla kapanır)."""
 import sqlite3, time
 
 from nexora import hl_dna
@@ -152,3 +157,57 @@ def lab(db, now=None, n=20):
                 kurallar=dict(terfi_puan=TERFI_PUAN, terfi_islem=TERFI_ISLEM, terfi_dusus=TERFI_DUSUS, ele_dusus=ELE_DUSUS,
                               ele_puan=ELE_PUAN, bekleme_gun=BEKLEME_GUN, teminat_pct=round(100 * TEMINAT_PAY), kaldirac=KALDIRAC,
                               pencere_gun=PENCERE_GUN))
+
+
+ELLE_NEDEN = "yönetici onayı"
+
+
+def adaylar(db, now=None):
+    """Elle kopyaya alınabilecek ve kopyada olan trader'lar: DNA, stil, kadro durumu ve gölge yarış ölçümüyle."""
+    now = now or time.time(); kur(db)
+    d, y = durumlar(db), yaris(db, now)
+    out = []
+    for r in hl_dna.liste(db, n=500, karar="kopyalanabilir") + [x for x in hl_dna.liste(db, n=100_000) if (d.get(x["wallet"]) or {}).get("durum") == "kopya"]:
+        w = r["wallet"]
+        if any(o["wallet"] == w for o in out): continue
+        k = d.get(w) or {}
+        m = y.get(w) or dict(n=0, acik=0, getiri_pct=0.0, dusus_pct=0.0)
+        out.append(dict(wallet=w, puan=r.get("puan"), karar=r.get("karar"), stil=r.get("stil"), gerekce=r.get("gerekce"),
+                        dna_islem=r.get("n"), kazanma_pct=r.get("kazanma_pct"), kar_faktoru=r.get("kar_faktoru"), dna_dusus_pct=r.get("dusus_pct"),
+                        tutma_dk=r.get("tutma_dk"), kaldirac=r.get("kaldirac"), coinler=r.get("coinler") or [], rozetler=r.get("rozetler") or [],
+                        dna_ts=r.get("ts"), durum=k.get("durum"),
+                        durum_ts=k.get("ts"), neden=k.get("neden"), elle=(k.get("neden") or "").startswith(ELLE_NEDEN),
+                        golge_islem=m["n"], golge_acik=m["acik"], golge_getiri_pct=m["getiri_pct"], golge_dusus_pct=m["dusus_pct"],
+                        kopyalanabilir=r.get("karar") == "kopyalanabilir" and k.get("durum") not in ("kopya", "elendi")))
+    out.sort(key=lambda x: (x["durum"] != "kopya", -(x["puan"] or 0)))
+    return dict(adaylar=out, kurallar=dict(terfi_islem=TERFI_ISLEM, terfi_dusus=TERFI_DUSUS, ele_dusus=ELE_DUSUS, ele_puan=ELE_PUAN,
+                                           pencere_gun=PENCERE_GUN))
+
+
+def elle_ata(db, wallet, kopya, now=None):
+    """Yönetici kararı. kopya=True: 'kopyalanabilir' ve elenmemiş trader'ı 'kopya'ya alır; False: 'kopya'dan 'deneniyor'a döndürür.
+    Uygun değilse ValueError. Dönüş: dict(wallet, eski, yeni, neden)."""
+    now = now or time.time(); kur(db)
+    w = (wallet or "").strip().lower()
+    if not w: raise ValueError("cüzdan yok")
+    cur = durum(db, w)
+    dna = next((r for r in hl_dna.liste(db, n=100_000) if r["wallet"] == w), None)
+    if kopya:
+        if cur == "kopya": return dict(wallet=w, eski=cur, yeni=cur, neden="zaten kopyada")
+        if cur == "elendi": raise ValueError("elenmiş trader elle kopyaya alınamaz (bekleme süresi ve DNA kuralı)")
+        if not dna or dna.get("karar") != "kopyalanabilir": raise ValueError("yalnızca DNA kararı 'kopyalanabilir' olan trader kopyaya alınabilir")
+        m = yaris(db, now).get(w)
+        neden = f"{ELLE_NEDEN} (DNA {dna.get('puan')}" + (f", gölgede {m['n']} işlem %{m['getiri_pct']:+.2f}" if m else ", gölge ölçümü yok") + ")"
+        yeni = "kopya"
+    else:
+        if cur != "kopya": raise ValueError("trader kopyada değil")
+        yeni, neden = "deneniyor", f"{ELLE_NEDEN}: kopyadan çıkarıldı"
+    db.execute("INSERT OR REPLACE INTO hl_kadro VALUES(?,?,?,?)", (w, yeni, now, neden))
+    db.execute("INSERT INTO hl_kadro_gecmis(ts, wallet, eski, yeni, neden) VALUES(?,?,?,?,?)", (now, w, cur, yeni, neden))
+    db.commit()
+    return dict(wallet=w, eski=cur, yeni=yeni, neden=neden)
+
+
+def elle_hepsi(db, now=None):
+    """Kopyaya alınabilecek tüm 'kopyalanabilir' trader'ları kopyaya alır. Dönüş: [elle_ata sonucu]."""
+    return [elle_ata(db, a["wallet"], True, now) for a in adaylar(db, now)["adaylar"] if a["kopyalanabilir"]]

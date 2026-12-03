@@ -39,39 +39,42 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** NEXORA teması (5.26.0, yeni arayüz): gece moru zemin, menekşe ana renk, neon camgöbeği ve neon yeşil vurgular.
- *  (Eski adlar korunur: Nane = neon yeşil, Gok = neon camgöbeği, Mor = açık menekşe.) */
+/** NEXORA AI 6.0 teması (02.12.2026, sahip onaylı tasarım): derin lacivert zemin, cam kartlar, mor–mavi–turkuaz neon.
+ *  Eski adlar korunur (tüm ekranlar aynı paleti kullanır): Nane = pozitif yeşil, Gok = neon turkuaz, Lila = neon mor,
+ *  Kehribar = altın, Kirmizi = negatif. Grup kimlikleri: Solana mor+turkuaz, Hyperliquid zümrüt+turkuaz, BTC altın+turuncu. */
 object Nx {
-    val Zemin = Color(0xFF0E0B1F)
-    val Yuzey = Color(0xFF15122B)
-    val Yuzey2 = Color(0xFF1C1736)
-    val Cizgi = Color(0xFF2A2350)
-    val Nane = Color(0xFF39FF88)          // neon yeşil: kazanç, "çalışıyor"
-    val Gok = Color(0xFF2EF2FF)           // neon camgöbeği: bağlantılar, seçili menü, grafik
-    val Lila = Color(0xFFA78BFA)
-    val Menekse = Color(0xFF7C3AED)       // ana kart ve düğmeler
-    val Kehribar = Color(0xFFFFC24D)
-    val Turuncu = Color(0xFFF59E0B)       // yönetici modu
+    val Zemin = Color(0xFF030712)         // ana arka plan
+    val Arka2 = Color(0xFF080F24)         // ikincil arka plan
+    val Yuzey = Color(0xFF10182F)         // kart
+    val Yuzey2 = Color(0xFF16213F)        // kart içi yükseltilmiş alan, çip
+    val Cizgi = Color(0xFF223056)
+    val Nane = Color(0xFF00F58A)          // pozitif değer, "çalışıyor"
+    val Gok = Color(0xFF00E5FF)           // neon turkuaz
+    val Lila = Color(0xFFA855F7)          // neon mor
+    val Menekse = Color(0xFF7C3AED)       // elektrik moru
+    val Kehribar = Color(0xFFFFB800)      // altın sarısı
+    val Turuncu = Color(0xFFFF8A00)       // yönetici modu, BTC ikinci rengi
     val Mor = Lila
     val MorKoyu = Menekse
-    val MorAcik = Color(0xFFC4B5FD)
-    val Pembe = Color(0xFFFF3EA5)
+    val MorAcik = Color(0xFFC084FC)
+    val Pembe = Color(0xFFE040FB)         // neon pembe
     val Camgobegi = Gok
-    val Mavi = Color(0xFF3B82F6)
+    val Mavi = Color(0xFF2563EB)          // elektrik mavisi
+    val Zumrut = Color(0xFF10E3A0)        // Hyperliquid zümrüt yeşili
     val Yesil = Nane
-    val Limon = Color(0xFFA7FFC9)
-    val Kirmizi = Color(0xFFFB7185)
+    val Limon = Color(0xFFA7FFD9)
+    val Kirmizi = Color(0xFFFF4567)       // negatif değer
     val Sari = Kehribar
-    val Metin = Color(0xFFF5F3FF)
-    val Soluk = Color(0xFFA7A3C2)
-    val UstMetin = Color(0xFF04210F)      // neon yeşil zemin üstündeki koyu yazı
-    val Kahraman = Color(0xFF1C1736)
-    val SeciliZemin = Color(0xFF2A1F55)
-    val AiRenkler = listOf(Gok, Lila, Pembe, Nane)
-    val Kenar = Brush.linearGradient(listOf(Color(0xFF3B2F73), Color(0xFF241E45)))
+    val Metin = Color(0xFFF5F7FF)
+    val Soluk = Color(0xFFA0ACC5)
+    val UstMetin = Color(0xFF00210F)      // neon yeşil zemin üstündeki koyu yazı
+    val Kahraman = Color(0xFF10182F)
+    val SeciliZemin = Color(0xFF1D1F52)
+    val AiRenkler = listOf(Gok, Mavi, Lila, Pembe)
+    val Kenar = Brush.linearGradient(listOf(Color(0xFF2B3A6E), Color(0xFF1A2448)))
     val KenarParlak = Brush.linearGradient(AiRenkler)
-    val KenarYesil = Brush.linearGradient(listOf(Color(0xFF1F7A4C), Color(0xFF145A38)))
-    val DolguMor = Brush.linearGradient(listOf(Color(0xFF1C1736), Color(0xFF15122B)))
+    val KenarYesil = Brush.linearGradient(listOf(Color(0xFF0E7A55), Color(0xFF0A5A40)))
+    val DolguMor = Brush.linearGradient(listOf(Color(0xFF141E3C), Color(0xFF0C1329)))
 }
 
 val NxRenkler = darkColorScheme(
