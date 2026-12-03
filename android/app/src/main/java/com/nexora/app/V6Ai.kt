@@ -27,8 +27,8 @@ import org.json.JSONObject
  */
 
 fun LazyListScope.aiMerkezi(v: Veri, asistan: UcDurum, kopya: UcDurum, sol: UcDurum?, filtre: String, filtreSec: (String) -> Unit,
-                            git: (String) -> Unit, yzKarti: (@Composable () -> Unit)? = null) {
-    item(key = "ai_bas") {
+                            git: (String) -> Unit, yzKarti: (@Composable () -> Unit)? = null, baslik: Boolean = true) {
+    if (baslik) item(key = "ai_bas") {
         Row(Modifier.fillMaxWidth().belir().cam(24.dp, Nx.Lila, parla = true, vurgu2 = Nx.Gok).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("NEXORA AI", color = Nx.Metin, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = Orbitron)
@@ -42,7 +42,7 @@ fun LazyListScope.aiMerkezi(v: Veri, asistan: UcDurum, kopya: UcDurum, sol: UcDu
         }
     }
     item(key = "ai_filtre") {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             listOf("tumu" to "Tümü", "solana" to "Solana", "hl" to "Hyperliquid", "btc" to "BTC").forEach { (k, ad) ->
                 val g = Grup.bul(k)
                 V6Cip(ad, g?.r1 ?: Nx.Gok, dolu = filtre == k) { filtreSec(k) }

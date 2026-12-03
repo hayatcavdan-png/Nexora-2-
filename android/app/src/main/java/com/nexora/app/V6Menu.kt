@@ -96,7 +96,7 @@ fun YoneticiBaslik(v: Veri, cevrimici: Boolean?, surum: String, uyeModu: () -> U
                 NexoraYazisi(24.sp)
                 Text("Yönetici Operasyon Merkezi", color = Nx.Metin, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
-            NexoraRobot(92.dp, hologram = true)
+            Nexo2(96.dp, nexoHali(v))
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val (m, r) = when (cevrimici) { true -> "Sistem Çevrimiçi" to Nx.Nane; false -> "Sorun var" to Nx.Kehribar; null -> "Bağlantı yok" to Nx.Kirmizi }
@@ -108,10 +108,10 @@ fun YoneticiBaslik(v: Veri, cevrimici: Boolean?, surum: String, uyeModu: () -> U
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(30.dp)).background(Color(0x33FFB800))
-                .border(1.5.dp, Brush.horizontalGradient(listOf(Nx.Kehribar, Nx.Turuncu)), RoundedCornerShape(30.dp)).tiklaZipla(tikla = uyeModu)
+                .border(1.5.dp, Brush.horizontalGradient(listOf(Nx.Kehribar, Nx.Turuncu)), RoundedCornerShape(30.dp)).tiklaZipla(tikla = uyeModu)  // 7.0: Profil
                 .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 NxIkon(Ik.TAC, Nx.Kehribar, 15.dp)
-                Text("YÖNETİCİ MODU", color = Nx.Kehribar, fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Text("YÖNETİM", color = Nx.Kehribar, fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
             YuvarlakDugme(Ik.ZIL, "Bildirimler", nokta = v.hata.isNotEmpty(), tikla = bildirim)
@@ -128,7 +128,7 @@ fun UyeBaslik(v: Veri, yoneticiyeDon: (() -> Unit)?, bildirim: () -> Unit, profi
         Row(verticalAlignment = Alignment.CenterVertically) {
             NIsareti(40.dp); Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) { NexoraYazisi(21.sp) }
-            NexoraRobot(58.dp)
+            Nexo2(60.dp, nexoHali(v), halka = false, golge = false)
             YuvarlakDugme(Ik.ZIL, "Bildirimler", nokta = v.hata.isNotEmpty(), tikla = bildirim)
             YuvarlakDugme(Ik.KISI, "Profil", tikla = profil)
         }

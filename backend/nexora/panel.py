@@ -27,7 +27,7 @@ def _read_list(path):
     return [l.strip() for l in open(path) if l.strip() and not l.lstrip().startswith("#")]
 
 
-def gecmis(paper_path, now=None):
+def gecmis(paper_path, now=None, max_nokta=300):
     """Portföy değer eğrisi. Her kopyalanan işlemden sonra gerçekleşen değer; son nokta, açık
     pozisyonların son değerlemesiyle güncel toplam değer. Alımda ödenen ağ ücreti de düşülür."""
     now = now if now is not None else time.time()
@@ -49,7 +49,16 @@ def gecmis(paper_path, now=None):
         pts.append(dict(ts=t["ts"], deger=round(value, 4)))
     guncel = float(state.get("cash", start) or start) + pos_value
     pts.append(dict(ts=now, deger=round(guncel, 4)))
-    return dict(baslangic=start, noktalar=pts, guncel=round(guncel, 4), **dusus(pts, start))
+    return dict(baslangic=start, noktalar=seyrelt(pts, max_nokta), guncel=round(guncel, 4), **dusus(pts, start))
+
+
+def seyrelt(pts, n):
+    """7.0: değer eğrisini en çok n noktaya indirir (her 15 sn'de binlerce nokta gönderilmesin). İlk ve son nokta korunur;
+    her dilimden o dilimin SON değeri alınır (eğri şekli ve son durum doğru kalır). Düşüş hesabı tam veriyle yapılır."""
+    if not n or len(pts) <= n: return pts
+    adim = (len(pts) - 1) / (n - 1)
+    sec = sorted({min(len(pts) - 1, round(i * adim)) for i in range(n)})
+    return [pts[i] for i in sec]
 
 
 def dusus(pts, start):

@@ -34,14 +34,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {   // BiometricPr
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0E0B1F.toInt()))
-        setContent { MaterialTheme(colorScheme = NxRenkler) { Surface(color = Nx.Zemin) { App() } } }
+        setContent { MaterialTheme(colorScheme = NxRenkler, typography = NxYazi) { Surface(color = Nx.Zemin) { App() } } }
     }
 }
 
 // 5.26.0 yeni arayüz: üyenin 4 sekmesi + ayrı yönetici modu (yalnızca kurucu; turuncu şerit, alt menü yok)
 private val ANA_SEKMELER = setOf("ana", "cuzdanlar", "islemler", "profil")
 private val YONETICI = setOf("yonetici", "karne", "kesfet", "portfoy", "bot", "sistem", "hl", "rapor", "yol", "hazir", "takip")
-private val ALT_EKRAN = mapOf("rapor" to "Günlük Rapor", "yol" to "Yol Haritası", "takip" to "Takip Edilen Cüzdanlar", "uye" to "Hesabım", "hazir" to "Hazırlık Karnesi",
+private val ALT_EKRAN = mapOf("baglanti" to "Bağlantı Testi", "rapor" to "Günlük Rapor", "yol" to "Yol Haritası", "takip" to "Takip Edilen Cüzdanlar", "uye" to "Hesabım", "hazir" to "Hazırlık Karnesi",
                                     "hl" to "Hyperliquid Takibi", "hlana" to "Hyperliquid", "sistem" to "Sistem Sağlığı", "ayarlar" to "Ayarlar",
                                     "btc" to "BTC Motoru")
 
@@ -78,7 +78,7 @@ fun App() {
     var islemMesgul by remember { mutableStateOf(false) }
     var islemFiltre by rememberSaveable { mutableIntStateOf(0) }
     // 6.0: yönetici / üye modu (yalnızca kurucu geçebilir; sunucu yetkiyi ayrıca denetler) ve yeni ekran durumları
-    var yonetimModu by remember { mutableStateOf(sp.getBoolean("yonetim_modu", true)) }
+    var grupSekme by rememberSaveable { mutableStateOf("genel") }      // 7.0: grup ekranı sekmesi
     var bekleyen by remember { mutableStateOf<BekleyenKomut?>(null) }
     var aiFiltre by rememberSaveable { mutableStateOf("tumu") }
     var raporDonem by rememberSaveable { mutableStateOf("haftalik") }
@@ -116,12 +116,17 @@ fun App() {
     val tur = remember { intArrayOf(0) }
     suspend fun yukleSessiz(hepsi: Boolean = false) {
         if (key.isEmpty() && Oturum.deger.isEmpty()) return
-        // 5.37: ağır uçlar her 4. turda (≈60 sn), ilk yüklemede ve elle yenilemede; tek bir kopma "bağlantı yok" sayılmaz
-        val tam = hepsi || v.guncelleme == 0.0 || tur[0] % 4 == 0
+        // 7.0: her 15 sn yalnızca /canli; ≈60 sn'de işlemler/eğri; ilk açılış, elle yenileme ve ≈5 dk'da ağır raporlar
+        val ilk = v.sonBasari == 0.0
+        val seviye = if (hepsi || ilk || tur[0] % 20 == 0) 2 else if (tur[0] % 4 == 0) 1 else 0
+        val tam = seviye == 2
         tur[0]++
         try {
-            withContext(Dispatchers.IO) { v.yukle(url, key, tam) }
+            withContext(Dispatchers.IO) { v.yukle(url, key, seviye) }
             v.bagli = true; v.hata = ""; v.guncelleme = System.currentTimeMillis() / 1000.0; v.ardisikHata = 0; v.sonBasari = v.guncelleme
+            v.sonCanliHam?.let { ham ->           // 7.0: son veri telefona yazılır; uygulama açılınca beklemeden gösterilir
+                withContext(Dispatchers.IO) { try { java.io.File(ctx.filesDir, "son_canli.json").writeText(v.guncelleme.toString() + "\n" + ham) } catch (e: Exception) { } }
+            }
         } catch (e: Exception) {
             v.ardisikHata++
             // 5.37.3: son başarılı yenilemeden bu yana 2 dk dolmadıysa uyarı gösterilmez; son veriler kalır, sessizce yeniden denenir
@@ -206,18 +211,38 @@ fun App() {
         }
         islemMesgul = false
     }
-    LaunchedEffect(key, url) { while (true) { yukleSessiz(); delay(15_000) } }
-    val yonetimEkrani = v.kurucu && yonetimModu
+    // 7.0: açılışta telefondaki son veri hemen gösterilir (zamanıyla); sonra sunucudan tazelenir.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            try {
+                val f = java.io.File(ctx.filesDir, "son_canli.json")
+                if (f.exists() && v.sonBasari == 0.0) {
+                    val (ts, ham) = f.readText().split("\n", limit = 2).let { it[0].toDouble() to it[1] }
+                    v.canliUygula(JSONObject(ham)); v.guncelleme = ts; v.onbellekten = true
+                }
+            } catch (e: Exception) { }
+        }
+    }
+    // 7.0: başarıda 15 sn; art arda hatada 5 → 10 → 20 → 30 sn (kopuk ağda pil ve veri harcanmaz, dönünce hızla bağlanır)
+    LaunchedEffect(key, url) {
+        while (true) {
+            yukleSessiz()
+            delay(when (v.ardisikHata) { 0 -> 15_000L; 1 -> 5_000L; 2 -> 10_000L; 3 -> 20_000L; else -> 30_000L })
+        }
+    }
+    // 7.0 Aurora: tek arayüz; kurucunun yönetim ekranları "Yönetim" (panel) altında
+    val yonetimAlt = setOf("bot", "kesfet", "sistem", "uyeler", "yol", "raporlar", "karne", "portfoy", "hazir", "takip", "hl", "hlana", "btc", "rapor", "yonetici")
     fun ust(e: String) = when {
         e.startsWith("grup_") -> "gruplar"
-        e == "uye" -> if (yonetimEkrani) "ayarlar" else "profil"
-        e == "ayarlar" && !yonetimEkrani -> "profil"
+        v.kurucu && e in yonetimAlt -> "panel"
+        e in setOf("uye", "ayarlar", "baglanti") -> if (v.kurucu) "panel" else "profil"
         else -> "ana" }
+    fun git(r: String) { if (r == "grup_hl_aday") { grupSekme = "aday"; ekran = "grup_hl" } else ekran = if (r == "panel" && !v.kurucu) "profil" else r }
     BackHandler(enabled = ekran != "ana") { ekran = ust(ekran) }
 
     // 6.0: ekran başına yükleyiciler (son iyi veri korunur; başarısız istek sıfır gösterilmez)
     val grupYol = "/grup?kod=" + (if (ekran.startsWith("grup_")) ekran.removePrefix("grup_") else "solana")
-    val uyeAnaEkran = ekran == "ana" && !yonetimEkrani
+    val uyeAnaEkran = ekran == "ana" && !v.kurucu
     val grupD = rememberUc(url, key, grupYol, 20_000, v.bagli && (ekran.startsWith("grup_") || uyeAnaEkran || (ekran in setOf("gruplar", "ai") && !v.kurucu)))
     val kopyaD = rememberUc(url, key, "/kopya-ozet", 60_000, v.bagli && (uyeAnaEkran || ekran == "ai"))
     val asistanD = rememberUc(url, key, "/asistan", 300_000, v.bagli && (uyeAnaEkran || ekran == "ai"))
@@ -268,15 +293,13 @@ fun App() {
     HlKomutOnayi(hlKomut, { hlKomut = null }) { hlKadroKomut(it) }
 
     val yonetici = ekran in YONETICI                 // eski yönetici alt ekranları (karne, keşfet, bot, sistem…)
-    val menuSecili = if (yonetimEkrani) when {
-            ekran == "ana" -> "panel"; ekran == "gruplar" || ekran.startsWith("grup_") -> "gruplar"; ekran == "ai" -> "ai"
-            ekran in setOf("raporlar", "rapor", "karne") -> "raporlar"; ekran in setOf("ayarlar", "profil", "uye") -> "ayarlar"; else -> "panel" }
-        else when { ekran in setOf("ana", "gruplar", "ai", "islemler", "profil") -> ekran; ekran.startsWith("grup_") -> "gruplar"
-                    ekran == "cuzdanlar" -> "ana"; else -> "profil" }
+    val menuSecili = when {
+        ekran in setOf("ana", "gruplar", "ai", "islemler") -> ekran; ekran.startsWith("grup_") -> "gruplar"; ekran == "cuzdanlar" -> "ana"
+        v.kurucu -> "panel"; else -> "profil" }
     Box(Modifier.fillMaxSize()) {
-    AiArkaplan()
+    AuroraArkaplan()
     Scaffold(containerColor = Color.Transparent,
-             bottomBar = { V6AltMenu(if (yonetimEkrani) YONETICI_MENU else UYE_MENU, menuSecili) { ekran = if (it == "panel") "ana" else it } }) { pad ->
+             bottomBar = { AuroraAltMenu(v.kurucu, menuSecili, nexoHali(v)) { git(it) } }) { pad ->
         PullToRefreshBox(isRefreshing = yenileniyor, onRefresh = { cekYenile() }, modifier = Modifier.padding(pad).fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -297,22 +320,23 @@ fun App() {
                 } else if (yonetici && !v.kurucu) item(key = "yon_uye") { BilgiKutusu(KURUCU_NOTU) }
                 else when (ekran) {
                     // ---- üye görünümü
-                    // ---- 6.0: yönetici operasyon merkezi ya da üye ana ekranı
-                    "ana" -> if (yonetimEkrani) operasyonMerkezi(v, BuildConfig.VERSION_NAME, { ekran = if (it == "panel") "ana" else it },
-                                 { yonetimModu = false; sp.edit().putBoolean("yonetim_modu", false).apply() }) { bekleyen = it }
-                             else uyeAnaV6(v, grupD, kopyaD, asistanD, { ekran = it },
-                                 if (v.kurucu) ({ yonetimModu = true; sp.edit().putBoolean("yonetim_modu", true).apply() }) else null)
-                    "gruplar" -> gruplarMerkezi(v, if (grupYol.endsWith("solana")) grupD.veri else null) { ekran = it }
+                    // ---- 7.0 Aurora: ana ekran (herkes), Yönetim = 6.0 Operasyon Merkezi (kurucu)
+                    "ana" -> anaAurora(v, if (!v.kurucu) grupD else null, { git(it) }) { yenile() }
+                    "panel" -> if (v.kurucu) operasyonMerkezi(v, BuildConfig.VERSION_NAME, { git(if (it == "panel") "panel" else it) }, { ekran = "profil" }) { bekleyen = it }
+                               else uyeProfil(v, url, key) { ekran = it }
+                    "baglanti" -> item(key = "baglanti") { BaglantiTestiEkrani(url, key, v.kurucu) }
+                    "gruplar" -> gruplarMerkezi(v, if (grupYol.endsWith("solana")) grupD.veri else null) { git(it) }
                     "grup_solana", "grup_hl", "grup_btc" -> {
                         val g = Grup.bul(ekran.removePrefix("grup_")) ?: Grup.SOL
-                        grupDetay(g, grupD, v.kurucu, { ekran = "gruplar" }, { bekleyen = it }) {
+                        val sekme = if (grupSekmeleri(g, v.kurucu).any { it.first == grupSekme }) grupSekme else "genel"
+                        grupDetayAurora(g, grupD, v.kurucu, sekme, { grupSekme = it }, { ekran = "gruplar" }, { bekleyen = it },
+                            if (g == Grup.HL && v.kurucu) ({ item(key = "gd_hl_aday") { HlAdayKarti(hlAdayD) { hlKomut = it } } }) else null) {
                             when (g) {
                                 Grup.SOL -> item(key = "gd_sol_ek") {
                                     NeonDugme(if (v.kurucu) "Risk ve bot ayarları ›" else "Bot ve hesap ayarları ›", Nx.Lila, Modifier.fillMaxWidth(), Ik.DISLI) {
                                         ekran = if (v.kurucu) "bot" else "profil" }
                                 }
                                 Grup.HL -> if (v.kurucu && v.bagli) {
-                                    item(key = "gd_hl_aday") { HlAdayKarti(hlAdayD) { hlKomut = it } }
                                     item(key = "gd_hl_b") { BolumBasligi("Trader Laboratuvarı", "DNA · gölge yarış · sosyal · ölçüm", Nx.Zumrut) }
                                     item(key = "gd_hl") { HlEkrani(url, key) }
                                 }
@@ -323,8 +347,9 @@ fun App() {
                             }
                         }
                     }
-                    "ai" -> aiMerkezi(v, asistanD, kopyaD, if (!v.kurucu) grupD else null, aiFiltre, { aiFiltre = it }, { ekran = it },
-                                      if (v.kurucu && v.bagli) ({ YzAnalizKarti(url, key, "teshis") }) else null)
+                    "ai" -> { nexoMerkeziBasligi(v)
+                              aiMerkezi(v, asistanD, kopyaD, if (!v.kurucu) grupD else null, aiFiltre, { aiFiltre = it }, { git(it) },
+                                        if (v.kurucu && v.bagli) ({ YzAnalizKarti(url, key, "teshis") }) else null, baslik = false) }
                     "raporlar" -> raporlarEkrani(v, raporDonem, { raporDonem = it }) {
                         if (v.bagli) item(key = "r_teshis") { TeshisKarti(url, key) }
                         item(key = "r_detay") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { RaporEkrani(v) } }

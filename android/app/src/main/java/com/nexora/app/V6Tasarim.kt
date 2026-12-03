@@ -98,13 +98,15 @@ fun Modifier.parilti(renk: Color, kose: Dp = 20.dp, guc: Float = 1f): Modifier =
 
 /** Cam kart: yarı saydam koyu dolgu, üstten hafif ışık, ince gradyan kenar; vurgu rengi verilirse kenar ve parıltı o renkte. */
 fun Modifier.cam(kose: Dp = 20.dp, vurgu: Color? = null, parla: Boolean = false, vurgu2: Color? = null): Modifier {
-    val sekil = RoundedCornerShape(kose)
-    val k1 = vurgu?.copy(alpha = 0.75f) ?: Color(0xFF2E3D72)
-    val k2 = (vurgu2 ?: vurgu)?.copy(alpha = 0.25f) ?: Color(0xFF16203F)
-    return (if (parla && vurgu != null) this.parilti(vurgu, kose) else this)
+    // 7.0 Aurora: saydam cam (beyaz %4,5), saç teli kenar; vurgu rengi yalnızca kenarda ve köşede hafif bir ışık olarak
+    val sekil = RoundedCornerShape(if (kose < 22.dp) kose + 2.dp else kose)
+    val k1 = vurgu?.copy(alpha = 0.40f) ?: Color(0x17FFFFFF)
+    val k2 = (vurgu2 ?: vurgu)?.copy(alpha = 0.12f) ?: Color(0x0FFFFFFF)
+    return (if (parla && vurgu != null) this.parilti(vurgu, kose, 0.45f) else this)
         .clip(sekil)
-        .background(Brush.verticalGradient(listOf(Color(0xF2131D3A), Color(0xF20B1228))))
-        .background(Brush.linearGradient(listOf((vurgu ?: Nx.Mavi).copy(alpha = 0.10f), Color.Transparent), Offset.Zero, Offset(600f, 600f)))
+        .background(Color(0x0CFFFFFF))
+        .background(Brush.linearGradient(listOf((vurgu ?: Color.White).copy(alpha = if (vurgu != null) 0.10f else 0.02f), Color.Transparent),
+                                         Offset.Zero, Offset(700f, 700f)))
         .border(1.dp, Brush.linearGradient(listOf(k1, k2)), sekil)
 }
 

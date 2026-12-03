@@ -41,6 +41,22 @@ val Orbitron = FontFamily(
     Font(R.font.orbitron_bold, FontWeight.SemiBold),
 )
 
+/** 7.0 · Inter (SIL OFL 1.1; Latin + Türkçe alt kümesi, res/font). Metinler Inter, büyük rakamlar Inter Display. */
+val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.inter_bold, FontWeight.ExtraBold),
+    Font(R.font.inter_bold, FontWeight.Black),
+)
+val InterDisplay = FontFamily(
+    Font(R.font.inter_display_bold, FontWeight.Bold),
+    Font(R.font.inter_display_bold, FontWeight.SemiBold),
+    Font(R.font.inter_display_extrabold, FontWeight.ExtraBold),
+    Font(R.font.inter_display_extrabold, FontWeight.Black),
+)
+
 /** N amblemi: sinir ağı düğümleriyle çizilmiş N; nane→gök→lila→pembe geçişi. ilerleme<1 ise çizgi baştan o orana kadar çizilir. */
 @Composable
 fun Amblem(boyut: Dp, modifier: Modifier = Modifier, ilerleme: Float = 1f) {
