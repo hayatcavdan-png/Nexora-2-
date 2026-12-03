@@ -137,7 +137,7 @@ fun App() {
                 e.message?.contains("401") == true && key.isEmpty() -> "Oturum süresi doldu: Profil › Hesabım'dan yeniden giriş yapın."
                 e.message?.contains("401") == true -> "API anahtarı sunucudakiyle aynı değil."
                 url.contains("127.0.0.1") -> "Sunucuya bağlanılamadı: adres hâlâ telefonun kendisi (127.0.0.1)."
-                else -> "Sunucuya bağlanılamadı. Tailscale açık mı?"
+                else -> "Sunucuya bağlanılamadı: " + baglantiNedeni(e)       // 7.0.1: gerçek neden (zaman aşımı, reddedildi, HTTP kodu…)
             }
         }
     }
@@ -310,7 +310,19 @@ fun App() {
                     SayfaBasligi(ALT_EKRAN[ekran]!!, when (ekran) { "takip" -> "Analiz ve takip durumu"; "uye" -> "Giriş, güvenlik ve bağlantılar"; "hazir" -> "Gerçek paraya geçiş ölçütleri"; "hl" -> "Trader Laboratuvarı · DNA, gölge yarış, sosyal nabız"; "hlana" -> "Trader Laboratuvarı · paper kopya"; "btc" -> "Rejim motoru · paper"; "sistem" -> "Servisler, sürüm ve canlı tutarlılık"; "ayarlar" -> "Bildirimler, kilit, görünüm, sunucu"; else -> "NEXORA" }, geri = { ekran = ust(ekran) })
                 }
                 val bagliDegil = !v.bagli && v.guncelleme == 0.0
-                if (v.hata.isNotEmpty() && !(bagliDegil && ekran == "ana")) item(key = "hata") { Text(v.hata, color = Nx.Kirmizi, fontSize = 13.sp) }
+                if (v.hata.isNotEmpty() && !(bagliDegil && ekran == "ana") && ekran != "baglanti") item(key = "hata") {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nx.Kirmizi.copy(alpha = 0.10f))
+                        .border(1.dp, Nx.Kirmizi.copy(alpha = 0.35f), RoundedCornerShape(18.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(v.hata, color = Nx.Kirmizi, fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            V6Cip("Şimdi dene", Nx.Metin, dolu = true) { yenile() }
+                            V6Cip("Bağlantı testi", Nx.Kehribar) { ekran = "baglanti" }
+                        }
+                    }
+                }
+                if (bagliDegil && ekran == "ana") item(key = "baglan_test") {
+                    V6Cip("Bağlantı testi: sorun nerede?", Nx.Kehribar) { ekran = "baglanti" }
+                }
                 if (bagliDegil && ekran == "ana") item(key = "baglan") {
                     BaglanKarti(url, key, v.hata) { u, k ->
                         url = u; key = k
