@@ -174,7 +174,8 @@ def _gruplar(now=None):
                         takip=len(panel._read_list("wallets.txt")))
     hl_ = O.grup_hl(os.getenv("HL_DB", "nexora_hl.db"), now)
     btc = O.grup_btc(os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), now, fiyat=_btc_canli_fiyat())
-    return [g for g in (sol, hl_, btc) if g is not None], ayar
+    sc = O.grup_scalp(os.getenv("SCALP_DB", "nexora_scalp.db"), now)                  # 7.1: Scalping (PAPER, Pocket Option kuralı)
+    return [g for g in (sol, hl_, btc, sc) if g is not None], ayar
 
 
 def _operasyon():
@@ -300,6 +301,7 @@ def _grup_detay(kod, uye_id=None):
             if x.get("wallet"): x["wallet"] = takma_ad(x["wallet"])
     out["acik_liste"], out["kapanan_liste"] = acik, kapanan
     if kod == "btc": out["gunler"] = g.get("_gunler")
+    if kod == "scalp": out["stratejiler"], out["robot"] = g.get("_stratejiler"), g.get("_robot")
     out["kontrol"] = uye_id is None                     # başlat/durdur yalnızca kurucuda
     return out
 
@@ -307,9 +309,9 @@ def _grup_detay(kod, uye_id=None):
 def _grup_kontrol(kod, durdur):
     """6.0: grup(ları) durdur/başlat. Durdurma YALNIZCA yeni pozisyon açılışını keser; açık pozisyonlar kapatılmaz.
     Yanıt, yazılan durumu veritabanından GERİ OKUYARAK verir (uygulama sunucu onayı olmadan başarı göstermez)."""
-    from nexora import hl_paper, btc_v2
-    kodlar = ("solana", "hl", "btc") if kod == "hepsi" else (kod,)
-    if any(k not in ("solana", "hl", "btc") for k in kodlar): raise ValueError("bilinmeyen grup")
+    from nexora import hl_paper, btc_v2, scalp
+    kodlar = ("solana", "hl", "btc", "scalp") if kod == "hepsi" else (kod,)
+    if any(k not in ("solana", "hl", "btc", "scalp") for k in kodlar): raise ValueError("bilinmeyen grup")
     sonuc = {}
     for k in kodlar:
         if k == "solana":
@@ -320,6 +322,14 @@ def _grup_kontrol(kod, durdur):
             hl_paper.durdur_yaz(yol, durdur)
             c = sqlite3.connect(f"file:{yol}?mode=ro", uri=True, timeout=5)
             try: r = c.execute("SELECT v FROM hlp_durum WHERE k='durduruldu'").fetchone()
+            finally: c.close()
+            sonuc[k] = bool(r and r[0])
+        elif k == "scalp":
+            yol = os.getenv("SCALP_DB", "nexora_scalp.db")
+            if not os.path.exists(yol): sonuc[k] = None; continue
+            scalp.durdur_yaz(durdur, yol)
+            c = sqlite3.connect(f"file:{yol}?mode=ro", uri=True, timeout=5)
+            try: r = c.execute("SELECT v FROM sc_durum WHERE k='durduruldu'").fetchone()
             finally: c.close()
             sonuc[k] = bool(r and r[0])
         else:

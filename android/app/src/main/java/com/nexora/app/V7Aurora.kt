@@ -148,7 +148,8 @@ fun LazyListScope.anaAurora(v: Veri, sol: UcDurum?, git: (String) -> Unit, simdi
         val d = degerVerisi(v, sol)
         var aralik by remember { mutableStateOf("7G") }
         Column {
-            Text(if (v.kurucu) "Toplam değer · 3 grup" else "Hesap değeri", color = Nx.Soluk, fontSize = 13.sp)
+            val grupSay = v.operasyon?.optJSONArray("gruplar")?.length() ?: 0
+            Text(if (v.kurucu) "Toplam değer" + (if (grupSay > 0) " · $grupSay grup" else "") else "Hesap değeri", color = Nx.Soluk, fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (d.deger == null) Text("—", color = Nx.Metin, fontSize = 42.sp, fontFamily = InterDisplay, fontWeight = FontWeight.ExtraBold)
                 else SayanSayi(d.deger, { v6Para(it) }) {
@@ -178,11 +179,15 @@ fun LazyListScope.anaAurora(v: Veri, sol: UcDurum?, git: (String) -> Unit, simdi
     }
     item(key = "aa_gruplar") {
         val op = v.operasyon?.optJSONArray("gruplar").nesneler()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Grup.values().forEach { g ->
-                val kilitli = !v.kurucu && g != Grup.SOL
-                val x = if (!v.kurucu && g == Grup.SOL) sol?.veri else op.firstOrNull { it.str("kod") == g.kod }
-                KucukGrupKarti(g, x, kilitli, Modifier.weight(1f)) { if (!kilitli) git("grup_" + g.kod) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Grup.values().toList().chunked(2).forEach { satir ->                   // 7.1: dört grup → 2×2
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    satir.forEach { g ->
+                        val kilitli = !v.kurucu && g != Grup.SOL
+                        val x = if (!v.kurucu && g == Grup.SOL) sol?.veri else op.firstOrNull { it.str("kod") == g.kod }
+                        KucukGrupKarti(g, x, kilitli, Modifier.weight(1f)) { if (!kilitli) git("grup_" + g.kod) }
+                    }
+                }
             }
         }
     }
@@ -211,7 +216,7 @@ fun LazyListScope.anaAurora(v: Veri, sol: UcDurum?, git: (String) -> Unit, simdi
 
 @Composable
 private fun HareketSatiri6(a: JSONObject) {
-    val g = when (a.str("hesap")) { "HL" -> Grup.HL; "BTC" -> Grup.BTC; else -> Grup.SOL }
+    val g = when (a.str("hesap")) { "HL" -> Grup.HL; "BTC" -> Grup.BTC; "SCALP" -> Grup.SCALP; else -> Grup.SOL }
     val kz = a.dbl("kz") ?: a.dbl("pct")
     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         GrupLogosu(g, 34.dp); Spacer(Modifier.width(11.dp))
@@ -254,7 +259,7 @@ private fun NexoKahraman(v: Veri, git: (String) -> Unit) {
     }
 }
 
-/** Ana ekranın küçük grup kartı (üçü yan yana). */
+/** Ana ekranın küçük grup kartı (7.1: 2×2 ızgara). */
 @Composable
 fun KucukGrupKarti(g: Grup, x: JSONObject?, kilitli: Boolean, modifier: Modifier, tikla: () -> Unit) {
     val p = x?.optJSONObject("gunluk")?.dbl("pct")
@@ -280,7 +285,8 @@ fun KucukGrupKarti(g: Grup, x: JSONObject?, kilitli: Boolean, modifier: Modifier
 // ---------------------------------------------------------------- grup detayı (Yön A)
 fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
     listOf("genel" to "Genel", "poz" to "Pozisyonlar") + (if (g == Grup.HL && kurucu) listOf("aday" to "Adaylar") else emptyList()) +
-    (if (g == Grup.BTC) listOf("karar" to "Kararlar") else emptyList()) + listOf("ayar" to "Ayarlar")
+    (if (g == Grup.BTC) listOf("karar" to "Kararlar") else emptyList()) +
+    (if (g == Grup.SCALP) listOf("strat" to "Stratejiler", "robot" to "Robot") else emptyList()) + listOf("ayar" to "Ayarlar")
 
 fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: String, sekmeSec: (String) -> Unit, geri: () -> Unit,
                                    komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, ayarEk: LazyListScope.() -> Unit) {
@@ -291,7 +297,8 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
             GrupLogosu(g, 40.dp); Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(g.ad, color = Nx.Metin, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(when (g) { Grup.SOL -> "Cüzdan kopya · PAPER"; Grup.HL -> "Trader kopya · 3x · izole"; Grup.BTC -> "Rejim motoru · günde bir karar" },
+                Text(when (g) { Grup.SOL -> "Cüzdan kopya · PAPER"; Grup.HL -> "Trader kopya · 3x · izole"; Grup.BTC -> "Rejim motoru · günde bir karar"
+                                Grup.SCALP -> "Pocket Option kuralı · sanal ölçüm" },
                      color = Nx.Soluk, fontSize = 12.sp, maxLines = 1)
             }
             DurumHapi(x?.str("durum"))
@@ -328,6 +335,8 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
             kap.take(15).forEachIndexed { i, p -> item(key = "ga_k$i") { IslemKarti(g, p, acik = false) } }
         }
         "aday" -> adaylar?.invoke(this)
+        "strat" -> item(key = "ga_strat") { ScalpStratejiKarnesi(x) }
+        "robot" -> pocketRobot(x)
         "karar" -> item(key = "ga_karar") {
             val gun = x.optJSONArray("gunler").nesneler()
             CamKart {
@@ -388,10 +397,16 @@ private fun GenelOlcumler(g: Grup, x: JSONObject) {
             DegerSatiri("Kapanan işlem", "${x.optInt("kapanan")}", ikon = Ik.OKLAR)
             DegerSatiri("Maks. düşüş (30 gün)", v6Yuzde(x.dbl("maks_dusus_pct"), 1, false), ikon = Ik.UYARI)
             DegerSatiri("Sinyal (bugün)", x.dbl("sinyal_bugun")?.toInt()?.toString() ?: "—", ikon = Ik.SIMSEK)
-            DegerSatiri(when (g) { Grup.SOL -> "Takip edilen cüzdan"; Grup.HL -> "7 günde sinyal veren trader"; Grup.BTC -> "Trend göstergesi" },
+            DegerSatiri(when (g) { Grup.SOL -> "Takip edilen cüzdan"; Grup.HL -> "7 günde sinyal veren trader"; Grup.BTC -> "Trend göstergesi"; Grup.SCALP -> "Ölçülen strateji × coin" },
                         x.dbl("takip")?.toInt()?.toString() ?: "—", ikon = Ik.DURBUN)
             if (g == Grup.BTC) DegerSatiri("BTC fiyatı (değerleme için)", v6Para(x.dbl("btc_fiyat"), 0), ikon = Ik.PARA)
+            if (g == Grup.SCALP) {
+                DegerSatiri("Başa baş kazanma oranı", v6Yuzde(x.dbl("basabas_pct"), 2, false), ikon = Ik.HEDEF)
+                Text("Kural: ${x.dbl("sure_dk")?.toInt() ?: "—"} dk sabit vade · kazanınca tutarın %${x.dbl("odeme_pct")?.toInt() ?: "—"}'i kadar kâr · " +
+                     "kaybedince tutarın tamamı gider", color = Nx.Soluk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
         }
+        if (g == Grup.SCALP) ScalpNotu()
     }
 }
 

@@ -192,7 +192,7 @@ fun KomutOnayDiyalogu(k: BekleyenKomut?, kapat: () -> Unit, onayla: (BekleyenKom
 }
 
 // ---------------------------------------------------------------- sermaye ve risk
-private val GRUP_RENK = mapOf("solana" to Grup.SOL, "hl" to Grup.HL, "btc" to Grup.BTC)
+private val GRUP_RENK = Grup.values().associateBy { it.kod }
 
 @Composable
 private fun SermayeKarti(op: JSONObject) {

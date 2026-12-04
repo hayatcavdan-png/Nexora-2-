@@ -339,7 +339,7 @@ fun App() {
                                else uyeProfil(v, url, key) { ekran = it }
                     "baglanti" -> item(key = "baglanti") { BaglantiTestiEkrani(url, key, v.kurucu) }
                     "gruplar" -> gruplarMerkezi(v, if (grupYol.endsWith("solana")) grupD.veri else null) { git(it) }
-                    "grup_solana", "grup_hl", "grup_btc" -> {
+                    "grup_solana", "grup_hl", "grup_btc", "grup_scalp" -> {
                         val g = Grup.bul(ekran.removePrefix("grup_")) ?: Grup.SOL
                         val sekme = if (grupSekmeleri(g, v.kurucu).any { it.first == grupSekme }) grupSekme else "genel"
                         grupDetayAurora(g, grupD, v.kurucu, sekme, { grupSekme = it }, { ekran = "gruplar" }, { bekleyen = it },
@@ -357,6 +357,7 @@ fun App() {
                                     item(key = "gd_btc_b") { BolumBasligi("BTC Motoru", "Motor · karne · kaynak · günlük", Nx.Kehribar) }
                                     item(key = "gd_btc") { BtcDetayEkrani(url, key) }
                                 }
+                                Grup.SCALP -> item(key = "gd_sc_not") { ScalpNotu() }
                             }
                         }
                     }

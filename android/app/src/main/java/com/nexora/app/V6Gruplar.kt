@@ -116,7 +116,8 @@ fun LazyListScope.grupDetay(g: Grup, d: UcDurum, kurucu: Boolean, geri: () -> Un
                     DurumHapi(x?.str("durum"), kucuk = true)
                 }
             }
-            Text(when (g) { Grup.SOL -> "Cüzdan kopya işlem merkezi"; Grup.HL -> "Trader kopya işlem merkezi (3x kaldıraç, izole teminat)"; Grup.BTC -> "Rejim motoru işlem merkezi (günde bir karar)" } + " · PAPER",
+            Text(when (g) { Grup.SOL -> "Cüzdan kopya işlem merkezi"; Grup.HL -> "Trader kopya işlem merkezi (3x kaldıraç, izole teminat)"; Grup.BTC -> "Rejim motoru işlem merkezi (günde bir karar)"
+                        Grup.SCALP -> "Kısa vadeli sinyal ölçümü (Pocket Option kuralı)" } + " · PAPER",
                  color = Nx.Soluk, fontSize = 12.sp)
             if (kurucu && x != null && x.optBoolean("kontrol")) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val durdu = x.str("durum") == "durduruldu"
@@ -166,7 +167,7 @@ fun LazyListScope.grupDetay(g: Grup, d: UcDurum, kurucu: Boolean, geri: () -> Un
                 SeviyeYazisi(r?.str("seviye")?.ifEmpty { null }); Text("  (skor ${r?.dbl("skor")?.toInt() ?: "—"})", color = Nx.Soluk, fontSize = 12.sp)
             }
             DegerSatiri("Sinyal (bugün)", x.dbl("sinyal_bugun")?.toInt()?.toString() ?: "—", ikon = Ik.SIMSEK)
-            DegerSatiri(when (g) { Grup.SOL -> "Takip edilen cüzdan"; Grup.HL -> "Son 7 günde sinyal veren trader"; Grup.BTC -> "Trend göstergesi (oy)" },
+            DegerSatiri(when (g) { Grup.SOL -> "Takip edilen cüzdan"; Grup.HL -> "Son 7 günde sinyal veren trader"; Grup.BTC -> "Trend göstergesi (oy)"; Grup.SCALP -> "Strateji × coin" },
                         x.dbl("takip")?.toInt()?.toString() ?: "—", ikon = Ik.DURBUN)
             DegerSatiri("Veri güncelliği", v6Once(x.dbl("veri_ts")), if ((x.dbl("veri_yasi_sn") ?: 0.0) > 3600) Nx.Kehribar else Nx.Metin, Ik.YENILE)
             if (g == Grup.BTC) DegerSatiri("BTC piyasa fiyatı (değerleme için)", v6Para(x.dbl("btc_fiyat"), 0), ikon = Ik.PARA)

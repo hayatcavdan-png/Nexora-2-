@@ -53,11 +53,12 @@ import kotlin.math.sin
 
 val V6_TR: Locale = Locale("tr")
 
-/** Üç bağımsız işlem grubu ve renk kimlikleri. */
+/** Dört bağımsız işlem grubu ve renk kimlikleri (7.1: Scalping eklendi; hepsi PAPER). */
 enum class Grup(val kod: String, val ad: String, val r1: Color, val r2: Color) {
     SOL("solana", "Solana", Color(0xFFA855F7), Color(0xFF00E5FF)),
     HL("hl", "Hyperliquid", Color(0xFF10E3A0), Color(0xFF00E5FF)),
-    BTC("btc", "BTC", Color(0xFFFFB800), Color(0xFFFF8A00));
+    BTC("btc", "BTC", Color(0xFFFFB800), Color(0xFFFF8A00)),
+    SCALP("scalp", "Scalping", Color(0xFFFF3EA5), Color(0xFF2563EB));
     val firca: Brush get() = Brush.linearGradient(listOf(r1, r2))
     companion object { fun bul(kod: String) = values().firstOrNull { it.kod == kod } }
 }
@@ -416,7 +417,7 @@ fun NeonIlerleme(oran: Float, modifier: Modifier = Modifier, yukseklik: Dp = 10.
 }
 
 // ---------------------------------------------------------------- grup logoları
-/** Grup logosu: koyu daire içinde çizilmiş işaret (Solana üç şerit, Hyperliquid iki lob, BTC ₿). */
+/** Grup logosu: koyu daire içinde çizilmiş işaret (Solana üç şerit, Hyperliquid iki lob, BTC ₿, Scalping şimşek). */
 @Composable
 fun GrupLogosu(g: Grup, boyut: Dp = 40.dp) {
     Box(Modifier.size(boyut).parilti(g.r1, boyut / 2, 0.8f).clip(CircleShape)
@@ -447,6 +448,14 @@ fun GrupLogosu(g: Grup, boyut: Dp = 40.dp) {
                     close()
                 }
                 drawPath(p, Brush.linearGradient(listOf(Color(0xFF97FCE4), Color(0xFF10E3A0))))
+            }
+            Grup.SCALP -> Canvas(Modifier.size(boyut * 0.58f)) {
+                val w = size.width; val h = size.height
+                val p = Path().apply {
+                    moveTo(w * 0.64f, 0f); lineTo(w * 0.14f, h * 0.58f); lineTo(w * 0.47f, h * 0.58f)
+                    lineTo(w * 0.36f, h); lineTo(w * 0.88f, h * 0.40f); lineTo(w * 0.55f, h * 0.40f); close()
+                }
+                drawPath(p, Brush.linearGradient(listOf(Color(0xFFFF7AC6), Color(0xFF6EA8FF)), Offset(w * 0.2f, 0f), Offset(w * 0.8f, h)))
             }
         }
     }
