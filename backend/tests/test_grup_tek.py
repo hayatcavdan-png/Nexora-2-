@@ -1,9 +1,9 @@
 """7.1.2: /grup detayı yalnızca istenen grubu hesaplar. Önceden her istekte dört grup (Solana, HL, BTC, Scalping) birden
 hesaplanıyordu; yavaş sunucuda Scalping detayı uygulamanın 20 sn sınırını aşıp 'zaman aşımı' veriyordu."""
-import os, shutil, sqlite3, sys, tempfile, time, unittest
+import json, os, shutil, sqlite3, sys, tempfile, time, unittest
 from unittest import mock
 
-from nexora import operasyon as O, scalp as S, scalp_robot as R
+from nexora import operasyon as O, scalp as S, scalp_havuz as H, scalp_robot as R
 
 
 class GrupTekTest(unittest.TestCase):
@@ -11,7 +11,8 @@ class GrupTekTest(unittest.TestCase):
         self.d = tempfile.mkdtemp(); y = lambda ad: os.path.join(self.d, ad)
         self.env = mock.patch.dict(os.environ, dict(NEXORA_API_KEY="k", NEXORA_DB=y("p.db"), UYELIK_DB=y("u.db"), HL_DB=y("h.db"),
                                                     BTC_V2_DB=y("v2.db"), BTC_V2_SINAMA=y("s.json"), TRACKER_DB=y("t.db"),
-                                                    BTC_TREND_DB=y("tr.db"), SCALP_DB=y("sc.db"), SCALP="1"))
+                                                    BTC_TREND_DB=y("tr.db"), SCALP_DB=y("sc.db"), SCALP="1",
+                                                    SCALP_HAVUZ_DB=y("havuz.db")))
         self.env.start()
         self.dizin = mock.patch("nexora.hesap.DIZIN", y("hesap")); self.dizin.start()
         sys.modules.pop("server", None)
@@ -33,6 +34,17 @@ class GrupTekTest(unittest.TestCase):
         self.assertEqual([h["kod"] for h in d["robot"]["hesaplar"]], ["r5", "r60"]); self.assertEqual(len(d["stratejiler"]), 3)
         self.assertIn("TUM", d["seriler"]); self.assertTrue(d["kontrol"])
         self.assertFalse(any(k.startswith("_") for k in d))
+        self.assertIsNone(d["havuz"])                                                         # gölge havuzu henüz kurulmadı
+
+    def test_scalp_detayinda_golge_havuzu(self):
+        now = time.time()
+        db = sqlite3.connect(os.environ["SCALP_DB"]); S.Scalp(db, saat=lambda: now).nabiz(now); db.close()
+        hdb = sqlite3.connect(os.environ["SCALP_HAVUZ_DB"]); h = H.Havuz(hdb, saat=lambda: now)
+        h.kesif_yaz([dict(wallet="0xa", hesap=1e4, tip="az veri", tur=3)], now); h.nabiz(now); hdb.close()
+        d = self.server._grup_detay("scalp")
+        self.assertEqual((d["havuz"]["durum"], d["havuz"]["kesif_aday"], d["havuz"]["elenen"]), ("calisiyor", 1, 1))
+        self.assertEqual(d["havuz"]["elenme_nedenleri"], [["az veri", 1]])
+        json.dumps(d)
 
     def test_bilinmeyen_ve_veritabani_olmayan_grup(self):
         self.assertEqual(self.server._grup_detay("xyz"), dict(kod="xyz", veri_yok=True))
