@@ -113,7 +113,7 @@ fun LazyListScope.grupDetay(g: Grup, d: UcDurum, kurucu: Boolean, geri: () -> Un
                 GrupLogosu(g, 46.dp); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(g.ad, color = Nx.Metin, fontSize = 21.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    DurumHapi(x?.str("durum"), kucuk = true)
+                    DurumHapi(x?.str("durum") ?: if (d.hata == null) "yukleniyor" else "veri_yok", kucuk = true)
                 }
             }
             Text(when (g) { Grup.SOL -> "Cüzdan kopya işlem merkezi"; Grup.HL -> "Trader kopya işlem merkezi (3x kaldıraç, izole teminat)"; Grup.BTC -> "Rejim motoru işlem merkezi (günde bir karar)"

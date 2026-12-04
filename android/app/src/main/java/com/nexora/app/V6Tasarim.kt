@@ -155,6 +155,8 @@ fun DurumHapi(durum: String?, kucuk: Boolean = false) {
         "baglanti_yok" -> "Bağlantı yok" to Nx.Kehribar
         "kapali" -> "Kapalı" to Nx.Soluk
         "kilitli" -> "Kurucuya özel" to Nx.Soluk
+        "yukleniyor" -> "Yükleniyor" to Nx.Soluk          // 7.1.2: grup verisi henüz gelmedi
+        "veri_yok" -> "Veri yok" to Nx.Kehribar           // 7.1.2: istek başarısız (zaman aşımı vb.)
         null, "" -> "Bekliyor" to Nx.Soluk
         else -> durum to Nx.Soluk
     }
