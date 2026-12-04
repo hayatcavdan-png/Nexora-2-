@@ -399,6 +399,16 @@ def rapor(karne, klasor):
               f"okundu. {kat.get('gosterge_gecen')} açıklamada gösterge adı, {kat.get('indikator_ismi_satiri')} açıklamada \"İndikatör İsmi\" "
               f"satırı, {kat.get('iddia_iceren')} açıklamada başarı iddiası var. {kat.get('stratejiye_donusen')} video "
               f"{kat.get('strateji')} sınanabilir stratejiye dönüştürüldü. {kat.get('cikar_catismasi', '')}", ""]
+    kyol = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nexora", "veri", "kripton_katalog.json")
+    if os.path.exists(kyol):
+        with open(kyol, encoding="utf-8") as f: gl = json.load(f).get("gostergeler") or []
+        r += ["## Videolardaki göstergeler · kaynak erişimi ve karar", "",
+              "| Gösterge | Karar | Kaynak (TradingView herkese açık sayfa) | Neden |", "|---|---|---|---|"]
+        for g in gl:
+            tv = g.get("tv") or {}
+            kay = f"{tv.get('erisim') or '—'} · {tv.get('yazar') or '—'} · {tv.get('tarih') or '—'}" if tv else "—"
+            r.append(f"| {g['ad']} | {g['durum']} | {kay} | {g['neden']} |")
+        r += ["", "OPEN-SOURCE: kod herkese açık (bu çalışmada okunmadı; formül yayımlanmış tanımdan yazıldı). Kapalı/ücretli kod kullanılmadı.", ""]
     r += ["## Videolardaki stratejiler · sabit vade (dokunulmamış test, 01.09–30.11.2026)", "",
           "| Strateji | Video | Kanalın iddiası | 1 dk | 3 dk | 5 dk | Onay |", "|---|---|---|---|---|---|---|"]
     for s in KRIPTON:

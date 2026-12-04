@@ -1,0 +1,4226 @@
+{
+"kanal": "@kriptongezegeni",
+"ozet": {
+"kanal_video": 1079,
+"kataloglanan": 774,
+"ilgili": 628,
+"aciklamasi_okunan": 628,
+"gosterge_gecen": 191,
+"indikator_ismi_satiri": 76,
+"iddia_iceren": 137,
+"stratejiye_donusen": 37,
+"strateji": 24,
+"eklenen_gosterge": 17,
+"eklenmeyen": 30,
+"gosterge_adi": 70,
+"etiketler": {
+"strateji": 400,
+"indikatör": 357,
+"sinyal": 233,
+"tradingview": 109,
+"gösterge_adi": 56,
+"scalping": 55,
+"bot": 38
+},
+"en_cok_gecen": {
+"RSI": 48,
+"Formasyon": 33,
+"Supertrend": 32,
+"MACD": 31,
+"Heikin Ashi": 24,
+"Stokastik RSI": 15,
+"EMA": 13,
+"Bollinger": 13,
+"Hareketli Ortalama": 12,
+"Destek/Direnç": 11,
+"Lux / AI": 10,
+"Fibonacci": 8,
+"QQE": 7,
+"Uyumsuzluk": 7,
+"Williams %R": 6,
+"WaveTrend": 6,
+"ATR": 5,
+"Ichimoku": 5,
+"Momentum": 4,
+"CCI": 4
+},
+"altyazi": "alınamadı: YouTube altyazı ve oynatıcı verisi oturum açmayı gerektiriyor; oturum açma kontrolü aşılmadı",
+"kaynak": "Yalnızca herkese açık YouTube kanal/video sayfaları ve TradingView gösterge sayfaları (HTML). Pine kodu okunmadı.",
+"cikar_catismasi": "Video açıklamalarında aracı kurum ve borsa ortaklık bağlantıları bulunuyor (çıkar çatışması).",
+"uretim": "2026-12-04"
+},
+"gostergeler": [
+{
+"ad": "Heikin Ashi",
+"kod": "heikin_ashi",
+"durum": "eklendi",
+"neden": "Standart formül. Yalnızca sinyal olarak; işlem fiyatı gerçek fiyattır.",
+"tv": null
+},
+{
+"ad": "WaveTrend [LazyBear] (WT_LB, WT_CROSS_LB)",
+"kod": "wavetrend",
+"durum": "eklendi",
+"neden": "Yayımlanmış formül (10, 21; ±53). Orijinal sayfa aramada çıkmadı; türevleri açık kaynak.",
+"tv": null
+},
+{
+"ad": "Squeeze Momentum [LazyBear]",
+"kod": "squeeze_mom",
+"durum": "eklendi",
+"neden": "Yayımlanmış formül; türevleri açık kaynak.",
+"tv": {
+"baslik": "Squeeze Momentum Indicator [LazyBear] with OBV by s0ar",
+"yazar": "s0ar",
+"erisim": "OPEN-SOURCE",
+"tarih": "2018-04-04",
+"yol": "/script/cxOpM5ox-Squeeze-Momentum-Indicator-LazyBear-with-OBV/"
+}
+},
+{
+"ad": "QQE",
+"kod": "qqe",
+"durum": "eklendi",
+"neden": "Standart formül (RSI 14, 5, 4,238).",
+"tv": null
+},
+{
+"ad": "QQE MOD [Mihkel00]",
+"kod": "qqe_mod",
+"durum": "eklendi",
+"neden": "Varsayılan ayarlar; orijinal sayfa aramada çıkmadı, türevleri açık kaynak.",
+"tv": {
+"baslik": "QQE MOD Verdict Lab: QQE MOD Strategy Test [forexobroker]",
+"yazar": "kestutisdigital",
+"erisim": "OPEN-SOURCE",
+"tarih": "2026-10-09",
+"yol": "/script/n5I6KXBW-QQE-MOD-Verdict-Lab-QQE-MOD-Strategy-Test-forexobroker/"
+}
+},
+{
+"ad": "Sine-Weighted MA ATR [InvestorUnknown]",
+"kod": "swma_atr",
+"durum": "eklendi",
+"neden": "Açık kaynak. Açıklamadaki örnek kod SWMA'yı kapanışa eşitliyor (sinyal üretmez); amaçlanan formül kullanıldı.",
+"tv": {
+"baslik": "Sine-Weighted MA ATR [InvestorUnknown]",
+"yazar": "InvestorUnknown",
+"erisim": "OPEN-SOURCE",
+"tarih": "2024-10-13",
+"yol": "/script/Ku1jOXK0-Sine-Weighted-MA-ATR-InvestorUnknown/"
+}
+},
+{
+"ad": "SSL Channel [ErwinBeckers]",
+"kod": "ssl",
+"durum": "eklendi",
+"neden": "Yayımlanmış formül (10).",
+"tv": null
+},
+{
+"ad": "SSL Hybrid [Mihkel00]",
+"kod": "ssl_hibrit",
+"durum": "eklendi",
+"neden": "Açık kaynak; SSL1 (HMA 60) temel çizgisi kullanıldı.",
+"tv": {
+"baslik": "SSL Hybrid",
+"yazar": "Mihkel00",
+"erisim": "OPEN-SOURCE",
+"tarih": "2019-12-19",
+"yol": "/script/C3MlAWCw-SSL-Hybrid/"
+}
+},
+{
+"ad": "Range Filter Buy and Sell 5min [guikroth]",
+"kod": "range_filter",
+"durum": "eklendi",
+"neden": "Açık kaynak (asıl yazar kaldırdı, aynı kodla yeniden yayımlandı). (100, 3)",
+"tv": {
+"baslik": "Range Filter Buy and Sell 5min - guikroth version",
+"yazar": "PHVNTOM_TRADER",
+"erisim": "OPEN-SOURCE",
+"tarih": "2022-12-21",
+"yol": "/script/J8GzFGfD-Range-Filter-Buy-and-Sell-5min-guikroth-version/"
+}
+},
+{
+"ad": "Twin Range Filter [colinmck]",
+"kod": "twin_range",
+"durum": "eklendi",
+"neden": "Yayımlanmış formül (27 × 1,6 · 55 × 2); türevleri açık kaynak.",
+"tv": {
+"baslik": "Twin Range Filter – Buy/Sell Signals",
+"yazar": "Mr-MT369",
+"erisim": "OPEN-SOURCE",
+"tarih": "2025-07-28",
+"yol": "/script/57i9oK2t-Twin-Range-Filter-Buy-Sell-Signals/"
+}
+},
+{
+"ad": "Trend Strength Index",
+"kod": "trend_guc_endeksi",
+"durum": "eklendi",
+"neden": "Kapanış ile zaman korelasyonu (14). Videodaki sürüm belirsiz; birden çok açık kaynak sürümü var.",
+"tv": null
+},
+{
+"ad": "Chandelier Exit [everget]",
+"kod": "chandelier",
+"durum": "eklendi",
+"neden": "Açık kaynak (22, 3, kapanışla).",
+"tv": {
+"baslik": "Chandelier Exit [everget]",
+"yazar": "everget",
+"erisim": "OPEN-SOURCE",
+"tarih": "2019-03-06",
+"yol": "/script/AqXxNS7j-Chandelier-Exit-everget/"
+}
+},
+{
+"ad": "HalfTrend [everget]",
+"kod": "halftrend",
+"durum": "eklendi",
+"neden": "Açık kaynak (2, 2).",
+"tv": {
+"baslik": "HalfTrend [everget]",
+"yazar": "everget",
+"erisim": "OPEN-SOURCE",
+"tarih": "2021-01-24",
+"yol": "/script/U1SJ8ubc-HalfTrend-everget/"
+}
+},
+{
+"ad": "Zero Lag MACD Enhanced [albert.callisto]",
+"kod": "zl_macd",
+"durum": "eklendi",
+"neden": "Açık kaynak (12, 26, 9).",
+"tv": {
+"baslik": "Zero Lag MACD Enhanced - Version 1.1",
+"yazar": "albert.callisto",
+"erisim": "OPEN-SOURCE",
+"tarih": "2016-11-20",
+"yol": "/script/98vNIrqM-Zero-Lag-MACD-Enhanced-Version-1-1/"
+}
+},
+{
+"ad": "Connors RSI",
+"kod": "connors_rsi",
+"durum": "eklendi",
+"neden": "Standart formül (3, 2, 100).",
+"tv": null
+},
+{
+"ad": "EMA 100",
+"kod": "ema100",
+"durum": "eklendi",
+"neden": "Standart.",
+"tv": null
+},
+{
+"ad": "RSI 7 (çift RSI)",
+"kod": "rsi7",
+"durum": "eklendi",
+"neden": "Standart; ikinci RSI 14 ile kesişim.",
+"tv": null
+},
+{
+"ad": "EMA 50 / EMA 200",
+"kod": "ema50",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı.",
+"tv": null
+},
+{
+"ad": "Stokastik RSI",
+"kod": "stochrsi",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı (14, 14, 3, 3).",
+"tv": null
+},
+{
+"ad": "MACD",
+"kod": "macd",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı.",
+"tv": null
+},
+{
+"ad": "Supertrend",
+"kod": "supertrend",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı (10, 3). Videodaki 'özel ayar' açıklamada yok.",
+"tv": null
+},
+{
+"ad": "Bollinger",
+"kod": "bollinger",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı.",
+"tv": null
+},
+{
+"ad": "Ichimoku",
+"kod": "ichimoku",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı.",
+"tv": null
+},
+{
+"ad": "CCI",
+"kod": "cci",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı.",
+"tv": null
+},
+{
+"ad": "Williams %R",
+"kod": "williams",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı.",
+"tv": null
+},
+{
+"ad": "Hull MA",
+"kod": "hma",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı.",
+"tv": null
+},
+{
+"ad": "ATR / ADX",
+"kod": "atr",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı; kalite süzgeci olarak kullanılır.",
+"tv": null
+},
+{
+"ad": "RSI uyumsuzluğu",
+"kod": null,
+"durum": "mevcut",
+"neden": "7.3 'uyumsuzluk' uzmanı teyitli (geç) pivotla çalışır; grafikteki pivot çizimi geleceği görür (repaint denetimi).",
+"tv": null
+},
+{
+"ad": "Machine Learning: Lorentzian Classification [jdehorty]",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; fakat her mumda 2000 mumluk komşu araması 19 coin × 3 vadede canlı servis için ağır. Sıradaki aday.",
+"tv": {
+"baslik": "Machine Learning: Lorentzian Classification",
+"yazar": "jdehorty",
+"erisim": "OPEN-SOURCE",
+"tarih": "2023-01-23",
+"yol": "/script/WhBzgfDu-Machine-Learning-Lorentzian-Classification/"
+}
+},
+{
+"ad": "QQE WR [racer8]",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; sayfa açıklamasında ayarlar yok, kod okunmadı. Standart QQE kullanıldı.",
+"tv": {
+"baslik": "QQE WR",
+"yazar": "racer8",
+"erisim": "OPEN-SOURCE",
+"tarih": "2020-03-31",
+"yol": "/script/VuYSz1q1-QQE-WR/"
+}
+},
+{
+"ad": "Normalized MACD [glaz]",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; formül açıklamada yok. Standart MACD kullanıldı.",
+"tv": {
+"baslik": "Normalized MACD",
+"yazar": "glaz",
+"erisim": "OPEN-SOURCE",
+"tarih": "2015-02-21",
+"yol": "/script/d64lSwoT-Normalized-MACD/"
+}
+},
+{
+"ad": "MA Emperor [EmperorBTC]",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "EMA kesişimi + Heikin Ashi teyidi; periyotlar açıklamada yok.",
+"tv": {
+"baslik": "MA Emperor insiliconot Strategy by shawnteoh",
+"yazar": "shawnteoh",
+"erisim": "OPEN-SOURCE",
+"tarih": "2021-04-28",
+"yol": "/script/N1WlPESB-MA-Emperor-insiliconot-Strategy/"
+}
+},
+{
+"ad": "Open Close Cross Strategy R5 [JustUncleL]",
+"kod": null,
+"durum": "elendi",
+"neden": "YENİDEN ÇİZER: yazarı herkese açık sayfasında 'NoRepaint' sürümü yayımlayıp geriye dönük sonucun o kadar iyi olmayacağını belirtiyor.",
+"tv": {
+"baslik": "Open Close Cross Strategy NoRepaint Version by JustUncleL by JustUncleL",
+"yazar": "JustUncleL",
+"erisim": "OPEN-SOURCE",
+"tarih": "2019-10-02",
+"yol": "/script/9wda3yUw-Open-Close-Cross-Strategy-NoRepaint-Version-by-JustUncleL/"
+}
+},
+{
+"ad": "McDonald's Pattern [TORYS]",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Herkese açık aramada bulunamadı.",
+"tv": null
+},
+{
+"ad": "RSI Bands [LazyBear]",
+"kod": null,
+"durum": "eşdeğer",
+"neden": "RSI'nın 30/70 seviyelerine fiyat karşılığı; RSI seviye kesişimiyle aynı sinyal.",
+"tv": null
+},
+{
+"ad": "Envelope",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Yüzde ayarı açıklamada yok.",
+"tv": null
+},
+{
+"ad": "Otomatik trend çizgisi / destek-direnç / Fibonacci / formasyon / piyasa yapısı",
+"kod": null,
+"durum": "elendi",
+"neden": "Pivot tabanlı, sonradan çizilir (geleceği görür) ve öznel. Repaint denetiminde ölçüldü.",
+"tv": null
+},
+{
+"ad": "Kanalın VIP / Premium / Ultra sistemleri ve robotu",
+"kod": null,
+"durum": "erişilmedi",
+"neden": "Ücretli/kapalı. Satın alınmadı, erişim kısıtı aşılmadı.",
+"tv": null
+},
+{
+"ad": "Parabolic SAR",
+"kod": "psar",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı (0,02 / 0,2).",
+"tv": null
+},
+{
+"ad": "Donchian Kanalı (DC)",
+"kod": "donchian",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı (20).",
+"tv": null
+},
+{
+"ad": "Keltner Kanalı",
+"kod": "keltner",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı (20, 1,5 ATR).",
+"tv": null
+},
+{
+"ad": "MFI",
+"kod": "mfi",
+"durum": "mevcut",
+"neden": "7.3 kütüphanesinde vardı (14).",
+"tv": null
+},
+{
+"ad": "ADX and DI [Money Miner]",
+"kod": "adx",
+"durum": "eşdeğer",
+"neden": "ADX / +DI / −DI 7.3 kütüphanesinde var; videodaki sürümün sayfası bulunamadı.",
+"tv": {
+"baslik": "ADX and DI with SMA",
+"yazar": "FrancoTrading",
+"erisim": "OPEN-SOURCE",
+"tarih": "2016-05-13",
+"yol": "/script/a55i9Gah-ADX-and-DI-with-SMA/"
+}
+},
+{
+"ad": "Hull Suite",
+"kod": "hma",
+"durum": "eşdeğer",
+"neden": "Hull MA 7.3 kütüphanesinde var. Orijinal sayfa aramada çıkmadı; türevleri açık kaynak.",
+"tv": {
+"baslik": "Hull Suite by MRS",
+"yazar": "mrsekhar",
+"erisim": "OPEN-SOURCE",
+"tarih": "2025-01-06",
+"yol": "/script/NhBn8wuA-Hull-Suite-by-MRS/"
+}
+},
+{
+"ad": "QQE Signals [colinmck]",
+"kod": "qqe",
+"durum": "eşdeğer",
+"neden": "Açık kaynak; QQE kesişim sinyali, kütüphanedeki QQE ile aynı.",
+"tv": {
+"baslik": "QQE signals",
+"yazar": "colinmck",
+"erisim": "OPEN-SOURCE",
+"tarih": "2020-02-08",
+"yol": "/script/7R6ZxyZu-QQE-signals/"
+}
+},
+{
+"ad": "MACD Custom Indicator MTF [ChrisMoody]",
+"kod": "macd",
+"durum": "eşdeğer",
+"neden": "Açık kaynak; MACD aynı. Üst zaman dilimi seçeneği yeniden çizer, kullanılmadı.",
+"tv": {
+"baslik": "MacD Custom Indicator-Multiple Time Frame+All Available Options! by ChrisMoody",
+"yazar": "ChrisMoody",
+"erisim": "OPEN-SOURCE",
+"tarih": "2014-04-16",
+"yol": "/script/OQx7vju0-MacD-Custom-Indicator-Multiple-Time-Frame-All-Available-Options/"
+}
+},
+{
+"ad": "Stochastic Slow / Slow RSI",
+"kod": "stoch",
+"durum": "eşdeğer",
+"neden": "Stokastik ve RSI kütüphanede var.",
+"tv": null
+},
+{
+"ad": "VuManChu Cipher B",
+"kod": "wavetrend",
+"durum": "eşdeğer",
+"neden": "Açık kaynak; çekirdeği WaveTrend (eklendi). Para akışı ve uyumsuzluk katmanları eklenmedi.",
+"tv": {
+"baslik": "VuManChu Cipher B + Divergences",
+"yazar": "vumanchu",
+"erisim": "OPEN-SOURCE",
+"tarih": "2019-11-11",
+"yol": "/script/Msm4SjwI-VuManChu-Cipher-B-Divergences/"
+}
+},
+{
+"ad": "Divergence for Many Indicators v4 [LonesomeTheBlue]",
+"kod": null,
+"durum": "eşdeğer",
+"neden": "Açık kaynak; pivot tabanlı uyumsuzluk. 7.3 uyumsuzluk uzmanı teyitli pivotla aynı işi yapar.",
+"tv": {
+"baslik": "Divergence for Many Indicators v4 by LonesomeTheBlue",
+"yazar": "LonesomeTheBlue",
+"erisim": "OPEN-SOURCE",
+"tarih": "2020-12-25",
+"yol": "/script/n8AGnIZd-Divergence-for-Many-Indicators-v4/"
+}
+},
+{
+"ad": "Absolute Strength Histogram (ASH)",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; videodaki ayarlar açıklamada yok. Sıradaki aday.",
+"tv": {
+"baslik": "Absolute Strength Histogram | jh",
+"yazar": "jiehonglim",
+"erisim": "OPEN-SOURCE",
+"tarih": "2019-08-18",
+"yol": "/script/2Or4ljt9-Absolute-Strength-Histogram-jh/"
+}
+},
+{
+"ad": "Follow Line Indicator [Dreadblitz] (Angel Attack)",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; ayarlar açıklamada yok.",
+"tv": {
+"baslik": "Follow Line Indicator by Dreadblitz",
+"yazar": "Dreadblitz",
+"erisim": "OPEN-SOURCE",
+"tarih": "2020-04-08",
+"yol": "/script/29iYBNku-Follow-Line-Indicator/"
+}
+},
+{
+"ad": "Coral Trend [LazyBear]",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; ayarlar açıklamada yok.",
+"tv": {
+"baslik": "Coral Trend Indicator [LazyBear] by LazyBear",
+"yazar": "LazyBear",
+"erisim": "OPEN-SOURCE",
+"tarih": "2015-01-14",
+"yol": "/script/qyUwc2Al-Coral-Trend-Indicator-LazyBear/"
+}
+},
+{
+"ad": "CM_Ultimate_MA_MTF [ChrisMoody]",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; üst zaman dilimi (request.security) kullanır, canlıda yeniden çizer.",
+"tv": {
+"baslik": "CM_Ultimate_MA_MTF_V2",
+"yazar": "ChrisMoody",
+"erisim": "OPEN-SOURCE",
+"tarih": "2014-07-28",
+"yol": "/script/8KVcQiJM-CM-Ultimate-MA-MTF-V2/"
+}
+},
+{
+"ad": "CM_Ultimate RSI MTF [ChrisMoody] (M_ULT_MTF)",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; üst zaman dilimi kullanır, canlıda yeniden çizer. Tek zaman diliminde RSI ile aynı.",
+"tv": {
+"baslik": "CM_Ultimate RSI Multi Time Frame",
+"yazar": "ChrisMoody",
+"erisim": "OPEN-SOURCE",
+"tarih": "2014-08-25",
+"yol": "/script/mBKF9wUj-CM-Ultimate-RSI-Multi-Time-Frame/"
+}
+},
+{
+"ad": "Magical Momentum Indicator",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; formül açıklamada yok.",
+"tv": {
+"baslik": "Magical Momentum Indicator by coingrabber",
+"yazar": "coingrabber",
+"erisim": "OPEN-SOURCE",
+"tarih": "2019-12-18",
+"yol": "/script/Ard4osmM-Magical-Momentum-Indicator/"
+}
+},
+{
+"ad": "Pivot Point Supertrend [LonesomeTheBlue]",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; pivot tabanlı (pivot ancak N mum sonra teyit edilir). Supertrend kütüphanede var.",
+"tv": {
+"baslik": "Pivot Point Supertrend",
+"yazar": "LonesomeTheBlue",
+"erisim": "OPEN-SOURCE",
+"tarih": "2020-04-15",
+"yol": "/script/L0AIiLvH-Pivot-Point-Supertrend/"
+}
+},
+{
+"ad": "RSI HistoAlert Strategy [HPotter]",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; RSI histogram eşiği. Ayarlar açıklamada yok.",
+"tv": {
+"baslik": "RSI HistoAlert Strategy",
+"yazar": "HPotter",
+"erisim": "OPEN-SOURCE",
+"tarih": "2014-08-07",
+"yol": "/script/bXMVCkJK-RSI-HistoAlert-Strategy/"
+}
+},
+{
+"ad": "Traders Dynamic Index (TDI / TDIGM)",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; RSI + Bollinger türevi. Sıradaki aday.",
+"tv": {
+"baslik": "Traders Dynamic Index Indicator Alert v0.1 by JustUncleL by JustUncleL",
+"yazar": "JustUncleL",
+"erisim": "OPEN-SOURCE",
+"tarih": "2016-08-23",
+"yol": "/script/UzdgmPZg-Traders-Dynamic-Index-Indicator-Alert-v0-1-by-JustUncleL/"
+}
+},
+{
+"ad": "HARSI (Heikin Ashi RSI)",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak türevleri var; asıl sürüm belirsiz.",
+"tv": {
+"baslik": "HARSI - HeikinAshi RSI (with Bollinger Bands)",
+"yazar": "javabgar",
+"erisim": "OPEN-SOURCE",
+"tarih": "2021-05-23",
+"yol": "/script/Gmd21d9N-HARSI-HeikinAshi-RSI-with-Bollinger-Bands/"
+}
+},
+{
+"ad": "Madrid Moving Average Ribbon",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; EMA şeridi (EMA kesişimleri kütüphanede).",
+"tv": {
+"baslik": "Madrid Moving Average Ribbon",
+"yazar": "Madrid",
+"erisim": "OPEN-SOURCE",
+"tarih": "2015-03-04",
+"yol": "/script/1JKqmEKy-Madrid-Moving-Average-Ribbon/"
+}
+},
+{
+"ad": "Guppy Multiple Moving Average (GMMA / EMA Guppy)",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; EMA şeridi.",
+"tv": {
+"baslik": "Guppy Multiple Moving Average",
+"yazar": "optictropic",
+"erisim": "OPEN-SOURCE",
+"tarih": "2018-03-03",
+"yol": "/script/ObPn76U9-Guppy-Multiple-Moving-Average/"
+}
+},
+{
+"ad": "Smoothed Heiken Ashi Candles",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; Heikin Ashi ile aynı dolum sorunu (HA fiyatı gerçek fiyat değildir).",
+"tv": {
+"baslik": "Smoothed Heiken Ashi Candles v1",
+"yazar": "jackvmk",
+"erisim": "OPEN-SOURCE",
+"tarih": "2016-02-18",
+"yol": "/script/ROokknI2-Smoothed-Heiken-Ashi-Candles-v1/"
+}
+},
+{
+"ad": "Fibonacci Bollinger Bands",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; Bollinger türevi.",
+"tv": {
+"baslik": "Fibonacci Bollinger Bands",
+"yazar": "Rashad",
+"erisim": "OPEN-SOURCE",
+"tarih": "2016-06-27",
+"yol": "/script/qIKR3tbN-Fibonacci-Bollinger-Bands/"
+}
+},
+{
+"ad": "Bjorgum SuperScript",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; birden çok göstergeyi birleştirir, ayarlar açıklamada yok.",
+"tv": {
+"baslik": "Bjorgum SuperScript",
+"yazar": "Bjorgum",
+"erisim": "OPEN-SOURCE",
+"tarih": "2021-05-06",
+"yol": "/script/dRvnp3hs-Bjorgum-SuperScript/"
+}
+},
+{
+"ad": "Kaufman Adaptive Moving Average",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; ayarlar açıklamada yok.",
+"tv": {
+"baslik": "Kaufman Adaptive Moving Average",
+"yazar": "everget",
+"erisim": "OPEN-SOURCE",
+"tarih": "2018-09-30",
+"yol": "/script/WMySm5L4-Kaufman-Adaptive-Moving-Average/"
+}
+},
+{
+"ad": "IDEAL BB with MA",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "Açık kaynak; Bollinger + hareketli ortalama türevi.",
+"tv": {
+"baslik": "IDEAL BB with MA (With Alerts)",
+"yazar": "rautadarsh123",
+"erisim": "OPEN-SOURCE",
+"tarih": "2021-11-16",
+"yol": "/script/GL9WwKMO-IDEAL-BB-with-MA-With-Alerts/"
+}
+},
+{
+"ad": "Vortex Indicator",
+"kod": null,
+"durum": "eklenmedi",
+"neden": "TradingView yerleşik göstergesi; standart formül. Sıradaki aday.",
+"tv": null
+},
+{
+"ad": "Williams Fractals",
+"kod": null,
+"durum": "elendi",
+"neden": "Fraktal 2 mum sonra teyit edilir ama grafikte fraktal mumuna çizilir (pivot gibi geleceği görür).",
+"tv": null
+},
+{
+"ad": "Johnny's Trend Lines / Auto Trendline",
+"kod": null,
+"durum": "elendi",
+"neden": "Pivot tabanlı trend çizgisi; sonradan çizilir.",
+"tv": {
+"baslik": "Johnny's Trend Lines, Supports and Resistances",
+"yazar": "JonathanLeyva",
+"erisim": "OPEN-SOURCE",
+"tarih": "2024-05-15",
+"yol": "/script/KfQyuCgN-Johnny-s-Trend-Lines-Supports-and-Resistances/"
+}
+},
+{
+"ad": "RSI Boom Hunter Pro, TraderXO MACD, Psignal, AAFLI, BUYSELL, Makemoney, bt x",
+"kod": null,
+"durum": "bulunamadı",
+"neden": "Herkese açık TradingView aramasında bu adlarla gösterge bulunamadı (kapalı, kaldırılmış ya da adı farklı olabilir).",
+"tv": null
+}
+],
+"videolar": [
+{
+"id": "0yrgTErDV8I",
+"baslik": "BÖYLE BİR İNDİKATÖR DÜNYADA YOK !!! OTOMATİK AL-SAT SİNYALİ VEREN MÜTHİŞ İNDİKATÖR",
+"tarih": "12 Ağu 2026",
+"izlenme": "11.309 görüntüleme",
+"sure": "13:28",
+"gostergeler": [
+"CCI",
+"EMA",
+"Hareketli Ortalama",
+"Heikin Ashi",
+"MACD",
+"SSL Kanalı",
+"TSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"1 dakika",
+"1 saat",
+"15 dakika",
+"4 saat"
+],
+"iddialar": [],
+"bolum": 18,
+"strateji": [
+"k_ssl_ema100_tsi_macd"
+]
+},
+{
+"id": "OQ2aAQSdl0Q",
+"baslik": "Hızlı Al-Sat İçin Paha Biçilmez Scalping Sistemi ( BEKLENEN STRATEJİ )",
+"tarih": "20 Eyl 2026",
+"izlenme": "12.087 görüntüleme",
+"sure": "11:22",
+"gostergeler": [
+"ATR",
+"Hareketli Ortalama",
+"MACD",
+"RSI",
+"Sine-Weighted MA",
+"Stokastik RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 10,
+"strateji": [
+"k_swma_srsi_macd"
+]
+},
+{
+"id": "Oj5BG9CyM_s",
+"baslik": "9 DAKİKADA AL-SAT SİSTEMİ KURUYORUZ !!! TRADİNGVİEW'i DOMİNE EDECEK İNDİKATÖR",
+"tarih": "9 Ağu 2026",
+"izlenme": "3.504 görüntüleme",
+"sure": "9:26",
+"gostergeler": [
+"EMA",
+"Heikin Ashi",
+"MACD",
+"SSL Kanalı",
+"TSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"9 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_ssl_ema100_tsi_macd"
+]
+},
+{
+"id": "b4p2xeZ93ZI",
+"baslik": "Sonunda Aradığım Al-Sat Sistemini Buldum! 100 İşlem Testinde Kasada Büyüme !",
+"tarih": "2 Ara 2026",
+"izlenme": "6.674 görüntüleme",
+"sure": "8:57",
+"gostergeler": [
+"ATR",
+"EMA",
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"1 dakika"
+],
+"iddialar": [
+"Sistem geçmiş veri testinde 83 başarılı ve 17 başarısız işlem üretti. Long ve s…"
+],
+"bolum": 0,
+"strateji": [
+"k_ema50_srsi"
+]
+},
+{
+"id": "6Ub7cwciXDM",
+"baslik": "Aradığın Scalping Sistemi - 1,5 ve 15 Dakikalık Grafikler İçin Harika Tradingview Al-Sat Stratejisi!",
+"tarih": "30 Eyl 2026",
+"izlenme": "10.511 görüntüleme",
+"sure": "14:05",
+"gostergeler": [
+"EMA",
+"MACD",
+"Momentum",
+"Squeeze Momentum"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"15 Dakika"
+],
+"iddialar": [],
+"bolum": 13,
+"strateji": [
+"k_sqz_ema_macd"
+]
+},
+{
+"id": "wBQypOucmPQ",
+"baslik": "1 SAATLİKTE EN İYİ AL SAT SİNYALİ VEREN STRATEJİ ! SUPERTREND - QQE WR ÜST DÜZEY AL SAT TAKTİĞİ",
+"tarih": "13 Kas 2021",
+"izlenme": "41.261 görüntüleme",
+"sure": "21:36",
+"gostergeler": [
+"QQE",
+"RSI",
+"Supertrend",
+"Williams %R"
+],
+"indikator_ismi": [
+"QQE WR - SUPERTREND - CONNOR RSI"
+],
+"zaman_dilimi": [
+"1 SAAT"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_qqe_st_crsi"
+]
+},
+{
+"id": "K9L8lCLJdns",
+"baslik": "MAAŞ ALIR gibi PARA KAZANDIRAN 3 İNDİKATÖR SİSTEMİ  ! ÜST DÜZEY AL SAT TAKTİK ve STRATEJİSİ !",
+"tarih": "9 Eki 2021",
+"izlenme": "298.285 görüntüleme",
+"sure": "24:00",
+"gostergeler": [
+"Bollinger",
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [
+"RSI Band - Stokastik RSI - Bollinger Bantları"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_bb_rsi_srsi"
+]
+},
+{
+"id": "iuV9FGaQTEY",
+"baslik": "1 DAKİKALIK GRAFİKLERE ÖZEL SERVET DEĞERİNDE STRATEJİ ! SCALP için HARİKA AL SAT TAKTİĞİ !",
+"tarih": "16 Eki 2021",
+"izlenme": "105.711 görüntüleme",
+"sure": "22:02",
+"gostergeler": [
+"Bollinger",
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [
+"Bollinger RSI - RSI BAND - STOKASTIK RSI"
+],
+"zaman_dilimi": [
+"1 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_bb_rsi_srsi"
+]
+},
+{
+"id": "8COAXtO6ENQ",
+"baslik": "KOLAY PARA KAZANDIRACAK SIR GİBİ SAKLADIĞIM STRATEJİ ! 2 İNDİKATÖR ile KESİŞİMLERDE PARA KAZANIYORUZ",
+"tarih": "6 Eki 2021",
+"izlenme": "60.785 görüntüleme",
+"sure": "23:29",
+"gostergeler": [
+"CCI",
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [
+"Stokastik RSI - CCI"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_srsi_cci"
+]
+},
+{
+"id": "6rR8o1iWqvk",
+"baslik": "ALTCOİNLERDEN PARA KAZANMAK HİÇ BU KADAR KOLAY OLMADI ! HEM KOLAY HEM GÜVENLİ AL-SAT STRATEJİSİ !",
+"tarih": "27 Kas 2021",
+"izlenme": "51.238 görüntüleme",
+"sure": "21:42",
+"gostergeler": [
+"CCI",
+"Hareketli Ortalama",
+"Hull MA"
+],
+"indikator_ismi": [
+"Hull Ma - Cci"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_hma_cci"
+]
+},
+{
+"id": "JMErXAfadHg",
+"baslik": "ÇOK BAŞARILI ÜCRETSİZ TRADINGVIEW İNDİKATÖRÜ! AL-SAT SİNYALLERİYLE KISA SÜREDE KAZANDIRAN STRATEJİ !",
+"tarih": "16 Nis 2022",
+"izlenme": "44.954 görüntüleme",
+"sure": "11:11",
+"gostergeler": [
+"Chandelier Exit",
+"MACD",
+"RSI"
+],
+"indikator_ismi": [
+"Chandelier Exit - Normalized MACD - RSI Band"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_ce_macd_rsi"
+]
+},
+{
+"id": "1k-OHkdYcsc",
+"baslik": "EN İYİ İNDİKATÖR ile AL- SAT SİSTEMİ KURUYORUZ ! KOLAY ve ÇOK KAZANDIRAN STOKASTIK RSI STRATEJİSİ !!",
+"tarih": "18 Tem 2021",
+"izlenme": "38.079 görüntüleme",
+"sure": "25:01",
+"gostergeler": [
+"Heikin Ashi",
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_srsi"
+]
+},
+{
+"id": "dkX7PkoBzok",
+"baslik": "İhtiyacınız olan TEK Heikin Ashi Al-Sat STRATEJİSİ ! KOLAY Sinyaller ve MAXİMUM KAZANÇ !",
+"tarih": "31 Oca 2022",
+"izlenme": "15.421 görüntüleme",
+"sure": "20:42",
+"gostergeler": [
+"Chandelier Exit",
+"Heikin Ashi",
+"Range Filter"
+],
+"indikator_ismi": [
+"Chandelier Exit - Range Filter Buy and Sell"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_heikin"
+]
+},
+{
+"id": "VOYUZy1CEZI",
+"baslik": "%99 AL SİNYALİ VEREN GİZLİ İNDİKATÖR ! KOLAY PARA KAZANMAK İÇİN HARİKA AL SAT TAKTİĞİ ( KANITLI )",
+"tarih": "11 Eyl 2021",
+"izlenme": "286.477 görüntüleme",
+"sure": "28:00",
+"gostergeler": [
+"MACD",
+"Williams %R"
+],
+"indikator_ismi": [
+"Williams R - Zero Lag MACD"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"%99 AL SİNYALİ VEREN GİZLİ İNDİKATÖR ! KOLA…"
+],
+"bolum": 0,
+"strateji": [
+"k_zlmacd_wr"
+]
+},
+{
+"id": "hif-t128QV4",
+"baslik": "1 YILDIR HATASIZ AL SAT SİNYALİ VEREN İNDİKATÖR ! BASİT ve KAZANDIRAN AL-SAT TAKTİĞİ ! ( KANITLI )",
+"tarih": "22 Eyl 2021",
+"izlenme": "95.003 görüntüleme",
+"sure": "12:44",
+"gostergeler": [
+"QQE",
+"SSL Kanalı"
+],
+"indikator_ismi": [
+"ssl hybrid - qqe mod"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_sslh_qqemod"
+]
+},
+{
+"id": "j7UJD8NL400",
+"baslik": "EN DİPTE AL SİNYALİ VEREN İNDİKATÖR SİSTEMİ ! NOKTA ATIŞI SİNYALLERİYLE MÜKEMMEL RSI AL-SAT TAKTİĞİ",
+"tarih": "3 Kas 2021",
+"izlenme": "46.875 görüntüleme",
+"sure": "20:16",
+"gostergeler": [
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [
+"RSI - Stokastik RSI"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_rsi_srsi"
+]
+},
+{
+"id": "D0qbAmsuNhc",
+"baslik": "5 DAKİKALIK GRAFİKLERDE MUAZZAM BAŞARI ! EN KOLAY KRİPTO PARA AL-SAT TAKTİK ve STRATEJİSİ !",
+"tarih": "18 Ara 2021",
+"izlenme": "42.041 görüntüleme",
+"sure": "18:58",
+"gostergeler": [
+"Half Trend",
+"Heikin Ashi"
+],
+"indikator_ismi": [
+"HalfTrend"
+],
+"zaman_dilimi": [
+"5 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_ht_ha"
+]
+},
+{
+"id": "AZPBNhDNdy4",
+"baslik": "MACD İNDİKATÖRÜ İLE RİSKSİZ PARA KAZAN ! KRİPTO PARALARDA KAZANDIRAN STRATEJİ ! MACD AL-SAT SİNYALİ",
+"tarih": "15 Haz 2021",
+"izlenme": "39.692 görüntüleme",
+"sure": "14:44",
+"gostergeler": [
+"EMA",
+"MACD"
+],
+"indikator_ismi": [
+"MACD - EMA (200)"
+],
+"zaman_dilimi": [
+"1 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_macd_ema200"
+]
+},
+{
+"id": "SqTgCKr2Sv0",
+"baslik": "GELMİŞ GEÇMİŞ EN İYİ HEIKIN ASHI AL-SAT STRATEJİSİ ! VERDİĞİ SİNYALLERE İNANAMAYACAĞINIZ TAKTİK !",
+"tarih": "10 Kas 2021",
+"izlenme": "22.375 görüntüleme",
+"sure": "14:29",
+"gostergeler": [
+"Bollinger",
+"Heikin Ashi"
+],
+"indikator_ismi": [
+"Heikin Ashi Smoothed Buy - Bollinger Bantları"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_heikin"
+]
+},
+{
+"id": "VYdRmioCAV0",
+"baslik": "Alır mısın? Satar Mısın? İkili Dip Formasyonu+Wavetrend #borsa #teknikanaliz",
+"tarih": "24 Ara 2024",
+"izlenme": "3.591 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"WaveTrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_wavetrend"
+]
+},
+{
+"id": "spo7y8YdEUk",
+"baslik": "AL-SAT SİNYALİ VEREN Harika Tradingview indikatörü : En iyi RSI 5 dakikalık strateji Forex ve Kripto",
+"tarih": "13 Nis 2022",
+"izlenme": "15.505 görüntüleme",
+"sure": "8:39",
+"gostergeler": [
+"Parabolic SAR",
+"RSI"
+],
+"indikator_ismi": [
+"Parabolic Sar - RSI"
+],
+"zaman_dilimi": [
+"5 dakika"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_rsi"
+]
+},
+{
+"id": "u3Oyf5dI4VI",
+"baslik": "ZENGİN EDECEK TRADINGVIEW AL-SAT İNDİKATÖRÜ !!! SUPERTREND + HEIKIN ASHI BAŞARISI",
+"tarih": "11 Haz 2024",
+"izlenme": "3.418 görüntüleme",
+"sure": "0:53",
+"gostergeler": [
+"Heikin Ashi",
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_st_ha"
+]
+},
+{
+"id": "0hVwgX2HWc0",
+"baslik": "TradingView'da Her Grafikte Çalışabilen Güçlü Ichimoku Stratejisi ( Çok Beklenen Strateji )",
+"tarih": "14 Tem 2026",
+"izlenme": "3.671 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Ichimoku"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_ichimoku"
+]
+},
+{
+"id": "lJcrS1wDGT8",
+"baslik": "ŞİMDİYE KADARKİ EN YÜKSEK BAŞARI ORANINA SAHİP 2'Lİ İNDİKATÖR STRATEJİSİ ( BU SİSTEM NORMAL DEĞİL )",
+"tarih": "19 Ağu 2026",
+"izlenme": "6.545 görüntüleme",
+"sure": "7:09",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 9,
+"strateji": [
+"k_twin_st"
+]
+},
+{
+"id": "bN98OQPiSO0",
+"baslik": "500$ DEĞERİNDEKİ STRATEJİYİ ÜCRETSİZ VERİYORUM ! ÖZEL KODLARIYLA ÇOK KAZANDIRAN AL SAT TAKTİĞİ !",
+"tarih": "25 Eyl 2021",
+"izlenme": "194.853 görüntüleme",
+"sure": "18:44",
+"gostergeler": [
+"Stokastik RSI"
+],
+"indikator_ismi": [
+"Stochrsi - bt x"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_srsi"
+]
+},
+{
+"id": "-qHyNBv07sM",
+"baslik": "20$'ı 500$ YAPTIĞIM %90 BAŞARI ORANINA SAHİP GİZLİ AL-SAT STRATEJİSİ !",
+"tarih": "5 Mar 2022",
+"izlenme": "131.806 görüntüleme",
+"sure": "31:33",
+"gostergeler": [
+"Range Filter"
+],
+"indikator_ismi": [
+"Range Filter 5min - WT_LB"
+],
+"zaman_dilimi": [
+"5min"
+],
+"iddialar": [
+"20$'ı 500$ YAPTIĞIM %90 BAŞARI ORANINA SAHİP GİZLİ AL-SAT STRAT…"
+],
+"bolum": 0,
+"strateji": [
+"k_rf_wt"
+]
+},
+{
+"id": "ijJ5nGhEvqk",
+"baslik": "20 DAKİKADA ZENGİN EDECEK AL SAT SİSTEMİ KURUYORUZ ! EN İYİ HEIKIN ASHI STRATEJİSİ !",
+"tarih": "18 Eyl 2021",
+"izlenme": "36.388 görüntüleme",
+"sure": "20:22",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [
+"harsi"
+],
+"zaman_dilimi": [
+"20 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_heikin"
+]
+},
+{
+"id": "Dc3pc0xDM_0",
+"baslik": "20 DAKİKADA HAYATINIZI DEĞİŞTİRECEK AL-SAT STRATEJİSİ ! 2 RSI KULLANARAK %100 AL-SAT SİNYALİ ALIN !",
+"tarih": "8 Haz 2024",
+"izlenme": "28.203 görüntüleme",
+"sure": "20:27",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"20 DAKİKA"
+],
+"iddialar": [
+"…EK AL-SAT STRATEJİSİ ! 2 RSI KULLANARAK %100 AL-SAT SİNYALİ ALIN !"
+],
+"bolum": 0,
+"strateji": [
+"k_rsi2"
+]
+},
+{
+"id": "zISd7QbujxM",
+"baslik": "GELMİŞ GEÇMİŞ EN İYİ SUPERTREND ÖZEL AYARLARIYLA ELDE EDİLMİŞ AL-SAT STRATEJİSİ !!! EFSANE İNDİKATÖR",
+"tarih": "3 May 2023",
+"izlenme": "27.849 görüntüleme",
+"sure": "14:24",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_supertrend"
+]
+},
+{
+"id": "lYc6Y4Yyh3w",
+"baslik": "1 İNDİKATÖR ile GÜVENLİ PARA KAZANDIRAN AL-SAT SİSTEMİ ! Ichimoku GÖSTERGESİ ile AL-SAT TAKTİĞİ !",
+"tarih": "4 Ara 2021",
+"izlenme": "21.513 görüntüleme",
+"sure": "18:17",
+"gostergeler": [
+"Ichimoku"
+],
+"indikator_ismi": [
+"Ichimoku Bulutu"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_ichimoku"
+]
+},
+{
+"id": "9VvvW2AW-oc",
+"baslik": "GELMİŞ GEÇMİŞ EN DOĞRU HEİKİN ASHİ AL-SAT STRATEJİSİ ! TRADINGVIEW'DA HATASIZ SİNYAL VERİYOR !!!",
+"tarih": "18 Şub 2024",
+"izlenme": "17.680 görüntüleme",
+"sure": "16:25",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_heikin"
+]
+},
+{
+"id": "Z8JvvWidJBo",
+"baslik": "RSI İNDİKATÖRÜ İLE HARİKA STRATEJİ ! AL-SAT SİNYALİ VEREN İNDİKATÖR RSI İLE TRADE YAPARAK PARA KAZAN",
+"tarih": "23 Haz 2021",
+"izlenme": "17.386 görüntüleme",
+"sure": "17:03",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [
+"RSI"
+],
+"zaman_dilimi": [
+"1 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_rsi"
+]
+},
+{
+"id": "Y0AGpBbDmwc",
+"baslik": "HER GRAFİKTE %99 ÇALIŞAN TRADINGVIEW İNDİKATÖRÜ ! ÇOK BEKLENEN ICHIMOKU İNDİKATÖR STRATEJİSİ",
+"tarih": "15 Eki 2025",
+"izlenme": "4.833 görüntüleme",
+"sure": "12:14",
+"gostergeler": [
+"Ichimoku"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"HER GRAFİKTE %99 ÇALIŞAN TRADINGVIEW İNDİKATÖRÜ ! ÇOK BE…"
+],
+"bolum": 0,
+"strateji": [
+"k_ichimoku"
+]
+},
+{
+"id": "5JzLr877vjQ",
+"baslik": "EN GELİŞMİŞ SUPERTREND STRATEJİSİ ! BU AL-SAT SİSTEMİ İLE KAYBETMEK ÇOK ZOR !",
+"tarih": "18 Eki 2025",
+"izlenme": "5.615 görüntüleme",
+"sure": "16:50",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_supertrend"
+]
+},
+{
+"id": "fqj_9BsusWk",
+"baslik": "BÜTÜN Al-Sat Tecrübemden Sonra, Şimdiye Kadar Bulduğum En Doğru Heikin Ashi Stratejisi !",
+"tarih": "28 Oca 2026",
+"izlenme": "6.109 görüntüleme",
+"sure": "16:06",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_heikin"
+]
+},
+{
+"id": "-kdgFP11SC0",
+"baslik": "ÜCRETSİZ OTOMATİK AL-SAT SİNYALİ VEREN TRADINGVIEW İNDİKATÖRÜ ! (Wavetrend Oscillator)",
+"tarih": "19 Ara 2025",
+"izlenme": "3.507 görüntüleme",
+"sure": "0:57",
+"gostergeler": [
+"WaveTrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": [
+"k_wavetrend"
+]
+},
+{
+"id": "DfYbHi85yIM",
+"baslik": "Sadece Doğru Sinyal Veren Al-Sat Stratejisi! | Otomatik Sistemle %95 Başarı (Heikin Ashi Tabanlı)",
+"tarih": "28 Haz 2025",
+"izlenme": "7.217 görüntüleme",
+"sure": "17:11",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"…Al-Sat Stratejisi! | Otomatik Sistemle %95 Başarı (Heikin Ashi Tabanlı)"
+],
+"bolum": 0,
+"strateji": [
+"k_heikin"
+]
+},
+{
+"id": "rdCWPEUyoQA",
+"baslik": "Milyoner Trader’ın Gizli Al-Sat Sistemi! (TradingView Ücretsiz İndikatör Stratejisi)",
+"tarih": "27 May 2026",
+"izlenme": "6.175 görüntüleme",
+"sure": "15:36",
+"gostergeler": [
+"Bollinger",
+"Hacim",
+"Momentum",
+"RSI",
+"Range Filter",
+"WaveTrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "xO_euOtAOnc",
+"baslik": "ÜCRETSİZ İNDİKATÖRLER İLE MÜKEMMEL AL SAT SİSTEMİ KURMAK ! ÖZEL KODLARI İLE KAZANDIRAN STRATEJİ !",
+"tarih": "30 Haz 2021",
+"izlenme": "48.096 görüntüleme",
+"sure": "32:18",
+"gostergeler": [
+"ADX",
+"ATR",
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [
+"Envelope - Stokastik RSI - ADX - ATR"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "uNhboNeWHGo",
+"baslik": "Piyasa Okuyan Ücretsiz TradingView Al-Sat Sistemi ( Herkes Kullanabilir )",
+"tarih": "3 Haz 2026",
+"izlenme": "2.752 görüntüleme",
+"sure": "8:05",
+"gostergeler": [
+"ADX",
+"Hareketli Ortalama",
+"Hull MA",
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "Ma_jq4T5khQ",
+"baslik": "TradingView’da Bulduğum En İyi Ücretsiz Sistem! (Hareket Başlamadan Sinyal Veriyor)",
+"tarih": "18 Nis 2026",
+"izlenme": "4.550 görüntüleme",
+"sure": "23:41",
+"gostergeler": [
+"Destek/Direnç",
+"Pivot",
+"RSI",
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"4 saat"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "gM-CbU_K38w",
+"baslik": "10$ KASA ile 10.000$ HEDEF ! DİRENÇ, TREND, FİBONACCİ SEVİYESİYLE İŞLEM AÇTIM ! #9",
+"tarih": "22 Eyl 2026",
+"izlenme": "5.929 görüntüleme",
+"sure": "10:52",
+"gostergeler": [
+"Destek/Direnç",
+"Fibonacci",
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 11,
+"strateji": []
+},
+{
+"id": "fg0usNkBlSQ",
+"baslik": "Yapay Zeka Destekli Al-Sat Sinyalleri Üreten En İyi İndikatör ile Strateji Oluşturduk",
+"tarih": "26 Ağu 2026",
+"izlenme": "10.223 görüntüleme",
+"sure": "10:23",
+"gostergeler": [
+"Destek/Direnç",
+"Lux / AI",
+"QQE"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 18,
+"strateji": []
+},
+{
+"id": "gL9FNkviU4M",
+"baslik": "TradingView’de Büyük Hareketleri Bu Stratejiyle Buluyorum ( YENİ KEŞFETTİM )",
+"tarih": "20 Tem 2026",
+"izlenme": "4.507 görüntüleme",
+"sure": "24:00",
+"gostergeler": [
+"Formasyon",
+"Market Structure",
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"1 saat"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "mFhU5aaYtP4",
+"baslik": "ŞAŞIRTICI TRADİNGVİEW AL-SAT İNDİKATÖRÜ : KRİPTO - FOREX için EN İYİ 1-15 DAKİKA AL-SAT STRATEJİLERİ",
+"tarih": "6 Nis 2022",
+"izlenme": "74.595 görüntüleme",
+"sure": "20:48",
+"gostergeler": [
+"Bollinger",
+"RSI",
+"Uyumsuzluk"
+],
+"indikator_ismi": [
+"McDonald's Pattern - Bollinger Bantları - rsi divergence [ TORYS ]"
+],
+"zaman_dilimi": [
+"15 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "VWr2q3RBksI",
+"baslik": "KEŞFEDİLMEMİŞ ÇOK KAZANDIRAN AL-SAT STRATEJİSİ ! GİZLİ İNDİKATÖRÜN SONUÇLARI İNANILMAZ !",
+"tarih": "17 Kas 2021",
+"izlenme": "28.168 görüntüleme",
+"sure": "22:22",
+"gostergeler": [
+"MACD",
+"Uyumsuzluk",
+"Williams %R"
+],
+"indikator_ismi": [
+"Williams Fractals - MACD Divergence"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "LEQ0qqhTS2o",
+"baslik": "ALTCOİNLERDEN GÜNLÜK KAZANÇ SAĞLAMAK için AL-SAT STRATEJİSİ! 3 İNDİKATÖR ile MUAZZAM BAŞARILI TAKTİK",
+"tarih": "1 Ara 2021",
+"izlenme": "26.848 görüntüleme",
+"sure": "20:43",
+"gostergeler": [
+"MACD",
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [
+"DC - Stokastik RSI - MACD"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "lhJ_YIhfePM",
+"baslik": "Hangisini Seçersin? Ters Omuz Baş Omuz+RSI+MACD ile al-sat #teknikanaliz #formasyon #tradingview",
+"tarih": "17 Şub 2025",
+"izlenme": "2.629 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"MACD",
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "KKkZK2QbZ3A",
+"baslik": "Alır mısın? Satar Mısın? Wavetrend Oscillator vs Stoch RSI #alsatstrateji #teknikanaliz #indikatör",
+"tarih": "17 Oca 2025",
+"izlenme": "7.196 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"RSI",
+"Stokastik RSI",
+"WaveTrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "Qva1CYYV9fk",
+"baslik": "Alır mısın? Satar Mısın? İkili Tepe Formasyonu + RSI + MACD #alsatstrateji #teknikanaliz #analiz",
+"tarih": "16 Oca 2025",
+"izlenme": "1.354 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"MACD",
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "1f9vrmUhziY",
+"baslik": "BU 4 İNDİKATÖR BİRLEŞİNCE DİPLERİ YAKALIYOR! Yeni Tradingview İndikatör Stratejisi",
+"tarih": "25 Haz 2026",
+"izlenme": "4.753 görüntüleme",
+"sure": "8:57",
+"gostergeler": [
+"UT Bot",
+"WaveTrend",
+"Williams %R"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"15 dakika",
+"5 dakika"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "-hYf45I1yvA",
+"baslik": "TradingView'da Böyle Strateji Görmedim! (%85+ Başarı Oranı)",
+"tarih": "28 Haz 2026",
+"izlenme": "9.354 görüntüleme",
+"sure": "17:17",
+"gostergeler": [
+"MACD",
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"…radingView'da Böyle Strateji Görmedim! (%85+ Başarı Oranı)"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "nH3wTZ2QbP4",
+"baslik": "GELMİŞ GEÇMİŞ EN DOĞRU SİNYALLERİ VEREN SUPERTREND+RSI+HEIKIN ASHI STRATEJİSİ ! İNANILMAZ İNDİKATÖR!",
+"tarih": "16 Eki 2024",
+"izlenme": "6.956 görüntüleme",
+"sure": "10:03",
+"gostergeler": [
+"Heikin Ashi",
+"RSI",
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "8gidwDG9gaw",
+"baslik": "KAZANMA ORANI ÇOK YÜKSEK GİZLİ STRATEJİ ! BOLLİNGER + GİZLİ İNDİKATÖR ile EN İYİ AL SAT SİNYALLERİ",
+"tarih": "20 Kas 2021",
+"izlenme": "17.044 görüntüleme",
+"sure": "17:24",
+"gostergeler": [
+"Bollinger",
+"MACD",
+"Supertrend"
+],
+"indikator_ismi": [
+"Bollinger Bantları - MT4 MACD - Supertrend"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "Oo54W9cZAAo",
+"baslik": "Kendi Stratejim VIP ile GENEL PİYASA ANALİZİ ! Destek-Direnç, Fibonacci, Formasyon Stratejilerim",
+"tarih": "21 Şub 2025",
+"izlenme": "1.537 görüntüleme",
+"sure": "15:34",
+"gostergeler": [
+"Destek/Direnç",
+"Fibonacci",
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "R6Do69-h6jA",
+"baslik": "15 DAKİKADA HAYATINIZI DEĞİŞTİRECEK AL-SAT STRATEJİSİ ! ALTCOİNLERDE EN DİP ve EN TEPEDE SİNYAL AL !",
+"tarih": "9 Şub 2022",
+"izlenme": "8.326 görüntüleme",
+"sure": "15:45",
+"gostergeler": [
+"MACD",
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [
+"RSI Band - Stokastik RSI - MACD"
+],
+"zaman_dilimi": [
+"15 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "-3ISoQr1nyQ",
+"baslik": "Beklediğiniz Büyük İndirim: Katıl Sistemlerimde KISA SÜRELİ İndirim Başladı!",
+"tarih": "2 May 2026",
+"izlenme": "3.169 görüntüleme",
+"sure": "3:50",
+"gostergeler": [
+"Fibonacci",
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "9WUWphe-vLs",
+"baslik": "EN İYİ SİSTEMİMİ ve TÜM Al-Sat Taktiklerimi Öğrenin ( 8 Yıllık Tecrübem Kendi Stratejim ULTRA )",
+"tarih": "8 Oca 2026",
+"izlenme": "6.379 görüntüleme",
+"sure": "4:22",
+"gostergeler": [
+"Fibonacci",
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ofFf8IXCgf4",
+"baslik": "Otomatik Çizim İndikatörü ile Mükemmel Al-Sat Stratejisi - EN GÜÇLÜ SEVİYELERİ BUL",
+"tarih": "12 Eyl 2026",
+"izlenme": "8.202 görüntüleme",
+"sure": "7:06",
+"gostergeler": [
+"Destek/Direnç",
+"Trend çizgisi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 9,
+"strateji": []
+},
+{
+"id": "lkgNWj1l7Gk",
+"baslik": "Balinaların Sırrı BU İNDİKATÖR ! Fiyatları Önceden Görebilen İndikatörle Al-Sat Sistemi Kurdum",
+"tarih": "9 Eyl 2026",
+"izlenme": "7.214 görüntüleme",
+"sure": "8:55",
+"gostergeler": [
+"Lux / AI",
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 11,
+"strateji": []
+},
+{
+"id": "j_awA049U0k",
+"baslik": "TradingView’da Gerçek ve Sahte Sinyalleri Ayıran Strateji",
+"tarih": "15 Tem 2026",
+"izlenme": "3.263 görüntüleme",
+"sure": "14:44",
+"gostergeler": [
+"EMA",
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "L8ejc-hFFLQ",
+"baslik": "%99 AL SAT SİNYALİ VEREN KAZANDIRAN İNDİKATÖR ALTCOİN TRADE YAP PARA KAZAN!",
+"tarih": "19 May 2021 tarihinde yayınlandı",
+"izlenme": "66.449 görüntüleme",
+"sure": "11:56",
+"gostergeler": [
+"RSI",
+"Uyumsuzluk"
+],
+"indikator_ismi": [
+"Iraksama Göstergesi ( RSI - Negatif Uyumsuzluk Sinyali )"
+],
+"zaman_dilimi": [
+"0 saat",
+"1 DAKİKA"
+],
+"iddialar": [
+"%99 AL SAT SİNYALİ VEREN KAZANDIRAN İNDİKAT…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "3owzcIuylu4",
+"baslik": "DEĞERİ 1000$ OLAN STRATEJİYİ ÜCRETSİZ PAYLAŞIYORUM ! BU AL-SAT SİSTEMİ ile KÂR YÜZDENİZİ ARTTIRIN",
+"tarih": "27 Ara 2021",
+"izlenme": "57.352 görüntüleme",
+"sure": "20:54",
+"gostergeler": [
+"Hareketli Ortalama",
+"Supertrend"
+],
+"indikator_ismi": [
+"Supertrend - Ma Emperor - Open Close Cross"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "9rejKerZZ0o",
+"baslik": "%100 DOĞRU ZAMANDA TREND BULUCU SİNYALLERİYLE ÇOK ETKİLİ TRADİNGVİEW AL SAT SİNYALİ İNDİKATÖRÜ !",
+"tarih": "15 Ara 2021",
+"izlenme": "35.957 görüntüleme",
+"sure": "18:40",
+"gostergeler": [
+"Chandelier Exit",
+"MFI"
+],
+"indikator_ismi": [
+"Chandelier Exit - MFI"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"%100 DOĞRU ZAMANDA TREND BULUCU SİNYALLERİYL…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "DW6Gpe_ZEYA",
+"baslik": "PARANI 10X YAPACAK HARİKA AL SAT SİSTEMİ KURMAK ! BU STRATEJİ ile KRİPTO PARALARDA AL-SAT PARA KAZAN",
+"tarih": "21 Ağu 2021",
+"izlenme": "35.916 görüntüleme",
+"sure": "20:35",
+"gostergeler": [
+"Bollinger",
+"Heikin Ashi"
+],
+"indikator_ismi": [
+"Bollinger Bantları"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "RZs8dG8bY98",
+"baslik": "%99 DOĞRU SİNYAL VEREN İNDİKATÖR  ! 8 DAKİKADA PARA KAZANDIRAN AL-SAT SİSTEMİ ile AL-SAT PARA KAZAN",
+"tarih": "30 Nis 2022",
+"izlenme": "29.441 görüntüleme",
+"sure": "8:34",
+"gostergeler": [
+"Chandelier Exit",
+"RSI"
+],
+"indikator_ismi": [
+"RSI - RSI - CHANDELİER EXİT"
+],
+"zaman_dilimi": [
+"8 DAKİKA"
+],
+"iddialar": [
+"%99 DOĞRU SİNYAL VEREN İNDİKATÖR  ! 8 DAKİK…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "0k26Gi5neBo",
+"baslik": "KAZANAN bir TRADER'IN AL-SAT TAKTİĞİ SIRRI ! BU STRATEJİ ile ALTCOİNLERDEN YÜKSEK KAZANÇ ELDE ET !",
+"tarih": "2 Mar 2022",
+"izlenme": "28.702 görüntüleme",
+"sure": "18:15",
+"gostergeler": [
+"Hacim",
+"Uyumsuzluk"
+],
+"indikator_ismi": [
+"Divergence For Many Indicator v4 - Gerçek Güç Göstergesi - 2EMA - Hacim"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "M9S9MiEx7Ng",
+"baslik": "ZENGİN EDEN %100'LÜK  AL SAT STRATEJİSİ ! EN İYİ SİSTEMLERDEN ! HAYATINIZ DEĞİŞECEK ! ! 20.000 ÖZEL",
+"tarih": "30 Eki 2021",
+"izlenme": "25.109 görüntüleme",
+"sure": "25:46",
+"gostergeler": [
+"QQE",
+"Supertrend"
+],
+"indikator_ismi": [
+"Supertrend - Harsi - QQE Mod"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"ZENGİN EDEN %100'LÜK  AL SAT STRATEJİSİ ! EN İYİ SİSTEML…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "0VhkrvRwrLo",
+"baslik": "1 DAKİKADA ZENGİN EDECEK AL-SAT SİNYALİ VEREN İNDİKATÖR SİSTEMİ ! HATALI SİNYAL YOK !",
+"tarih": "29 Oca 2022",
+"izlenme": "24.494 görüntüleme",
+"sure": "26:24",
+"gostergeler": [
+"Bollinger",
+"MACD"
+],
+"indikator_ismi": [
+"Normalized MACD - Bollinger Bantları"
+],
+"zaman_dilimi": [
+"1 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "RP8KWq-hlDg",
+"baslik": "KISA ZAMANDA ÇOK KAZANDIRAN AL-SAT STRATEJİSİ! EN İYİ HAREKETLİ ORTALAMA AL SAT TAKTİĞİYLE PARAKAZAN",
+"tarih": "24 Kas 2021",
+"izlenme": "24.321 görüntüleme",
+"sure": "20:04",
+"gostergeler": [
+"Hareketli Ortalama",
+"Supertrend"
+],
+"indikator_ismi": [
+"Supertrend - Madrid Ribbon - GMMA"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "FEuidncLk4E",
+"baslik": "EN İYİ AL SİNYALİ VEREN İNDİKATÖRLERDEN! ALTCOİN-KRİPTO PARA ÖZEL KODLA STRATEJİ YAPARAK PARA KAZAN!",
+"tarih": "5 Haz 2021",
+"izlenme": "23.747 görüntüleme",
+"sure": "21:28",
+"gostergeler": [
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [
+"Stokastik RSI ( Stochrsi )"
+],
+"zaman_dilimi": [
+"1 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "qP1vAy6XXQ4",
+"baslik": "Gizli %99 Doğru Scalping Al-Sat Stratejisi : Forex - Kripto için 5 dakikalık indikatör stratejisi",
+"tarih": "23 Nis 2022",
+"izlenme": "21.157 görüntüleme",
+"sure": "9:31",
+"gostergeler": [
+"EMA",
+"RSI"
+],
+"indikator_ismi": [
+"EMA 25  - RSI 100 - RSI 25"
+],
+"zaman_dilimi": [
+"5 dakika"
+],
+"iddialar": [
+"Gizli %99 Doğru Scalping Al-Sat Stratejisi : Fore…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "Dwz4PNr7NDk",
+"baslik": "ZENGİN EDEN AL SAT SİSTEMİ KURMAK ! 2 İNDİKATÖRÜ BİRLEŞTİR ve ALTCOİNLERDEN RİSKSİZ PARA KAZAN !",
+"tarih": "1 Eyl 2021",
+"izlenme": "20.969 görüntüleme",
+"sure": "22:34",
+"gostergeler": [
+"Bollinger",
+"Fibonacci"
+],
+"indikator_ismi": [
+"Fibonacci Bollinger Bands - Money Miner"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "nzLixCWVtY8",
+"baslik": "KISA SÜREDE %99 DOĞRU SİNYALLERİYLE ÇOK KAZANDIRAN AL-SAT TAKTİK ve STRATEJİSİ ! KESİNLİKLE ÖĞRENİN!",
+"tarih": "26 Mar 2022",
+"izlenme": "20.788 görüntüleme",
+"sure": "19:15",
+"gostergeler": [
+"Hareketli Ortalama",
+"MACD"
+],
+"indikator_ismi": [
+"IDEAL BB MA - MACD CUSTOM INDICATOR"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"KISA SÜREDE %99 DOĞRU SİNYALLERİYLE ÇOK KAZANDIRAN AL-S…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "0h44KrROgoc",
+"baslik": "EN ÇOK KAZANDIRAN AL SAT STRATEJİLERİNDEN ! BU STRATEJİ ile DİPTE AL TEPEDE SAT ve PARA KAZAN !",
+"tarih": "23 Eki 2021",
+"izlenme": "19.385 görüntüleme",
+"sure": "23:42",
+"gostergeler": [
+"RSI",
+"Williams %R"
+],
+"indikator_ismi": [
+"Williams %R - RSI"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "haq3DevObh8",
+"baslik": "PUMP'LARI ÖN GÖREN SİSTEM ! KISA SÜREDE ÇOK KAZANDIRAN PROFESYONEL AL-SAT STRATEJİSİ ve ÖZEL KODLARI",
+"tarih": "15 Oca 2022",
+"izlenme": "18.564 görüntüleme",
+"sure": "22:09",
+"gostergeler": [
+"RSI",
+"Supertrend"
+],
+"indikator_ismi": [
+"Rsi Histoalert Strategy - Supertrend"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "-LhxnMJaxAo",
+"baslik": "ÜCRETSİZ ve KUSURSUZ AL-SAT SİSTEMİ ! 6 AYLIK BACKTESTTE MUAZZAM BAŞARILI SİSTEM ile PARA KAZAN !",
+"tarih": "6 Kas 2021",
+"izlenme": "18.374 görüntüleme",
+"sure": "27:15",
+"gostergeler": [
+"RSI",
+"Stokastik"
+],
+"indikator_ismi": [
+"Stochastic Slow - Slow RSI"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "AnW37Jr8mcE",
+"baslik": "MAAŞ ALIR gibi KAZANÇ SAĞLATAN AL-SAT İNDİKATÖRÜ ! BU STRATEJİ ile EN DİP ve EN TEPEYİ KOLAYCA BUL !",
+"tarih": "11 May 2022",
+"izlenme": "18.257 görüntüleme",
+"sure": "14:47",
+"gostergeler": [
+"MACD",
+"RSI"
+],
+"indikator_ismi": [
+"Macd Custom - Rsi - Bjorgum Superscript"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "P0zMVqN-OzQ",
+"baslik": "GELMİŞ GEÇMİŞ EN İYİ TREND ÖN GÖRÜCÜ AL-SAT SİSTEMLERİNDEN !İZLEYİCİMİZDEN GELEN %90 BAŞARILI SİSTEM",
+"tarih": "30 Mar 2022",
+"izlenme": "17.682 görüntüleme",
+"sure": "17:17",
+"gostergeler": [
+"Momentum",
+"Squeeze Momentum"
+],
+"indikator_ismi": [
+"squeeze momentum indicator - kaufman - johny's trend's"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"…AT SİSTEMLERİNDEN !İZLEYİCİMİZDEN GELEN %90 BAŞARILI SİSTEM"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "3b_6q_PB6tk",
+"baslik": "HEM AL HEM SAT SİNYALLERİ ile ÇOK KAZANDIRAN AL SAT TAKTİĞİ ! EN BÜYÜK DÜŞÜŞLERİ ÖN GÖRÜYOR !!",
+"tarih": "2 Eki 2021",
+"izlenme": "17.496 görüntüleme",
+"sure": "23:11",
+"gostergeler": [
+"CCI",
+"Half Trend"
+],
+"indikator_ismi": [
+"Half Trend - CCI"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "7eXHZ7xz9TI",
+"baslik": "Hangisi? Yükselen Takoz Formasyonu ve Trend Çizgisi ile al-sat #teknikanaliz #formasyon #tradingview",
+"tarih": "20 Şub 2025",
+"izlenme": "3.069 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"Trend çizgisi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "w6GD2odqI7I",
+"baslik": "Alır mısın? Satar Mısın? İkili Dip ve Supertrend ile al-sat #teknikanaliz #formasyon #tradingview",
+"tarih": "13 Şub 2025",
+"izlenme": "3.771 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "50uCQ6fcuNE",
+"baslik": "Alır mıydın Satar mıydın? İkili Dip Formasyonu + MACD #teknikanaliz #indikatör #tradingview",
+"tarih": "30 Oca 2025",
+"izlenme": "1.519 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "zbkhQdhQ4LM",
+"baslik": "Alır mısın? Satar Mısın? Alçalan Takoz Formasyonu ve MACD  #alsatstrateji #teknikanaliz",
+"tarih": "9 Oca 2025",
+"izlenme": "1.703 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "1EG5OQ7wyig",
+"baslik": "Alır mısın? Satar Mısın? Supertrend ve Yükselen Takoz Formasyonu  #alsatstrateji #teknikanaliz",
+"tarih": "8 Oca 2025",
+"izlenme": "3.265 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ZtuRm01cIIk",
+"baslik": "Alır mısın? Satar Mısın? Boğa Flaması ve Hareketli Ortalamalar #kripto #alsatstrateji #teknikanaliz",
+"tarih": "6 Oca 2025",
+"izlenme": "1.999 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"Hareketli Ortalama"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "q0EK9_q7a3A",
+"baslik": "Alır mısın? Satar Mısın? Omuz Baş Omuz Formasyonu + Fibonacci #alsat  #borsa #kripto",
+"tarih": "26 Ara 2024",
+"izlenme": "2.510 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Fibonacci",
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "kBCjinI9238",
+"baslik": "Alır mısın? Satar mısın? Üçlü Dip Formasyonu ve Fibonacci #borsa #hisse #analiz",
+"tarih": "6 Ara 2024",
+"izlenme": "2.130 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Fibonacci",
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "0ZKlHRsO88Y",
+"baslik": "Alır mısın? Satar Mısın? Boğa Flaması Formasyonu + MACD Al-Sat Stratejisi #trading #borsa #kripto",
+"tarih": "28 Kas 2024",
+"izlenme": "4.918 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon",
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "I-BLpdepcv0",
+"baslik": "EN İYİ İNDİKATÖR ile AL- SAT SİSTEMİ KURUYORUZ ! EN KOLAY STOKASTIK RSI STRATEJİSİ !",
+"tarih": "9 Haz 2023",
+"izlenme": "12.957 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"RSI",
+"Stokastik RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "NXrbtKSNWoM",
+"baslik": "%99 AL SAT SİNYALİ VEREN ÇOK KAZANDIRAN RSI DIVERGENCE İNDİKATÖRÜ #shorts #alsat #indikatör",
+"tarih": "7 Nis 2023",
+"izlenme": "46.702 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"RSI",
+"Uyumsuzluk"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"%99 AL SAT SİNYALİ VEREN ÇOK KAZANDIRAN RSI…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "DCenTJBVJp4",
+"baslik": "SADECE RSI İNDİKATÖRÜ ile HARİKA AL-SAT STRATEJİSİ ! DESTEK, DİRENÇ + RSI TAKTİĞİ ! #indikatör #btc",
+"tarih": "7 Oca 2024",
+"izlenme": "8.661 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Destek/Direnç",
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "RB9nF28g_U8",
+"baslik": "TradingView’ı Sallayan Yapay Zeka Destekli Ücretsiz İndikatör",
+"tarih": "23 Haz 2026",
+"izlenme": "3.429 görüntüleme",
+"sure": "0:53",
+"gostergeler": [
+"Destek/Direnç",
+"Lux / AI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "BI-egdh_gNI",
+"baslik": "Bir İşçiyi Dünyaca Tanınan Bir Trader'a Dönüştüren Al-Sat Stratejisi",
+"tarih": "4 Şub 2026",
+"izlenme": "8.966 görüntüleme",
+"sure": "20:25",
+"gostergeler": [
+"Formasyon",
+"Order Block"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "DQZcbPvjnpM",
+"baslik": "2 İNDİKATÖR İLE AL-SAT SİNYALİ ALMAK! AL-SAT SİNYALİ VEREN İNDİKATÖRLER İLE TRADE YAP VE PARA KAZAN!",
+"tarih": "21 Haz 2021",
+"izlenme": "14.083 görüntüleme",
+"sure": "13:49",
+"gostergeler": [
+"ATR",
+"EMA"
+],
+"indikator_ismi": [
+"ATR - EMA (20)"
+],
+"zaman_dilimi": [
+"1 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "djgFKGpMGIw",
+"baslik": "TÜM ZAMAN DİLİMLERİNDE ÇALIŞAN AL SAT STRATEJİSİ ile GÜÇLÜ AL ve SAT SİNYALİ ÜRETEREK PARA KAZAN !",
+"tarih": "8 Ara 2021",
+"izlenme": "15.915 görüntüleme",
+"sure": "20:20",
+"gostergeler": [
+"EMA",
+"MACD"
+],
+"indikator_ismi": [
+"EMA Guppy - MACD"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "fNxGP6J8ei0",
+"baslik": "BU STRATEJİYİ SAKIN KAÇIRMAYIN ! HEİKİNİN ASHİ + SUPERTREND ile ÇOK YÜKSEK KAZANÇLI AL-SAT TAKTİĞİ !",
+"tarih": "26 Oca 2022",
+"izlenme": "13.119 görüntüleme",
+"sure": "18:30",
+"gostergeler": [
+"Heikin Ashi",
+"Supertrend"
+],
+"indikator_ismi": [
+"Supertrend - Smoothed Heiken Ashi Candles"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "hzm73h-Ilb4",
+"baslik": "YENİ YILDA SİZE PARA KAZANDIRACAK 3 İNDİKATÖR SİSTEMİ ! İZLEYİCİMİZDEN GELEN ÇOK BAŞARILI STRATEJİ !",
+"tarih": "1 Oca 2023",
+"izlenme": "6.384 görüntüleme",
+"sure": "17:21",
+"gostergeler": [
+"EMA",
+"MACD"
+],
+"indikator_ismi": [
+"MACD - EMA - TraderXO"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "4urGBhwg_uY",
+"baslik": "AL-SAT SİNYALLERİYLE KAZANDIRAN SUPERTREND STRATEJİSİ ! 2 İNDİKATÖR ve ÖZEL KODLARIYLA PARA KAZAN !",
+"tarih": "4 Eyl 2021",
+"izlenme": "11.758 görüntüleme",
+"sure": "18:53",
+"gostergeler": [
+"EMA",
+"Supertrend"
+],
+"indikator_ismi": [
+"Supertrend - 200 EMA"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "9DTGSm8kTHI",
+"baslik": "AL SİNYALİ, SAT SİNYALİ VE STOP LOSS NOKTASI NET BELLİ OLAN BOLLİNGER+RSI TRADINGVIEW İNDİKATÖRÜ !",
+"tarih": "23 Tem 2024",
+"izlenme": "2.170 görüntüleme",
+"sure": "0:59",
+"gostergeler": [
+"Bollinger",
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ze2Z5Q1I2wg",
+"baslik": "ZENGİN EDECEK TRADINGVIEW AL-SAT İNDİKATÖRÜ !!! SUPERTREND + HEIKIN ASHI = %100 BAŞARILI SONUÇ !",
+"tarih": "1 Şub 2023",
+"izlenme": "12.648 görüntüleme",
+"sure": "15:29",
+"gostergeler": [
+"Heikin Ashi",
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"…DİKATÖRÜ !!! SUPERTREND + HEIKIN ASHI = %100 BAŞARILI SONUÇ !"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "7ZXFFXLnX8k",
+"baslik": "KAZANDIRAN HACİM STRATEJİSİ ! DAKİKALIK GRAFİKTE BU İNDİKATÖR ile AL-SAT yap PARA KAZAN !",
+"tarih": "23 Tem 2021",
+"izlenme": "12.161 görüntüleme",
+"sure": "17:07",
+"gostergeler": [
+"Hacim",
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "_VCr8P4MW2k",
+"baslik": "Yapay Zeka'dan Sadece Doğru Sinyaller Veren, Benim Yerime İşlem Açan Al-Sat Sistemi İstedim (VERDİ)",
+"tarih": "6 May 2026",
+"izlenme": "5.298 görüntüleme",
+"sure": "16:04",
+"gostergeler": [
+"Destek/Direnç",
+"Lux / AI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"15dk",
+"5dk"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "KvpSn5ZXHkY",
+"baslik": "HER GÜN PARA KAZANDIRAN AL SAT SİNYALİ VEREN İNDİKATÖR ! BASİTCE KUR ve AL SİNYALLERİNİ YAKALA !",
+"tarih": "10 Ağu 2021",
+"izlenme": "14.719 görüntüleme",
+"sure": "22:07",
+"gostergeler": [
+"Pivot",
+"Supertrend"
+],
+"indikator_ismi": [
+"Pivot Point Supertrend"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "hdSa7zodd0E",
+"baslik": "ALTCOİNLERDE %90 BAŞARI ORANI! AL ve SAT SİNYALLERİYLE EN ÇOK KAZANDIRAN STRATEJİLERDEN !",
+"tarih": "25 Ara 2021",
+"izlenme": "11.637 görüntüleme",
+"sure": "9:04",
+"gostergeler": [
+"Heikin Ashi",
+"QQE"
+],
+"indikator_ismi": [
+"QQE Signals"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"ALTCOİNLERDE %90 BAŞARI ORANI! AL ve SAT SİNYALLERİYLE E…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ROe9RAWsf8o",
+"baslik": "AL SİNYALİ, SAT SİNYALİ ve STOP LOSS NOKTASI %100 BELLİ OLAN BOLLİNGER+RSI TRADINGVIEW İNDİKATÖRÜ !!",
+"tarih": "2 Eyl 2023",
+"izlenme": "10.255 görüntüleme",
+"sure": "14:32",
+"gostergeler": [
+"Bollinger",
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"…NYALİ, SAT SİNYALİ ve STOP LOSS NOKTASI %100 BELLİ OLAN BOLLİNGER+RSI TRADINGVIEW İN…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "aQtwZHmN6MU",
+"baslik": "Her Piyasada En Güçlü Al-Sat Sinyallerini Bu Stratejisi ile Tespit Et! Olağanüstü Al-Sat Sinyalleri",
+"tarih": "12 Mar 2025",
+"izlenme": "5.898 görüntüleme",
+"sure": "20:42",
+"gostergeler": [
+"Bollinger",
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "uxtPLxaL2ig",
+"baslik": "ALTCOİNLERDE SERVET DEĞERİNDE AL-SAT STRATEJİSİ ! SAATLİK ve DAKİKALIK GRAFİKLERDE PARA KAZAN !",
+"tarih": "11 Ara 2021",
+"izlenme": "14.835 görüntüleme",
+"sure": "15:55",
+"gostergeler": [
+"Half Trend",
+"Supertrend"
+],
+"indikator_ismi": [
+"HalfTrend - SuperTrend"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "pLjeAtwau8k",
+"baslik": "GÜNLÜK KAZANÇ için HARİKA AL-SAT STRATEJİSİ ! BU İNDİKATÖR SİSTEMİ İLE ALTCOİNLERDEN PARA KAZAN !",
+"tarih": "10 Oca 2022",
+"izlenme": "8.262 görüntüleme",
+"sure": "19:12",
+"gostergeler": [
+"Hull MA",
+"QQE"
+],
+"indikator_ismi": [
+"QQE MOD - HULL SUİTE - FOLLOW LINE INDICATOR"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "Swe_Wvr7Wic",
+"baslik": "EN DOĞRU ZAMANDA AL-SAT SİNYALİ VEREN İNANILMAZ TRADİNGVİEW İNDİKATÖR SİSTEMİ !",
+"tarih": "11 Haz 2022",
+"izlenme": "6.964 görüntüleme",
+"sure": "17:11",
+"gostergeler": [
+"Hull MA",
+"QQE"
+],
+"indikator_ismi": [
+"QQE MOD - Hull Suite"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "rvartpO81EM",
+"baslik": "2026’da TradingView’da İhtiyacınız Olan TEK Hareketli Ortalama Stratejisi!",
+"tarih": "3 Kas 2026",
+"izlenme": "3.372 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Hareketli Ortalama"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "FqSCfvIMzB4",
+"baslik": "MACD'yi Herkesten Farklı Kullanın ! Forex & Kripto Stratejisi",
+"tarih": "23 Eki 2026",
+"izlenme": "3.615 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "dcZtYnfb59Y",
+"baslik": "TradingView'da Gördüğüm En Güçlü Supertrend Stratejisi Olabilir!",
+"tarih": "21 Tem 2026",
+"izlenme": "3.056 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "1CmEYbQPxOg",
+"baslik": "EN BAŞARILI AL-SAT SİSTEMİM ve BENİ MİLYONER EDEN TÜM TAKTİKLERİM",
+"tarih": "1 Oca 2026",
+"izlenme": null,
+"sure": "1:33:52",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "SQIlg5-g2q8",
+"baslik": "Sıfırdan EV ALIYORUM Bölüm:3 | SANİYELER İÇİNDE GELEN FİYAT TEPKİSİNİ  ÖNCEDEN TESPİT ETTİK !",
+"tarih": "19 Mar 2026",
+"izlenme": "2.124 görüntüleme",
+"sure": "14:23",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "l6JtMpl19pE",
+"baslik": "Sıfırdan EV ALIYORUM Bölüm:5 | PUMP YAPACAK MUMU LONG SİNYALİYLE YAKALADIK MI?",
+"tarih": "24 Mar 2026",
+"izlenme": "2.203 görüntüleme",
+"sure": "14:48",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "W7zdnNjCx1A",
+"baslik": "Sıfırdan EV ALIYORUM Bölüm:6 | 2310$'lık İLK SHORT İŞLEMİMİZE GİRDİM !  NASIL SİNYAL ALDIM?",
+"tarih": "26 Mar 2026",
+"izlenme": "1.935 görüntüleme",
+"sure": "6:29",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "MfrgOQd4jiA",
+"baslik": "Sıfırdan EV ALIYORUM Bölüm:12 | Saniyelik Short İşlemi",
+"tarih": "11 May 2026",
+"izlenme": "1.792 görüntüleme",
+"sure": "4:06",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "RpYCOjhezCw",
+"baslik": "BU TRADİNGVİEW İNDİKATÖRÜ SİZE %99 KAZANÇ SAĞLATIYOR ! (SUPERTREND'TEN 10 KAT DAHA İY YENİ AYARLAR)",
+"tarih": "26 Ağu 2023",
+"izlenme": "30.422 görüntüleme",
+"sure": "31:45",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"BU TRADİNGVİEW İNDİKATÖRÜ SİZE %99 KAZANÇ SAĞLATIYOR ! (SUPERTREND'TEN 10…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "1DrTddl98nw",
+"baslik": "ALTCOİNLERDE YÜKSEK KAR ETTİREN STRATEJİ ! ÖZEL KODLARIYLA AL SAT SİNYALİ ÜRETEN İNDİKATÖR (KANITLI)",
+"tarih": "5 Tem 2021",
+"izlenme": "25.551 görüntüleme",
+"sure": "27:52",
+"gostergeler": [
+"Ichimoku"
+],
+"indikator_ismi": [
+"ichimoku cloud ( ichimoku bulutu )"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "uRTA6Aci-z8",
+"baslik": "AYLIK GELİR SAĞLATAN AL-SAT TAKTİĞİ ! EN İYİ İNDİKATÖR AYARLARIYLA ALTCOİNLERDEN PARA KAZAN !",
+"tarih": "14 Ağu 2021",
+"izlenme": "23.508 görüntüleme",
+"sure": "21:48",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [
+"Supertrend ( 3x )"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "c1QaIUSYFEA",
+"baslik": "%100 AL SAT SİNYALİ VEREN İNDİKATÖR ! Bu STRATEJİ ile HİSSE SENEDİ ve KRİPTO PARALARDAN GELİR SAĞLA",
+"tarih": "25 Ağu 2021",
+"izlenme": "23.498 görüntüleme",
+"sure": "17:08",
+"gostergeler": [
+"Keltner"
+],
+"indikator_ismi": [
+"ichi keltner"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"%100 AL SAT SİNYALİ VEREN İNDİKATÖR ! Bu STR…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "0SO_4x2lS7w",
+"baslik": "AL SAT SİNYALLERİNİ İNDİKATÖR KULLANMADAN KOLAYCA TESPİT ET ! Heikin Ashi ile AL- SAT STRATEJİSİ !",
+"tarih": "13 Tem 2021",
+"izlenme": "22.842 görüntüleme",
+"sure": "11:44",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "KlhDtKmTgwE",
+"baslik": "ALTCOİNLERDE ZENGİN EDECEK STRATEJİ! BU STRATEJİYE DİKKAT! X İNDİKATÖRÜ ile AL-SAT PARA KAZAN !",
+"tarih": "22 Ara 2021",
+"izlenme": "20.133 görüntüleme",
+"sure": "17:01",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [
+"Vumanchu - Supertrend"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "qUl8f_YvHaI",
+"baslik": "BORSA TARİHİNİN EN ÇOK KAZANDIRAN DİP ve TEPE BULUCU AL-SAT STRATEJİLERİNDEN BİRİ ARTIK SİZLERİN !",
+"tarih": "12 Mar 2022",
+"izlenme": "17.281 görüntüleme",
+"sure": "16:36",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [
+"TDIGM - RSI BOOM HUNTER PRO"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "MuFk1p8O2Jg",
+"baslik": "HER İŞLEMDE %100 KAZANDIRAN EN BAŞARILI DÜZENLİ GELİR STRATEJİM ! VIP ve PLUS AL-SAT SİSTEMLERİM",
+"tarih": "26 Ara 2024",
+"izlenme": null,
+"sure": "1:41:15",
+"gostergeler": [
+"Lux / AI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"HER İŞLEMDE %100 KAZANDIRAN EN BAŞARILI DÜZENLİ GELİR ST…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "f6_XIx-45VY",
+"baslik": "HİÇ PARA KAYBETTİRMEYEN FİBONACCİ STRATEJİM! (Sadece Üyelere Özel, Hiçbir Yerde Yok!)",
+"tarih": "17 Şub 2025",
+"izlenme": null,
+"sure": "20:15",
+"gostergeler": [
+"Fibonacci"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "VSlLOPu4HQ0",
+"baslik": "BALİNA TRADERLARIN GİZLİ TEKNİKLERİ! En Doğru Destek / Direnç / Trend Stratejisi",
+"tarih": "18 Şub 2025",
+"izlenme": null,
+"sure": "34:45",
+"gostergeler": [
+"Destek/Direnç"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "FM7DVjzgl4w",
+"baslik": "KENDİ STRATEJİM VIP GÜNCEL KURULUM AYARLARI",
+"tarih": "18 Haz 2025",
+"izlenme": null,
+"sure": "7:40",
+"gostergeler": [
+"Lux / AI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "yECRKwGos04",
+"baslik": "Alır mısın? Satar Mısın? RSI Uyumsuzluğu ile al-sat #teknikanaliz #rsi #tradingview",
+"tarih": "24 Şub 2025",
+"izlenme": "2.027 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ZIwtKbbF1HM",
+"baslik": "Alır mısın? Satar Mısın? Üçgen Formasyonu ile al-sat #teknikanaliz #formasyon #tradingview",
+"tarih": "10 Şub 2025",
+"izlenme": "2.008 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "NGuOSg5P8vk",
+"baslik": "Alır mısın? Satar Mısın? Düşen Takoz Formasyonu ile al-sat #teknikanaliz #formasyon #tradingview",
+"tarih": "6 Şub 2025",
+"izlenme": "4.477 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "pR3XuvurK8s",
+"baslik": "Alır mısın? Satar Mısın? RSI ile al-sat sinyali #teknikanaliz #indikatör #tradingview",
+"tarih": "3 Şub 2025",
+"izlenme": "1.909 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "J0kpArVRqP8",
+"baslik": "Alır mısın? Satar Mısın? Yükselen Kama Formasyonu #teknikanaliz #formasyon #tradingview",
+"tarih": "27 Oca 2025",
+"izlenme": "981 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "INB_du570lg",
+"baslik": "Alır mısın? Satar Mısın? Dikdörtgen Formasyonu #teknikanaliz #formasyon #tradingview",
+"tarih": "24 Oca 2025",
+"izlenme": "1.328 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ByypZROfwIM",
+"baslik": "Alır mısın? Satar Mısın? İkili Tepe Formasyonu #teknikanaliz #formasyon #tradingview",
+"tarih": "23 Oca 2025",
+"izlenme": "1.102 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "uxEr5F8XjQc",
+"baslik": "Alır mısın? Satar Mısın? Ayı Flaması Formasyonu #kripto #alsatstrateji #teknikanaliz",
+"tarih": "20 Oca 2025",
+"izlenme": "979 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "Xe35BZx-HXw",
+"baslik": "Alır mısın? Satar Mısın? Üçlü Dip Formasyonu  #alsatstrateji #teknikanaliz #analiz",
+"tarih": "13 Oca 2025",
+"izlenme": "1.382 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "YUsXId4lWqY",
+"baslik": "Alır mısın? Satar Mısın? İkili Tepe Formasyonu #borsa #kripto #indikatör",
+"tarih": "22 Ara 2024",
+"izlenme": "1.649 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "IqtZSjMEkiI",
+"baslik": "Alır mısın? Satar Mısın? Dikdörtgen Formasyonu ile Al-Sat Sinyali #borsa #hisse #analiz",
+"tarih": "17 Ara 2024",
+"izlenme": "1.393 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ssLuxdZ3Wdw",
+"baslik": "Alır mısın? Satar Mısın? Omuz Baş Omuz Formasyonu Stratejisi #trading #borsa #kripto",
+"tarih": "12 Ara 2024",
+"izlenme": "1.116 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "QZtmG-g4M3s",
+"baslik": "Alır mısın? Satar Mısın? Yükselen Bayrak Formasyonu Stratejisi #trading #borsa #kripto",
+"tarih": "2 Ara 2024",
+"izlenme": "1.873 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "z9D_9GoF_SI",
+"baslik": "HEIKIN ASHI MUM GRAFİKLERİ İLE AL-SAT SİNYALLERİ ÜRETMEK ! #bitcoin",
+"tarih": "5 Kas 2023",
+"izlenme": "10.611 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "E8TpsPICI2Q",
+"baslik": "%99 KAZANÇ İÇİN YENİ TRADINGVIEW İNDİKATÖRÜ ! SUPERTREND İNDİKATÖRÜNÜN EN DOĞRU AYARLARI ! #bitcoin",
+"tarih": "31 Eki 2023",
+"izlenme": "33.504 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"%99 KAZANÇ İÇİN YENİ TRADINGVIEW İNDİKATÖRÜ…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "AVD89NjRack",
+"baslik": "GELMİŞ GEÇMİŞ EN İYİ HEIKIN ASHI AL-SAT STRATEJİSİNİ ÜCRETSİZ KULLANIN ! #indikatör #bitcoin",
+"tarih": "30 Eki 2023",
+"izlenme": "7.089 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "SDJ0U5o9uDs",
+"baslik": "1 İNDİKATÖR ile HARİKA AL-SAT SİNYALİ OLUŞTURAN STRATEJİ ! ICHIMOKU  #kriptopara #kripto #bitcoin",
+"tarih": "12 Eyl 2023",
+"izlenme": "11.652 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Ichimoku"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "qABROFbp21U",
+"baslik": "KISA SÜREDE KAZANÇ İÇİN BU HAREKETLİ ORTALAMA AL-SAT STRATEJİSİ MÜKEMMEL ! #kriptopara #bitcoin",
+"tarih": "27 Ağu 2023",
+"izlenme": "14.327 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Hareketli Ortalama"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "UQw8ukKnTR0",
+"baslik": "ZENGİN EDECEK EN İYİ HEIKIN ASHI AL-SAT SİSTEMİNİ KURUYORUZ ! GÜÇLÜ AL - GÜÇLÜ SAT VEREN STRATEJİ",
+"tarih": "25 Haz 2023",
+"izlenme": "11.173 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "MjAcUuVNiE4",
+"baslik": "MACD İNDİKATÖRÜ İLE RİSKSİZ PARA KAZANMAK !!! 30 DAKİKALIKTA MÜKEMMEL AL-SAT STRATEJİSİ ! #indikatör",
+"tarih": "13 Haz 2023",
+"izlenme": "132.875 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"30 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "OahlEMEB9l8",
+"baslik": "1 SAATLİK İÇİN EN İYİ AL SAT SİNYALİ VEREN STRATEJİ ! SUPERTREND ile ÜST DÜZEY AL-SAT TAKTİĞİ",
+"tarih": "27 May 2023",
+"izlenme": "10.828 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"1 SAAT"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "YUKeMR9nFe0",
+"baslik": "EN DİPTE AL SİNYALİ VEREN İNDİKATÖR SİSTEMİYLE RSI KULLANARAK %99 NOKTA ATIŞI YAPIN ! #indikatör",
+"tarih": "26 May 2023",
+"izlenme": "67.901 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"…REN İNDİKATÖR SİSTEMİYLE RSI KULLANARAK %99 NOKTA ATIŞI YAPIN ! #indikatör"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "zWlAJ5dMwTg",
+"baslik": "Ücretsiz Otomatik Al-Sat Sinyali Veren TradingView İndikatörü! Wavetrend Oscillator Gizli Stratejisi",
+"tarih": "9 Eyl 2024",
+"izlenme": "5.058 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"WaveTrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "IrdU-D7A-II",
+"baslik": "EN DİP NOKTADAN ALIM YAPTIRAN DOĞRULANMIŞ MACD STRATEJİSİ! 2 İNDİKATÖRLE KÂR ORANINIZI YÜKSELTİN!",
+"tarih": "9 Ağu 2024",
+"izlenme": "1.977 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "YpNaIZgtVo0",
+"baslik": "Tradingview'daki EN İYİ SCALPING Stratejisi ! MACD'yi Herkesten Farklı Kullanın ! Forex & Kripto",
+"tarih": "18 Şub 2026",
+"izlenme": "4.587 görüntüleme",
+"sure": "21:38",
+"gostergeler": [
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "h-LPy2kHrpU",
+"baslik": "2 MACD İNDİKATÖRÜNÜ BİRLEŞTİREREK %100 ÇALIŞAN SCALPİNG AL-SAT SİSTEMİ KURDUK !!! SİZİ ŞAŞIRTACAK !",
+"tarih": "11 Nis 2024",
+"izlenme": "5.226 görüntüleme",
+"sure": "8:24",
+"gostergeler": [
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"2 MACD İNDİKATÖRÜNÜ BİRLEŞTİREREK %100 ÇALIŞAN SCALPİNG AL-SAT SİSTEMİ KURDUK…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "YUVtvA5UEjM",
+"baslik": "İhtiyacınız Olan TEK Tradingview Hareketli Ortalama ve Al-Sat Stratejisi - 2026 için",
+"tarih": "28 Şub 2026",
+"izlenme": "4.771 görüntüleme",
+"sure": "13:53",
+"gostergeler": [
+"Hareketli Ortalama"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ZV8EXyR-rGg",
+"baslik": "SIFIRDAN KENDİ İNDİKATÖRÜNÜ YAZ ! ChatGPT ile Tradingview'da İndikatör YAZMA ve BİRLEŞTİRME EĞİTİMİ",
+"tarih": "2 Kas 2024",
+"izlenme": "16.701 görüntüleme",
+"sure": "37:50",
+"gostergeler": [
+"Lux / AI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "BKu7N-lwjMM",
+"baslik": "TRADINGVIEW'ı DOMİNE EDİYOR !!! YAPAY ZEKANIN HAZIRLADIĞI %99 KAZANÇ ORANLI ÜCRETSİZ İNDİKATÖR !",
+"tarih": "27 Eyl 2025",
+"izlenme": "9.389 görüntüleme",
+"sure": "16:59",
+"gostergeler": [
+"Lux / AI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"…NE EDİYOR !!! YAPAY ZEKANIN HAZIRLADIĞI %99 KAZANÇ ORANLI ÜCRETSİZ İNDİKATÖR !"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "bJZv6gXGPBw",
+"baslik": "EN GÜÇLÜ AL-SAT SİNYALLERİNİ EMA STRATEJİSİ İLE TESPİT ET ! ÇOK KOLAY TRADINGVIEW AL SAT TAKTİĞİ !",
+"tarih": "19 Eki 2024",
+"izlenme": "5.205 görüntüleme",
+"sure": "16:17",
+"gostergeler": [
+"EMA"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "e2UowfiW81A",
+"baslik": "%99 AL SAT SİNYALİ VEREN İNDİKATÖR SİSTEMİ ! BU STRATEJİ ile ALTCOİNLERDEN PARA KAZAN !",
+"tarih": "2 Şub 2022",
+"izlenme": "8.936 görüntüleme",
+"sure": "15:58",
+"gostergeler": [
+"EMA"
+],
+"indikator_ismi": [
+"Vumanchu - EMA"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"%99 AL SAT SİNYALİ VEREN İNDİKATÖR SİSTEMİ…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "AcCubrxS_0g",
+"baslik": "Yanlışlıkla Bulduğum İNANILMAZ Al-Sat Taktiği! ( TAM BİR RSI SİSTEMİ )",
+"tarih": "15 Nis 2026",
+"izlenme": "6.189 görüntüleme",
+"sure": "10:50",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "m4xjDdUt3CQ",
+"baslik": "KİMSENİN BİLMEDİĞİ %99 BAŞARI ORANLI UYUMSUZLUK STRATEJİSİ !!! BU İNDİKATÖRÜ ASLA KAÇIRMAYIN !!!",
+"tarih": "14 Ağu 2025",
+"izlenme": "3.777 görüntüleme",
+"sure": "14:49",
+"gostergeler": [
+"Uyumsuzluk"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"KİMSENİN BİLMEDİĞİ %99 BAŞARI ORANLI UYUMSUZLUK STRATEJİSİ !!!…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ZyojkQc9r2w",
+"baslik": "2 RSI KULLANARAK 20 DAKİKADA HAYATINIZI DEĞİŞTİRECEK AL SAT STRATEJİSİNİ EDİNİN !",
+"tarih": "22 Tem 2025",
+"izlenme": "12.227 görüntüleme",
+"sure": "0:53",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"20 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "m4uZyHMXq54",
+"baslik": "Bu İndikatör ARTIK Geleceği Görüyor ! ( YENİ RSI Stratejisini MUTLAKA ÖĞRENİN ! )",
+"tarih": "17 Ağu 2025",
+"izlenme": "7.762 görüntüleme",
+"sure": "17:15",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "U6duVAdrNiM",
+"baslik": "AL-SAT SİNYALİ VEREN Harika Tradingview indikatörü! En iyi RSI 5 dakikalık strateji !",
+"tarih": "4 Şub 2024",
+"izlenme": "4.586 görüntüleme",
+"sure": "0:51",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [
+"5 dakika"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "iTp5x9-SuBY",
+"baslik": "EN DİPTEN ALDIRAN DOĞRULANMIŞ MACD STRATEJİSİ ! 2 İNDİKATÖR ile KÂR YÜZDENİZİ ARTTIRIN!",
+"tarih": "3 Oca 2022",
+"izlenme": "9.997 görüntüleme",
+"sure": "22:04",
+"gostergeler": [
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "5GLCD5ye71w",
+"baslik": "HİÇBİR YERDE GÖRMEDİĞİNİZ SERVET DEĞERİNDE YENİ AL-SAT STRATEJİSİ ! 2 MACD'Yİ BİRLEŞTİRDİK !!!",
+"tarih": "13 May 2023",
+"izlenme": "7.487 görüntüleme",
+"sure": "12:51",
+"gostergeler": [
+"MACD"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ITDtdH9_TC0",
+"baslik": "KİMSENİN BİLMEDİĞİ YÜKSEK BAŞARI ORANLI UYUMSUZLUK STRATEJİSİ !!!",
+"tarih": "12 May 2026",
+"izlenme": "3.841 görüntüleme",
+"sure": "0:57",
+"gostergeler": [
+"Uyumsuzluk"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "Q7ZdkfoOUC4",
+"baslik": "ŞİMDİYE KADARKİ EN GÜÇLÜ SUPERTREND STRATEJİSİ ! KAYBETMEK ARTIK ÇOK ZOR ! #indikatör",
+"tarih": "2 Kas 2025",
+"izlenme": "9.805 görüntüleme",
+"sure": "0:58",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "ZQb_qSZFKzg",
+"baslik": "SUPERTRENDİN EN İYİ AYARI BU STRATEJİDE ! DAHA ÖNCE GÖRMEDİNİZ !!! #indikatör",
+"tarih": "14 Eyl 2025",
+"izlenme": "6.550 görüntüleme",
+"sure": "1:00",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "V1f4oWCzc0g",
+"baslik": "AL-SAT SİNYALLERİYLE KAZANDIRAN SUPERTREND STRATEJİSİ ! TAMAMEN ÖZEL KODLAR  #borsa #bitcoin #alsat",
+"tarih": "1 Haz 2024",
+"izlenme": "3.474 görüntüleme",
+"sure": "0:46",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "esPTtogD70s",
+"baslik": "Kendi Al-Sat İndikatörünü Yazmayı Öğren! ChatGPT ile Tradingview İndikatörünü Yazma Eğitimi",
+"tarih": "28 Eyl 2025",
+"izlenme": "3.516 görüntüleme",
+"sure": "27:16",
+"gostergeler": [
+"Lux / AI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "7SMoVot2Fps",
+"baslik": "Sürekli Ek Gelir için SUPER Akıllı Strateji : BİLİNMEYEN %99 Kazanma Oranına Sahip İndikatör !!!",
+"tarih": "13 Ağu 2022",
+"izlenme": "10.559 görüntüleme",
+"sure": "26:59",
+"gostergeler": [
+"Williams %R"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"…için SUPER Akıllı Strateji : BİLİNMEYEN %99 Kazanma Oranına Sahip İndikatör !!!"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "faO2wxIG7ww",
+"baslik": "BENİ MİLYONER EDEN VIP SİSTEMİM ! ANA GELİR KAYNAĞIM OLAN SİSTEM! ( %100 KANITLI )",
+"tarih": "1 Oca 2025",
+"izlenme": "15.583 görüntüleme",
+"sure": "5:53",
+"gostergeler": [
+"Lux / AI"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"…MİM ! ANA GELİR KAYNAĞIM OLAN SİSTEM! ( %100 KANITLI )"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "AF-C0rniCNQ",
+"baslik": "ÇOK KAZANDIRAN HACİM STRATEJİSİ ! DAKİKALIK GRAFİKTE BU İNDİKATÖRÜ MUTLAKA KULLANIN ! #indikatör",
+"tarih": "15 May 2024",
+"izlenme": "5.130 görüntüleme",
+"sure": "0:52",
+"gostergeler": [
+"Hacim"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "QMjzIiOEqcY",
+"baslik": "ÇOK BAŞARILI ve ÜCRETSİZ TRADİNGVİEW AL-SAT İNDİKATÖRÜ! SADECE AL-SAT SİNYALİ BEKLEYEREK PARA KAZAN!",
+"tarih": "30 Tem 2022",
+"izlenme": "9.286 görüntüleme",
+"sure": "17:08",
+"gostergeler": [
+"Half Trend"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "GOh4MBF5xh8",
+"baslik": "BU AL SİNYALİ YANILMIYOR ! KRİPTO PARALARDA KAZANMAK  İSTİYORSANIZ BU EĞİTİM TAM SİZE GÖRE !",
+"tarih": "17 Şub 2022",
+"izlenme": "8.370 görüntüleme",
+"sure": "28:40",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [
+"RSI BAND- M_ULT_MTF_V2"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "EKDWKPeWOks",
+"baslik": "BOLLİNGER BANTLARI İLE RİSKSİZ PARA KAZAN! BU STRATEJİ ile ALTCOİNLERDEN MAXİMUM KAZANÇ SAĞLA !",
+"tarih": "5 Oca 2022",
+"izlenme": "14.403 görüntüleme",
+"sure": "15:29",
+"gostergeler": [
+"Bollinger"
+],
+"indikator_ismi": [
+"Buyselsignal - WT_LB"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "fDaKX8oqpiQ",
+"baslik": "BU STRATEJİ SENİ ZENGİN EDECEK ! SADECE 2 TRADİNGVİEW İNDİKATÖRÜ ile KOLAYCA PARA KAZANMAK !",
+"tarih": "4 May 2022",
+"izlenme": "7.674 görüntüleme",
+"sure": "8:52",
+"gostergeler": [
+"RSI"
+],
+"indikator_ismi": [
+"Vortex - Rsi Band"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "NmJ6b3nknJM",
+"baslik": "1 İNDİKATÖRLE AL SAT STRATEJİSİ OLUŞTURMAK! BU TAKTİK İLE AL-SAT SİNYALİ OLUŞTUR PARA KAZAN - KAR ET",
+"tarih": "12 Haz 2021",
+"izlenme": "10.950 görüntüleme",
+"sure": "14:39",
+"gostergeler": [
+"Alligator"
+],
+"indikator_ismi": [
+"Alligator"
+],
+"zaman_dilimi": [
+"1 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "J2a_rId0u7I",
+"baslik": "Yeni Başlayanlar için ÇOK KOLAY ve KAZANÇLI AL-SAT SİNYALİ Veren İNDİKATÖR KOMBİNASYONU !",
+"tarih": "7 Şub 2022",
+"izlenme": "7.505 görüntüleme",
+"sure": "28:38",
+"gostergeler": [
+"ADX"
+],
+"indikator_ismi": [
+"ADX and DI - Money Miner"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "_YgXrGiIw3g",
+"baslik": "GELMİŞ GEÇMİŞ EN DOĞRU HEİKİN ASHİ AL SAT STRATEJİSİ SİZLERLE ! TRADINGVIEW GÜNLÜK ALIM SATIM",
+"tarih": "14 Eki 2025",
+"izlenme": "5.947 görüntüleme",
+"sure": "0:59",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "T9dNXyYSjFU",
+"baslik": "STOP LOSS NEREYE KOYULUR? BU İNDİKATÖR TAKTİĞİYLE STOP BELİRLE - STOP OLMAKTAN KURTUL VE PARA KAZAN!",
+"tarih": "10 Haz 2021",
+"izlenme": "11.475 görüntüleme",
+"sure": "10:08",
+"gostergeler": [
+"ATR"
+],
+"indikator_ismi": [
+"ATR"
+],
+"zaman_dilimi": [
+"1 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "TUt7BOW7wNc",
+"baslik": "Bitcoin'deki BÜTÜN Hareketleri Sinyallerle ÖN GÖRMEK ! Al-Sat Sinyalleriyle TREND YÖN BULUCU Sistem",
+"tarih": "15 Şub 2022",
+"izlenme": "5.519 görüntüleme",
+"sure": "24:30",
+"gostergeler": [
+"Momentum"
+],
+"indikator_ismi": [
+"Magical Momentum Indicator - HARSI"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "AgB1MntQG6k",
+"baslik": "%100 GÜÇLÜ AL SİNYALİ VEREN VE OTOMATİK DESTEK DİRENÇ ÇİZEN İNDİKATÖR STRATEJİSİ ! İNANAMAYACAKSINIZ",
+"tarih": "6 Mar 2024",
+"izlenme": "6.604 görüntüleme",
+"sure": "12:57",
+"gostergeler": [
+"Destek/Direnç"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"%100 GÜÇLÜ AL SİNYALİ VEREN VE OTOMATİK DEST…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "P99nasPwWUc",
+"baslik": "Geleceği ÖNCEDEN Çizen İndikatör: Gerçek Fiyatlarda Test Edildi ( Muhteşem )",
+"tarih": "22 Nis 2026",
+"izlenme": "4.919 görüntüleme",
+"sure": "9:43",
+"gostergeler": [
+"Destek/Direnç"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "vTRkVjVgwF4",
+"baslik": "EN İYİ HAREKETLİ ORTALAMA STRATEJİSİ ! DİPTE AL TEPEDE SAT SİNYALLERİYLE KISA ZAMANDA YÜKSEK GELİR!",
+"tarih": "1 Oca 2022",
+"izlenme": "7.532 görüntüleme",
+"sure": "25:48",
+"gostergeler": [
+"Hareketli Ortalama"
+],
+"indikator_ismi": [
+"Combined Strategy - OCC Alert"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "VQ9YGmgwwrM",
+"baslik": "%99 DOĞRU AL-SAT SİNYALİ VEREN GİZLİ İNDİKATÖR STRATEJİSİ! SADECE 2 İNDİKATÖR İLE ![KİMSE BİLMİYOR]",
+"tarih": "23 Kas 2022",
+"izlenme": "10.870 görüntüleme",
+"sure": "18:22",
+"gostergeler": [
+"Formasyon"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [
+"%99 DOĞRU AL-SAT SİNYALİ VEREN GİZLİ İNDİKA…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "DPlkYN3lC0Q",
+"baslik": "KISA ZAMANDA YÜKSEK KÂR için 15 DAKİKALIK AL-SAT STRATEJİSİ ! BU İNDİKATÖR TAKTİĞİ ile PARA KAZAN !",
+"tarih": "8 Oca 2022",
+"izlenme": "13.886 görüntüleme",
+"sure": "21:53",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [
+"Makemoney - Supertrend"
+],
+"zaman_dilimi": [
+"15 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "7giOCIsUmdE",
+"baslik": "ANALİSTLERİN BİLE AÇIKLAYAMAYACAĞI KRİPTO PARA AL-SAT STRATEJİSİ! 3 İNDİKATÖR ile PROFESYONEL SİSTEM",
+"tarih": "23 Haz 2022",
+"izlenme": "9.127 görüntüleme",
+"sure": "12:55",
+"gostergeler": [
+"Supertrend"
+],
+"indikator_ismi": [
+"3 supertrend - ASH - AAFLI"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "op9tl2P5naE",
+"baslik": "TÜM Al-Sat Tecrübemden Sonra Bulduğum En Doğru Heikin Ashi Stratejisi !",
+"tarih": "18 Eyl 2026",
+"izlenme": "5.427 görüntüleme",
+"sure": "short",
+"gostergeler": [
+"Heikin Ashi"
+],
+"indikator_ismi": [],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "aMnFgiL6ZGE",
+"baslik": "DOLAR KAZANMAK için %99 DOĞRU AL-SAT SİNYALİ VEREN BU İNDİKATÖRÜ ÖĞREN ve BİR BAKIŞTA GRAFİĞİ ÖN GÖR",
+"tarih": "19 Mar 2022",
+"izlenme": "24.665 görüntüleme",
+"sure": "18:21",
+"gostergeler": [],
+"indikator_ismi": [
+"Traders Dynamic"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"DOLAR KAZANMAK için %99 DOĞRU AL-SAT SİNYALİ VEREN BU İNDİKATÖR…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "00EApqdcxpo",
+"baslik": "ALTCOİNLERDE YÜKSEK GELİR İÇİN GİZLİ STRATEJİ ! BU STRATEJİ ile TRENDLERİ ÖNCEDEN TESPİT ET !",
+"tarih": "29 Ara 2021",
+"izlenme": "18.298 görüntüleme",
+"sure": "23:11",
+"gostergeler": [],
+"indikator_ismi": [
+"Angel Attack Follow Line Indicator - Coral Trend"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "aE7gLjsLw50",
+"baslik": "DİPTE AL SİNYALİ VEREN KAZANDIRAN İNDİKATÖR! BİTCOİN ALTCOİN AL SAT STRATEJİSİ İLE PARA KAZANIN",
+"tarih": "3 Haz 2021",
+"izlenme": "17.683 görüntüleme",
+"sure": "14:23",
+"gostergeler": [],
+"indikator_ismi": [
+"TDIGM"
+],
+"zaman_dilimi": [
+"1 DAKİKA"
+],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "dZTYERHqY8E",
+"baslik": "1 SENEDE %99 BAŞARILI SİNYAL VEREN AL SAT STRATEJİSİ! 2021'DE VERDİĞİ BÜTÜN SİNYALLERİ TEST EDİYORUZ",
+"tarih": "22 Oca 2022",
+"izlenme": "8.100 görüntüleme",
+"sure": "23:29",
+"gostergeler": [],
+"indikator_ismi": [
+"Psignal"
+],
+"zaman_dilimi": [],
+"iddialar": [
+"1 SENEDE %99 BAŞARILI SİNYAL VEREN AL SAT STRATEJİSİ…"
+],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "xfK2skIANQw",
+"baslik": "ÜCRETSİZ 2 İNDİKATÖR İLE KESİŞİMLERDE PARA KAZANDIRAN ve AL SAT SİNYALİ VEREN STRATEJİ KURMAK !",
+"tarih": "31 Tem 2021",
+"izlenme": "14.734 görüntüleme",
+"sure": "19:16",
+"gostergeler": [],
+"indikator_ismi": [
+"CM_Ultimate_MA - BUYSELL INDICATOR"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+},
+{
+"id": "Ty6rM8rE0y0",
+"baslik": "HİÇBİR YERDE BULAMAYACAĞINIZ ÇOK KAZANDIRAN AL-SAT STRATEJİSİ ! BU STRATEJİ İLE AL-SAT PARA KAZAN !",
+"tarih": "26 Şub 2022",
+"izlenme": "10.384 görüntüleme",
+"sure": "19:22",
+"gostergeler": [],
+"indikator_ismi": [
+"Angel Attack - Auto Trendline With Alert"
+],
+"zaman_dilimi": [],
+"iddialar": [],
+"bolum": 0,
+"strateji": []
+}
+]
+}

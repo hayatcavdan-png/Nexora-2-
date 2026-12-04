@@ -24,12 +24,13 @@ import org.json.JSONObject
  * robotun geliştirdiği kombinasyonlar · kanal iddiası sınaması · yeniden çizim (repaint) denetimi.
  */
 
-private fun yzIsaret(x: Double?, o: Int = 1): String = v6Yuzde(x, o, true)
+/** Büyük yüzde (binlik ayraçlı, işaretli): −%10.399 */
+private fun yzBuyuk(x: Double?): String = if (x == null) "—" else (if (x >= 0) "+" else "−") + "%" + String.format(V6_TR, "%,.0f", kotlin.math.abs(x))
 private fun oranRenk(oran: Double?, be: Double?): Color = when {
     oran == null || be == null -> Nx.Metin; oran > be -> Nx.Nane; oran < 50 -> Nx.Kirmizi; else -> Nx.Metin }
 
 private val DURUM_RENK = mapOf("eklendi" to Nx.Nane, "mevcut" to Nx.Gok, "eşdeğer" to Nx.Gok, "eklenmedi" to Nx.Kehribar,
-                               "elendi" to Nx.Kirmizi, "erişilmedi" to Nx.Soluk)
+                               "elendi" to Nx.Kirmizi, "erişilmedi" to Nx.Soluk, "bulunamadı" to Nx.Soluk)
 
 fun LazyListScope.masterKripton(s: JSONObject, adlar: Map<String, String>) {
     val k = s.optJSONObject("kripton")
@@ -55,7 +56,7 @@ fun LazyListScope.masterKripton(s: JSONObject, adlar: Map<String, String>) {
                 Triple("Başarı iddiası", binlikTr(kat?.tam("iddia_iceren")), Nx.Kehribar),
                 Triple("Stratejiye dönüşen video", binlikTr(kat?.tam("stratejiye_donusen")), Nx.Metin),
                 Triple("Test edilen strateji", binlikTr(kat?.tam("strateji")), Nx.Metin),
-                Triple("Eklenen gösterge", binlikTr(kat?.tam("eklenen_gosterge")), Nx.Nane)))
+                Triple("Eklenen gösterge", binlikTr(kat?.tam("eklenen_gosterge")), Nx.Nane)), sutun = 2)
             if (kat != null) {
                 Text("Kaynak: " + kat.str("kaynak"), color = Nx.Soluk, fontSize = 11.sp)
                 Text("Altyazı: " + kat.str("altyazi"), color = Nx.Soluk, fontSize = 11.sp)
@@ -116,12 +117,13 @@ fun LazyListScope.masterKripton(s: JSONObject, adlar: Map<String, String>) {
             l.sortedByDescending { it.optJSONObject("egitim")?.dbl("oran_pct") ?: 0.0 }.forEach { t ->
                 val e = t.optJSONObject("egitim"); val ts = t.optJSONObject("test")
                 val el = t.optBoolean("elendi"); val ters = t.optBoolean("ters_aday")
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(t.str("ad"), color = if (el) Nx.Soluk else Nx.Metin, fontSize = 11.5.sp, modifier = Modifier.weight(1f), maxLines = 1,
-                         overflow = TextOverflow.Ellipsis)
-                    Text(yz1(e?.dbl("oran_pct"), 1), color = oranRenk(e?.dbl("oran_pct"), 54.05), fontSize = 11.5.sp, modifier = Modifier.width(50.dp))
-                    Text(binlikTr(e?.tam("n")), color = Nx.Soluk, fontSize = 10.5.sp, modifier = Modifier.width(58.dp), maxLines = 1)
-                    Text("test " + yz1(ts?.dbl("oran_pct"), 1), color = Nx.Soluk, fontSize = 10.5.sp, modifier = Modifier.width(66.dp), maxLines = 1)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t.str("ad"), color = if (el && !ters) Nx.Soluk else Nx.Metin, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(renkliMetin("eğitim " to null, yz1(e?.dbl("oran_pct"), 1) to oranRenk(e?.dbl("oran_pct"), 54.05),
+                                         " (${binlikTr(e?.tam("n"))}) · test ${yz1(ts?.dbl("oran_pct"), 1)} (${binlikTr(ts?.tam("n"))})" to null),
+                             color = Nx.Soluk, fontSize = 10.5.sp, maxLines = 1)
+                    }
                     SmEtiket(when { ters -> "tersi aday"; el -> "elendi"; else -> "aday" }, when { ters -> Nx.Lila; el -> Nx.Kirmizi; else -> Nx.Nane })
                 }
             }
@@ -136,11 +138,11 @@ fun LazyListScope.masterKripton(s: JSONObject, adlar: Map<String, String>) {
     item(key = "kr_k_bas") {
         CamKart(vurgu = Nx.Lila) {
             val onay = kombo.count { it.optBoolean("onay") }; val golge = kombo.count { it.str("durum") == "golgede" }
-            KartBasligi(Ik.BEYIN, "Robotun geliştirdiği kombinasyonlar", "Onaylı $onay · gölgede $golge · elenen ${kombo.size - onay - golge}", Nx.Lila)
+            KartBasligi(Ik.BEYIN, "Robotun kombinasyonları", "Onaylı $onay · gölgede $golge · elenen ${kombo.size - onay - golge}", Nx.Lila)
             listOf(60, 180, 300).filter { uygunTf(it) }.forEach { tf ->
                 val d = den?.optJSONObject("$tf")
-                DegerSatiri("Denenen · ${tfAd(tf)}", if (d == null) "—" else "${d.optInt("tek")} tek · ${d.optInt("hayatta")} aday + ${d.optInt("ters")} ters · " +
-                                                    "${binlikTr(d.tam("ikili"))} ikili · ${binlikTr(d.tam("uclu"))} üçlü", ikon = Ik.LISTE)
+                IkiSatir("Denenen · ${tfAd(tf)}", if (d == null) "—" else "${d.optInt("tek")} tek · ${d.optInt("hayatta")} aday + ${d.optInt("ters")} ters · " +
+                                                 "${binlikTr(d.tam("ikili"))} ikili · ${binlikTr(d.tam("uclu"))} üçlü", Nx.Metin)
             }
             Text("Arama yalnızca eğitim verisiyle yapılır (olay + 1–2 süzgeç, aynı göstergeden iki parça birleşmez). Her vadede en iyi 10 aday " +
                  "doğrulamada Holm düzeltmeli binom testine, sonra dokunulmamış teste (Wilson alt sınırı > başa baş, ≥ 200 işlem) ve aylık " +
@@ -193,15 +195,10 @@ private fun KriptonStratejiKarti(st: JSONObject) {
             Text("Ters sinyale kadar tut (19 coin, 365 gün)", color = Nx.Metin, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             listOf("60" to "1 dk", "180" to "3 dk", "300" to "5 dk", "3600" to "1 saat").forEach { (kk, ad) ->
                 val r = sar.optJSONObject(kk) ?: return@forEach
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(ad, color = Nx.Soluk, fontSize = 10.5.sp, modifier = Modifier.width(40.dp))
-                    Text("${binlikTr(r.tam("islem"))} işlem", color = Nx.Soluk, fontSize = 10.5.sp, modifier = Modifier.width(78.dp), maxLines = 1)
-                    Text("isabet ${yz1(r.dbl("oran_pct"), 1)}", color = Nx.Metin, fontSize = 10.5.sp, modifier = Modifier.width(80.dp), maxLines = 1)
-                    Text("komisyonsuz ${yzIsaret(r.dbl("toplam_getiri_pct"), 0)}", color = v6Renk(r.dbl("toplam_getiri_pct")), fontSize = 10.5.sp,
-                         modifier = Modifier.weight(1f), maxLines = 1)
-                    Text("%0,1 ile ${yzIsaret(r.dbl("komisyonlu_getiri_pct"), 0)}", color = v6Renk(r.dbl("komisyonlu_getiri_pct")), fontSize = 10.5.sp,
-                         maxLines = 1)
-                }
+                Text(renkliMetin("$ad · ${binlikTr(r.tam("islem"))} işlem · isabet ${yz1(r.dbl("oran_pct"), 1)} · net " to null,
+                                 yzBuyuk(r.dbl("toplam_getiri_pct")) to v6Renk(r.dbl("toplam_getiri_pct")),
+                                 " · %0,1 komisyonla " to null, yzBuyuk(r.dbl("komisyonlu_getiri_pct")) to v6Renk(r.dbl("komisyonlu_getiri_pct"))),
+                     color = Nx.Soluk, fontSize = 11.sp)
             }
             Text("Getiri: işlem başı yüzde getirilerin toplamı (kaldıraçsız, birleşik değil). Kayma dahil değil.", color = Nx.Soluk, fontSize = 10.sp)
         }
@@ -224,11 +221,11 @@ private fun KomboKarti(h: JSONObject) {
         KutuIzgara(listOf(
             Triple("Eğitim", "${yz1(e?.dbl("oran_pct"), 1)} · ${binlikTr(e?.tam("n"))}", Nx.Metin),
             Triple("Doğrulama", "${yz1(dg?.dbl("oran_pct"), 1)} · ${binlikTr(dg?.tam("n"))}", Nx.Metin),
-            Triple("Holm p", dg?.dbl("p_holm")?.let { if (it < 0.001) "<0,001" else sayiTr(it, 3) } ?: "—",
-                   if ((dg?.dbl("p_holm") ?: 1.0) < 0.05) Nx.Nane else Nx.Metin),
             Triple("Test", "${yz1(t?.dbl("oran_pct"), 1)} · ${binlikTr(t?.tam("n"))}", oranRenk(t?.dbl("ci_alt"), 54.05)),
             Triple("Test %95 alt", yz1(t?.dbl("ci_alt"), 1), Nx.Metin),
-            Triple("Test EV ($/$)", sayiTr(t?.dbl("ev"), 3), v6Renk(t?.dbl("ev")))))
+            Triple("Doğrulama Holm p", dg?.dbl("p_holm")?.let { if (it < 0.001) "<0,001" else sayiTr(it, 3) } ?: "—",
+                   if ((dg?.dbl("p_holm") ?: 1.0) < 0.05) Nx.Nane else Nx.Metin),
+            Triple("Test EV ($/$)", sayiTr(t?.dbl("ev"), 3), v6Renk(t?.dbl("ev")))), sutun = 2)
         val ay = h.optJSONArray("aylik_oos").nesneler()
         if (ay.isNotEmpty()) Text("Örneklem dışı aylar: " + ay.joinToString(" · ") { "${it.str("ay").takeLast(2)}: ${yz1(it.dbl("oran_pct"), 1)}" },
                                   color = Nx.Soluk, fontSize = 10.5.sp)
@@ -274,7 +271,7 @@ private fun abs(x: Double) = kotlin.math.abs(x)
 @Composable
 private fun RepaintKarti(rp: JSONObject) {
     CamKart(vurgu = Nx.Kirmizi, aralik = 6.dp) {
-        KartBasligi(Ik.KALKAN, "Yeniden çizim · geleceği görme · sahte sinyal", "19 coin · 5 dk mumlar · 365 gün", Nx.Kirmizi)
+        KartBasligi(Ik.KALKAN, "Repaint denetimi", "Yeniden çizim · geleceği görme · sahte sinyal · 19 coin · 5 dk · 365 gün", Nx.Kirmizi)
         val pv = rp.optJSONObject("pivot")
         if (pv != null) {
             Text("Dip-tepe (pivot) sinyali", color = Nx.Metin, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -298,8 +295,8 @@ private fun RepaintKarti(rp: JSONObject) {
             Text("Mum kapanmadan görünüp kaybolan sinyaller", color = Nx.Metin, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             listOf("ha", "sma_h", "ema50").forEach { kk ->
                 val o = mi.optJSONObject(kk) ?: return@forEach
-                DegerSatiri(o.str("ad"), "${yz1(o.dbl("kaybolan_pct"), 1)} kayboldu (${binlikTr(o.tam("kaybolan"))} / ${binlikTr(o.tam("gorunen"))})",
-                            ikon = Ik.UYARI)
+                IkiSatir(o.str("ad"), "${yz1(o.dbl("kaybolan_pct"), 1)} kayboldu · ${binlikTr(o.tam("kaybolan"))} / ${binlikTr(o.tam("gorunen"))} sinyal",
+                         Nx.Kirmizi)
             }
             Text(mi.str("aciklama"), color = Nx.Soluk, fontSize = 10.5.sp)
         }
@@ -309,5 +306,14 @@ private fun RepaintKarti(rp: JSONObject) {
         Text("NEXORA'nın kuralları: yalnızca kapanmış mum; pivot, ZigZag, ortalanmış pencere ve üst zaman dilimi verisi yok; Heikin Ashi " +
              "yalnızca sinyal, işlem gerçek fiyatla. Her gösterge için \"sonraki mumlar değişse de geçmiş değer değişmez\" testi çalışır.",
              color = Nx.Nane, fontSize = 11.sp)
+    }
+}
+
+/** Uzun değerli satır: ad üstte, değer altta (dar ekranda kesilmez). */
+@Composable
+private fun IkiSatir(ad: String, deger: String, renk: Color) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(ad, color = Nx.Soluk, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(deger, color = renk, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }

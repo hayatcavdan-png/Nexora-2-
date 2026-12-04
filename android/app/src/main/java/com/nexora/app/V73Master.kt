@@ -478,7 +478,8 @@ private fun StratejiKarti(st: JSONObject) {
             Triple("Canlı gölge", if ((gl?.tam("n") ?: 0) == 0) "—" else "${yz1(gl?.dbl("oran_pct"), 1)} · ${binlikTr(gl?.tam("n"))}",
                    if ((gl?.dbl("ci_alt") ?: 0.0) > (be ?: 100.0)) Nx.Nane else Nx.Metin),
             Triple("Gölge 7 gün", if ((g7?.tam("n") ?: 0) == 0) "—" else "${yz1(g7?.dbl("oran_pct"), 1)} · ${binlikTr(g7?.tam("n"))}", Nx.Metin),
-            Triple("Aktif", if ((ak?.tam("n") ?: 0) == 0) "—" else "${yz1(ak?.dbl("oran_pct"), 1)} · ${v6Isaretli(ak?.dbl("kz"))}", v6Renk(ak?.dbl("kz")))))
+            Triple("Aktif", if ((ak?.tam("n") ?: 0) == 0) "—" else "${yz1(ak?.dbl("oran_pct"), 1)} · ${v6Isaretli(ak?.dbl("kz"))}", v6Renk(ak?.dbl("kz")))),
+            sutun = 2)   // 7.4: oran · işlem sayısı üç sütunda kesiliyordu
         val neden = if (ters) "Test verisi görüldükten sonra tanımlandı: yalnızca betimleyici, aktif işlem açmaz." else bt?.str("neden").orEmpty()
         if (neden.isNotEmpty()) Text(neden, color = if (onay) Nx.Nane else Nx.Soluk, fontSize = 11.sp, maxLines = 3)
         if (st.str("durum_neden").isNotEmpty()) Text(st.str("durum_neden"), color = if (kar) Nx.Kirmizi else Nx.Soluk, fontSize = 11.sp, maxLines = 3)

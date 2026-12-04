@@ -339,7 +339,7 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
         "aday" -> adaylar?.invoke(this)
         "strat" -> if (x.has("scalp")) scalpMaster(x, "strat") else item(key = "ga_strat") { ScalpStratejiKarnesi(x) }
         "robot" -> pocketRobot(x)
-        "radar", "acik", "gecmis", "gosterge", "yz", "risk", "arsiv" -> scalpMaster(x, sekme)   // 7.3 Master sekmeleri
+        "radar", "acik", "gecmis", "gosterge", "kripton", "yz", "risk", "arsiv" -> scalpMaster(x, sekme)   // 7.3 Master sekmeleri (7.4: kripton)
         "havuz" -> scalperHavuzu(x)                     // 7.2: scalper gölge havuzu
         "karar" -> item(key = "ga_karar") {
             val gun = x.optJSONArray("gunler").nesneler()

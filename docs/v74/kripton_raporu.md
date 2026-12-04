@@ -2,6 +2,87 @@
 
 Kaynak: yalnızca herkese açık YouTube kanal/video sayfaları (@kriptongezegeni) ve TradingView'ın herkese açık gösterge sayfaları. Altyazılar oturum gerektirdiği için okunamadı; ücretli/VIP içerik ve kapalı kod kullanılmadı. Veri: Binance USDT-M 1 dk mumları, 19 coin, 2025-12-01 → 2026-11-30. Eğitim / doğrulama / dokunulmamış test ayrımı ve ödeme (%85, başa baş %54,05) ana karneyle aynıdır. Kâr garantisi yoktur.
 
+## Katalog
+
+Kanalda 1079 video; herkese açık sayfalardan 774 video kataloglandı, 628 video strateji/indikatör/sinyal içerikli olarak etiketlendi, 628 videonun açıklaması okundu. 191 açıklamada gösterge adı, 76 açıklamada "İndikatör İsmi" satırı, 137 açıklamada başarı iddiası var. 37 video 24 sınanabilir stratejiye dönüştürüldü. Video açıklamalarında aracı kurum ve borsa ortaklık bağlantıları bulunuyor (çıkar çatışması).
+
+## Videolardaki göstergeler · kaynak erişimi ve karar
+
+| Gösterge | Karar | Kaynak (TradingView herkese açık sayfa) | Neden |
+|---|---|---|---|
+| Heikin Ashi | eklendi | — | Standart formül. Yalnızca sinyal olarak; işlem fiyatı gerçek fiyattır. |
+| WaveTrend [LazyBear] (WT_LB, WT_CROSS_LB) | eklendi | — | Yayımlanmış formül (10, 21; ±53). Orijinal sayfa aramada çıkmadı; türevleri açık kaynak. |
+| Squeeze Momentum [LazyBear] | eklendi | OPEN-SOURCE · s0ar · 2018-04-04 | Yayımlanmış formül; türevleri açık kaynak. |
+| QQE | eklendi | — | Standart formül (RSI 14, 5, 4,238). |
+| QQE MOD [Mihkel00] | eklendi | OPEN-SOURCE · kestutisdigital · 2026-10-09 | Varsayılan ayarlar; orijinal sayfa aramada çıkmadı, türevleri açık kaynak. |
+| Sine-Weighted MA ATR [InvestorUnknown] | eklendi | OPEN-SOURCE · InvestorUnknown · 2024-10-13 | Açık kaynak. Açıklamadaki örnek kod SWMA'yı kapanışa eşitliyor (sinyal üretmez); amaçlanan formül kullanıldı. |
+| SSL Channel [ErwinBeckers] | eklendi | — | Yayımlanmış formül (10). |
+| SSL Hybrid [Mihkel00] | eklendi | OPEN-SOURCE · Mihkel00 · 2019-12-19 | Açık kaynak; SSL1 (HMA 60) temel çizgisi kullanıldı. |
+| Range Filter Buy and Sell 5min [guikroth] | eklendi | OPEN-SOURCE · PHVNTOM_TRADER · 2022-12-21 | Açık kaynak (asıl yazar kaldırdı, aynı kodla yeniden yayımlandı). (100, 3) |
+| Twin Range Filter [colinmck] | eklendi | OPEN-SOURCE · Mr-MT369 · 2025-07-28 | Yayımlanmış formül (27 × 1,6 · 55 × 2); türevleri açık kaynak. |
+| Trend Strength Index | eklendi | — | Kapanış ile zaman korelasyonu (14). Videodaki sürüm belirsiz; birden çok açık kaynak sürümü var. |
+| Chandelier Exit [everget] | eklendi | OPEN-SOURCE · everget · 2019-03-06 | Açık kaynak (22, 3, kapanışla). |
+| HalfTrend [everget] | eklendi | OPEN-SOURCE · everget · 2021-01-24 | Açık kaynak (2, 2). |
+| Zero Lag MACD Enhanced [albert.callisto] | eklendi | OPEN-SOURCE · albert.callisto · 2016-11-20 | Açık kaynak (12, 26, 9). |
+| Connors RSI | eklendi | — | Standart formül (3, 2, 100). |
+| EMA 100 | eklendi | — | Standart. |
+| RSI 7 (çift RSI) | eklendi | — | Standart; ikinci RSI 14 ile kesişim. |
+| EMA 50 / EMA 200 | mevcut | — | 7.3 kütüphanesinde vardı. |
+| Stokastik RSI | mevcut | — | 7.3 kütüphanesinde vardı (14, 14, 3, 3). |
+| MACD | mevcut | — | 7.3 kütüphanesinde vardı. |
+| Supertrend | mevcut | — | 7.3 kütüphanesinde vardı (10, 3). Videodaki 'özel ayar' açıklamada yok. |
+| Bollinger | mevcut | — | 7.3 kütüphanesinde vardı. |
+| Ichimoku | mevcut | — | 7.3 kütüphanesinde vardı. |
+| CCI | mevcut | — | 7.3 kütüphanesinde vardı. |
+| Williams %R | mevcut | — | 7.3 kütüphanesinde vardı. |
+| Hull MA | mevcut | — | 7.3 kütüphanesinde vardı. |
+| ATR / ADX | mevcut | — | 7.3 kütüphanesinde vardı; kalite süzgeci olarak kullanılır. |
+| RSI uyumsuzluğu | mevcut | — | 7.3 'uyumsuzluk' uzmanı teyitli (geç) pivotla çalışır; grafikteki pivot çizimi geleceği görür (repaint denetimi). |
+| Machine Learning: Lorentzian Classification [jdehorty] | eklenmedi | OPEN-SOURCE · jdehorty · 2023-01-23 | Açık kaynak; fakat her mumda 2000 mumluk komşu araması 19 coin × 3 vadede canlı servis için ağır. Sıradaki aday. |
+| QQE WR [racer8] | eklenmedi | OPEN-SOURCE · racer8 · 2020-03-31 | Açık kaynak; sayfa açıklamasında ayarlar yok, kod okunmadı. Standart QQE kullanıldı. |
+| Normalized MACD [glaz] | eklenmedi | OPEN-SOURCE · glaz · 2015-02-21 | Açık kaynak; formül açıklamada yok. Standart MACD kullanıldı. |
+| MA Emperor [EmperorBTC] | eklenmedi | OPEN-SOURCE · shawnteoh · 2021-04-28 | EMA kesişimi + Heikin Ashi teyidi; periyotlar açıklamada yok. |
+| Open Close Cross Strategy R5 [JustUncleL] | elendi | OPEN-SOURCE · JustUncleL · 2019-10-02 | YENİDEN ÇİZER: yazarı herkese açık sayfasında 'NoRepaint' sürümü yayımlayıp geriye dönük sonucun o kadar iyi olmayacağını belirtiyor. |
+| McDonald's Pattern [TORYS] | eklenmedi | — | Herkese açık aramada bulunamadı. |
+| RSI Bands [LazyBear] | eşdeğer | — | RSI'nın 30/70 seviyelerine fiyat karşılığı; RSI seviye kesişimiyle aynı sinyal. |
+| Envelope | eklenmedi | — | Yüzde ayarı açıklamada yok. |
+| Otomatik trend çizgisi / destek-direnç / Fibonacci / formasyon / piyasa yapısı | elendi | — | Pivot tabanlı, sonradan çizilir (geleceği görür) ve öznel. Repaint denetiminde ölçüldü. |
+| Kanalın VIP / Premium / Ultra sistemleri ve robotu | erişilmedi | — | Ücretli/kapalı. Satın alınmadı, erişim kısıtı aşılmadı. |
+| Parabolic SAR | mevcut | — | 7.3 kütüphanesinde vardı (0,02 / 0,2). |
+| Donchian Kanalı (DC) | mevcut | — | 7.3 kütüphanesinde vardı (20). |
+| Keltner Kanalı | mevcut | — | 7.3 kütüphanesinde vardı (20, 1,5 ATR). |
+| MFI | mevcut | — | 7.3 kütüphanesinde vardı (14). |
+| ADX and DI [Money Miner] | eşdeğer | OPEN-SOURCE · FrancoTrading · 2016-05-13 | ADX / +DI / −DI 7.3 kütüphanesinde var; videodaki sürümün sayfası bulunamadı. |
+| Hull Suite | eşdeğer | OPEN-SOURCE · mrsekhar · 2025-01-06 | Hull MA 7.3 kütüphanesinde var. Orijinal sayfa aramada çıkmadı; türevleri açık kaynak. |
+| QQE Signals [colinmck] | eşdeğer | OPEN-SOURCE · colinmck · 2020-02-08 | Açık kaynak; QQE kesişim sinyali, kütüphanedeki QQE ile aynı. |
+| MACD Custom Indicator MTF [ChrisMoody] | eşdeğer | OPEN-SOURCE · ChrisMoody · 2014-04-16 | Açık kaynak; MACD aynı. Üst zaman dilimi seçeneği yeniden çizer, kullanılmadı. |
+| Stochastic Slow / Slow RSI | eşdeğer | — | Stokastik ve RSI kütüphanede var. |
+| VuManChu Cipher B | eşdeğer | OPEN-SOURCE · vumanchu · 2019-11-11 | Açık kaynak; çekirdeği WaveTrend (eklendi). Para akışı ve uyumsuzluk katmanları eklenmedi. |
+| Divergence for Many Indicators v4 [LonesomeTheBlue] | eşdeğer | OPEN-SOURCE · LonesomeTheBlue · 2020-12-25 | Açık kaynak; pivot tabanlı uyumsuzluk. 7.3 uyumsuzluk uzmanı teyitli pivotla aynı işi yapar. |
+| Absolute Strength Histogram (ASH) | eklenmedi | OPEN-SOURCE · jiehonglim · 2019-08-18 | Açık kaynak; videodaki ayarlar açıklamada yok. Sıradaki aday. |
+| Follow Line Indicator [Dreadblitz] (Angel Attack) | eklenmedi | OPEN-SOURCE · Dreadblitz · 2020-04-08 | Açık kaynak; ayarlar açıklamada yok. |
+| Coral Trend [LazyBear] | eklenmedi | OPEN-SOURCE · LazyBear · 2015-01-14 | Açık kaynak; ayarlar açıklamada yok. |
+| CM_Ultimate_MA_MTF [ChrisMoody] | eklenmedi | OPEN-SOURCE · ChrisMoody · 2014-07-28 | Açık kaynak; üst zaman dilimi (request.security) kullanır, canlıda yeniden çizer. |
+| CM_Ultimate RSI MTF [ChrisMoody] (M_ULT_MTF) | eklenmedi | OPEN-SOURCE · ChrisMoody · 2014-08-25 | Açık kaynak; üst zaman dilimi kullanır, canlıda yeniden çizer. Tek zaman diliminde RSI ile aynı. |
+| Magical Momentum Indicator | eklenmedi | OPEN-SOURCE · coingrabber · 2019-12-18 | Açık kaynak; formül açıklamada yok. |
+| Pivot Point Supertrend [LonesomeTheBlue] | eklenmedi | OPEN-SOURCE · LonesomeTheBlue · 2020-04-15 | Açık kaynak; pivot tabanlı (pivot ancak N mum sonra teyit edilir). Supertrend kütüphanede var. |
+| RSI HistoAlert Strategy [HPotter] | eklenmedi | OPEN-SOURCE · HPotter · 2014-08-07 | Açık kaynak; RSI histogram eşiği. Ayarlar açıklamada yok. |
+| Traders Dynamic Index (TDI / TDIGM) | eklenmedi | OPEN-SOURCE · JustUncleL · 2016-08-23 | Açık kaynak; RSI + Bollinger türevi. Sıradaki aday. |
+| HARSI (Heikin Ashi RSI) | eklenmedi | OPEN-SOURCE · javabgar · 2021-05-23 | Açık kaynak türevleri var; asıl sürüm belirsiz. |
+| Madrid Moving Average Ribbon | eklenmedi | OPEN-SOURCE · Madrid · 2015-03-04 | Açık kaynak; EMA şeridi (EMA kesişimleri kütüphanede). |
+| Guppy Multiple Moving Average (GMMA / EMA Guppy) | eklenmedi | OPEN-SOURCE · optictropic · 2018-03-03 | Açık kaynak; EMA şeridi. |
+| Smoothed Heiken Ashi Candles | eklenmedi | OPEN-SOURCE · jackvmk · 2016-02-18 | Açık kaynak; Heikin Ashi ile aynı dolum sorunu (HA fiyatı gerçek fiyat değildir). |
+| Fibonacci Bollinger Bands | eklenmedi | OPEN-SOURCE · Rashad · 2016-06-27 | Açık kaynak; Bollinger türevi. |
+| Bjorgum SuperScript | eklenmedi | OPEN-SOURCE · Bjorgum · 2021-05-06 | Açık kaynak; birden çok göstergeyi birleştirir, ayarlar açıklamada yok. |
+| Kaufman Adaptive Moving Average | eklenmedi | OPEN-SOURCE · everget · 2018-09-30 | Açık kaynak; ayarlar açıklamada yok. |
+| IDEAL BB with MA | eklenmedi | OPEN-SOURCE · rautadarsh123 · 2021-11-16 | Açık kaynak; Bollinger + hareketli ortalama türevi. |
+| Vortex Indicator | eklenmedi | — | TradingView yerleşik göstergesi; standart formül. Sıradaki aday. |
+| Williams Fractals | elendi | — | Fraktal 2 mum sonra teyit edilir ama grafikte fraktal mumuna çizilir (pivot gibi geleceği görür). |
+| Johnny's Trend Lines / Auto Trendline | elendi | OPEN-SOURCE · JonathanLeyva · 2024-05-15 | Pivot tabanlı trend çizgisi; sonradan çizilir. |
+| RSI Boom Hunter Pro, TraderXO MACD, Psignal, AAFLI, BUYSELL, Makemoney, bt x | bulunamadı | — | Herkese açık TradingView aramasında bu adlarla gösterge bulunamadı (kapalı, kaldırılmış ya da adı farklı olabilir). |
+
+OPEN-SOURCE: kod herkese açık (bu çalışmada okunmadı; formül yayımlanmış tanımdan yazıldı). Kapalı/ücretli kod kullanılmadı.
+
 ## Videolardaki stratejiler · sabit vade (dokunulmamış test, 01.09–30.11.2026)
 
 | Strateji | Video | Kanalın iddiası | 1 dk | 3 dk | 5 dk | Onay |
