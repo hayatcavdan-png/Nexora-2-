@@ -1,0 +1,51 @@
+"""7.1.2: /grup detayı yalnızca istenen grubu hesaplar. Önceden her istekte dört grup (Solana, HL, BTC, Scalping) birden
+hesaplanıyordu; yavaş sunucuda Scalping detayı uygulamanın 20 sn sınırını aşıp 'zaman aşımı' veriyordu."""
+import os, shutil, sqlite3, sys, tempfile, time, unittest
+from unittest import mock
+
+from nexora import operasyon as O, scalp as S, scalp_robot as R
+
+
+class GrupTekTest(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(); y = lambda ad: os.path.join(self.d, ad)
+        self.env = mock.patch.dict(os.environ, dict(NEXORA_API_KEY="k", NEXORA_DB=y("p.db"), UYELIK_DB=y("u.db"), HL_DB=y("h.db"),
+                                                    BTC_V2_DB=y("v2.db"), BTC_V2_SINAMA=y("s.json"), TRACKER_DB=y("t.db"),
+                                                    BTC_TREND_DB=y("tr.db"), SCALP_DB=y("sc.db"), SCALP="1"))
+        self.env.start()
+        self.dizin = mock.patch("nexora.hesap.DIZIN", y("hesap")); self.dizin.start()
+        sys.modules.pop("server", None)
+        import server; self.server = server
+
+    def tearDown(self):
+        self.dizin.stop(); self.env.stop(); sys.modules.pop("server", None); shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_yalniz_istenen_grup_hesaplanir(self):
+        now = time.time()
+        db = sqlite3.connect(os.environ["SCALP_DB"]); S.Scalp(db, saat=lambda: now).nabiz(now)
+        R.Robot(db, saat=lambda: now).basla("r60", "BTC", 1, 100.0, now); db.close()
+        baska = mock.Mock(side_effect=AssertionError("istenmeyen grup hesaplandı"))
+        with mock.patch.object(O, "grup_solana", baska), mock.patch.object(O, "grup_hl", baska), mock.patch.object(O, "grup_btc", baska), \
+             mock.patch.object(self.server, "_btc_canli_fiyat", baska):
+            d = self.server._grup_detay("scalp")
+        baska.assert_not_called()
+        self.assertEqual((d["kod"], d["durum"]), ("scalp", "calisiyor"))
+        self.assertEqual([h["kod"] for h in d["robot"]["hesaplar"]], ["r5", "r60"]); self.assertEqual(len(d["stratejiler"]), 3)
+        self.assertIn("TUM", d["seriler"]); self.assertTrue(d["kontrol"])
+        self.assertFalse(any(k.startswith("_") for k in d))
+
+    def test_bilinmeyen_ve_veritabani_olmayan_grup(self):
+        self.assertEqual(self.server._grup_detay("xyz"), dict(kod="xyz", veri_yok=True))
+        self.assertEqual(self.server._grup_detay("scalp"), dict(kod="scalp", veri_yok=True))        # scalp veritabanı henüz yok
+
+    def test_gruplar_sirasi_degismedi(self):
+        sahte = lambda kod: mock.Mock(return_value=dict(kod=kod))
+        with mock.patch.object(O, "grup_solana", sahte("solana")), mock.patch.object(O, "grup_hl", sahte("hl")), \
+             mock.patch.object(O, "grup_btc", sahte("btc")), mock.patch.object(O, "grup_scalp", sahte("scalp")), \
+             mock.patch.object(self.server, "_btc_canli_fiyat", lambda: None):
+            gruplar, ayar = self.server._gruplar()
+        self.assertEqual([g["kod"] for g in gruplar], list(self.server.GRUP_KODLARI)); self.assertIsInstance(ayar, dict)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -166,16 +166,27 @@ def _onbellekli(anahtar, sure, fn, bekle=8.0):
     return dict(v, _ts=ts, _hata=hata) if isinstance(v, dict) else v
 
 
+GRUP_KODLARI = ("solana", "hl", "btc", "scalp")
+
+
+def _grup_tek(kod, now, ayar=None):
+    """Tek bir işlem grubunu hesaplar (bilinmeyen kod ya da veritabanı yoksa None).
+    7.1.2: grup detayı yalnızca istenen grubu hesaplar. Önceden her /grup isteğinde dört grup birden hesaplanıyordu;
+    yavaş sunucuda Scalping detayı uygulamanın 20 sn sınırını aşıp 'zaman aşımı' veriyordu."""
+    from nexora import operasyon as O
+    if kod == "solana":
+        return O.grup_solana(os.getenv("NEXORA_DB", "nexora_paper.db"), now, _ayar_risk() if ayar is None else ayar,
+                             baslangic=paper.start_cash, nabiz=paper.son_nabiz(), takip=len(panel._read_list("wallets.txt")))
+    if kod == "hl": return O.grup_hl(os.getenv("HL_DB", "nexora_hl.db"), now)
+    if kod == "btc": return O.grup_btc(os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), now, fiyat=_btc_canli_fiyat())
+    if kod == "scalp": return O.grup_scalp(os.getenv("SCALP_DB", "nexora_scalp.db"), now)   # 7.1: Scalping (PAPER, Pocket Option kuralı)
+    return None
+
+
 def _gruplar(now=None):
-    from nexora import operasyon as O, komuta as Km
     now = now or time.time()
     ayar = _ayar_risk()
-    sol = O.grup_solana(os.getenv("NEXORA_DB", "nexora_paper.db"), now, ayar, baslangic=paper.start_cash, nabiz=paper.son_nabiz(),
-                        takip=len(panel._read_list("wallets.txt")))
-    hl_ = O.grup_hl(os.getenv("HL_DB", "nexora_hl.db"), now)
-    btc = O.grup_btc(os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), now, fiyat=_btc_canli_fiyat())
-    sc = O.grup_scalp(os.getenv("SCALP_DB", "nexora_scalp.db"), now)                  # 7.1: Scalping (PAPER, Pocket Option kuralı)
-    return [g for g in (sol, hl_, btc, sc) if g is not None], ayar
+    return [g for g in (_grup_tek(k, now, ayar) for k in GRUP_KODLARI) if g is not None], ayar
 
 
 def _operasyon():
@@ -284,8 +295,7 @@ def _grup_detay(kod, uye_id=None):
         yol = os.path.join(_hs.DIZIN, f"uye_{int(uye_id)}.db")
         g = O.grup_solana(yol, now, _ayar_risk(_hs._hesap(uye_id)), baslangic=k["baslangic"], nabiz=paper.son_nabiz())
     else:
-        gruplar, _ = _gruplar(now)
-        g = next((x for x in gruplar if x["kod"] == kod), None)
+        g = _grup_tek(kod, now)                         # 7.1.2: yalnızca istenen grup
     if g is None: return dict(kod=kod, veri_yok=True)
     out = O.disa(g)
     out["seriler"] = {a: O.seri(g["_egri"], now, a) for a in list(O.ARALIKLAR) + ["TUM"]}

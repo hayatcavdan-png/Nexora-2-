@@ -301,7 +301,7 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
                                 Grup.SCALP -> "Pocket Option kuralı · sanal ölçüm" },
                      color = Nx.Soluk, fontSize = 12.sp, maxLines = 1)
             }
-            DurumHapi(x?.str("durum"))
+            DurumHapi(x?.str("durum") ?: if (d.hata == null) "yukleniyor" else "veri_yok")   // 7.1.2: veri gelmeden "Bekliyor" yazmasın
         }
     }
     item(key = "ga_durum") { VeriDurumu(d.ts, d.hata) { d.yenile() } }
