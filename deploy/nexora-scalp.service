@@ -1,0 +1,20 @@
+[Unit]
+Description=NEXORA Scalping (PAPER, Pocket Option kurali ile sanal olcum; gercek islem kapali)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=nexora
+WorkingDirectory=/opt/nexora/backend
+EnvironmentFile=/etc/nexora.env
+ExecStart=/usr/bin/python3 -u scalp_takip.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/nexora/backend
+PrivateTmp=true
+MemoryMax=150M
+
+[Install]
+WantedBy=multi-user.target

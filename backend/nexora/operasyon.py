@@ -244,6 +244,56 @@ def grup_btc(yol, now, fiyat=None):
                       varlik=g["varlik"]) for g in reversed(gunler[-14:])])
 
 
+SCALP_SESSIZ_SN = 300       # scalping servisi 5 dk nabız yazmadıysa "bağlantı yok"
+
+
+def grup_scalp(yol, now):
+    """Scalping PAPER grubu: Pocket Option kuralıyla sabit süreli ikili işlemler (gerçek para yok)."""
+    c = K._ro(yol)
+    if c is None: return None
+    try:
+        dur = {r["k"]: r["v"] for r in K._q(c, "SELECT k, v FROM sc_durum")}
+        if "nakit" not in dur: return None
+        isl = K._q(c, "SELECT * FROM sc_islem ORDER BY id")
+    finally:
+        c.close()
+    from nexora import scalp
+    acik = [x for x in isl if x["durum"] == "acik"]; kapali = [x for x in isl if x["durum"] != "acik" and x["cikis_ts"]]
+    acik_tutar = sum(x["tutar"] or 0 for x in acik)
+    deger = dur["nakit"] + acik_tutar
+    eg = Egri([(x["cikis_ts"], x["kz"] or 0.0) for x in kapali], deger, 0.0, now)
+    karar = [x for x in kapali if x["durum"] in ("kazandi", "kaybetti")]
+    kaz = sum(1 for x in karar if x["durum"] == "kazandi")
+    bugun = K.gun_bas(now)
+    gun_kz = sum(x["kz"] or 0 for x in kapali if x["cikis_ts"] >= bugun)
+    gun_bas_deger = deger - gun_kz
+    bilesen = dict(acik_tutar=round(100 * (acik_tutar / deger) / (scalp.MAKS_ACIK * scalp.TUTAR_PCT)) if deger > 0 else 0)
+    if gun_bas_deger > 0: bilesen["gunluk_zarar"] = round(100 * max(0.0, -gun_kz / gun_bas_deger) / scalp.GUNLUK_ZARAR)
+    skor = min(100, max(bilesen.values())) if bilesen else None
+    nabiz = dur.get("nabiz")
+    if dur.get("durduruldu"): durum = "durduruldu"
+    elif not scalp.acik_mi(): durum = "kapali"
+    elif not nabiz or now - nabiz > SCALP_SESSIZ_SN: durum = "baglanti_yok"
+    else: durum = "calisiyor"
+    return dict(
+        kod="scalp", ad="Scalping", durum=durum, sermaye=scalp.BASLANGIC, kullanilabilir=_yuvarla(dur["nakit"]), deger=_yuvarla(deger),
+        gerceklesen_kz=_yuvarla(eg.on[-1]), acik_kz=0.0,
+        gunluk=donem(eg, now, now - bugun), haftalik=donem(eg, now, 7 * 86400), aylik=donem(eg, now, 30 * 86400),
+        acik=len(acik), kapasite=scalp.MAKS_ACIK, kapanan=len(karar), basari_pct=round(100 * kaz / len(karar), 1) if karar else None,
+        risk=dict(skor=skor, seviye=seviye(skor), bilesen=bilesen),
+        sinyal_bugun=sum(1 for x in isl if x["ts"] >= bugun), takip=len(scalp.STRATEJILER) * len(scalp.COINLER),
+        basabas_pct=round(100 * scalp.basabas(), 2), odeme_pct=round(100 * scalp.ODEME), sure_dk=scalp.SURE_SN // 60,
+        veri_ts=nabiz, veri_yasi_sn=round(now - nabiz) if nabiz else None, kullanilan=_yuvarla(acik_tutar), seri=seri(eg, now),
+        _egri=eg, _stratejiler=scalp.strateji_istat(karar),
+        _acik=[dict(token=x["coin"], yon="LONG" if x["yon"] > 0 else "SHORT", acilis_ts=x["ts"], giris_px=x["giris_px"], buyukluk=x["tutar"],
+                    kz=None, neden=f"{scalp.STRATEJI_AD.get(x['strateji'], x['strateji'])} · vade {time.strftime('%H:%M', time.gmtime(x['vade_ts'] + scalp.TZ_SN))}")
+               for x in acik],
+        _kapanan=[dict(token=x["coin"], yon="LONG" if x["yon"] > 0 else "SHORT", opened_ts=x["ts"], closed_ts=x["cikis_ts"], giris_px=x["giris_px"],
+                       cikis_px=x["cikis_px"], cost=x["tutar"], pnl=x["kz"] or 0.0,
+                       neden=scalp.STRATEJI_AD.get(x["strateji"], x["strateji"]) + " · " + {"kazandi": "kazandı", "kaybetti": "kaybetti"}.get(x["durum"], "berabere"))
+                  for x in sorted(kapali, key=lambda x: -x["cikis_ts"])[:20]])
+
+
 def disa(g):
     """İç alanları (_ ile başlayan) atar."""
     return None if g is None else {k: v for k, v in g.items() if not k.startswith("_")}

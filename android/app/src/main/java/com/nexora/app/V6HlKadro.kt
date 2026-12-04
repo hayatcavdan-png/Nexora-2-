@@ -23,6 +23,7 @@ import org.json.JSONObject
  * 6.0.1 · Hyperliquid kopyalanabilir trader'ları işleme alma (sahip isteği, 03.12.2026). Veri: GET /hl/aday; komut: POST /hl/kadro.
  * Otomatik kural değişmedi (gölgede ≥10 işlem, artı getiri, düşüş < %8 → kopya). Yönetici, DNA kararı 'kopyalanabilir' olan ve
  * elenmemiş trader'ı bu beklemeden PAPER kopyaya alabilir. Eleme kuralları ve pozisyon sınırları aynen geçerlidir.
+ * 7.1 (sahip onayı, 04.12.2026): DNA 55–69 olup gölgede ≥30 işlemle artıda ve düşüşü %8'den küçük trader da aday olur ("gölgede kanıtlandı").
  */
 
 data class HlKomut(val wallet: String, val kopya: Boolean, val sayi: Int = 1)
@@ -37,22 +38,24 @@ fun HlAdayKarti(d: UcDurum, iste: (HlKomut) -> Unit) {
     val kopyada = liste.count { it.str("durum") == "kopya" }
     val k = a?.optJSONObject("kurallar")
     CamKart(vurgu = Nx.Zumrut, parla = alinabilir > 0, vurgu2 = Nx.Gok) {
-        KartBasligi(Ik.KULLANICILAR, "Kopya adayları", "DNA: kopyalanabilir · kopyada $kopyada", Nx.Zumrut) {
+        KartBasligi(Ik.KULLANICILAR, "Kopya adayları", "DNA ≥ 70 ya da gölgede kanıtlanmış · kopyada $kopyada", Nx.Zumrut) {
             Text("$alinabilir alınabilir", color = if (alinabilir > 0) Nx.Nane else Nx.Soluk, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
         }
         VeriDurumu(d.ts, d.hata) { d.yenile() }
         when {
             a == null && d.hata == null -> Iskelet(satir = 3)
             a?.optBoolean("veri_yok") == true -> Text("Hyperliquid veritabanı sunucuda yok (nexora-hl servisi hiç çalışmamış).", color = Nx.Soluk, fontSize = 13.sp)
-            a != null && liste.isEmpty() -> Text("Henüz 'kopyalanabilir' kararı alan trader yok.", color = Nx.Soluk, fontSize = 13.sp)
+            a != null && liste.isEmpty() -> Text("Henüz kopyaya alınabilecek trader yok.", color = Nx.Soluk, fontSize = 13.sp)
         }
         if (alinabilir > 1) NeonDugme("Tümünü kopyaya al ($alinabilir)", Nx.Zumrut, Modifier.fillMaxWidth(), Ik.OYNAT, dolu = true) {
             iste(HlKomut("hepsi", true, alinabilir))
         }
-        liste.forEach { x -> HlAdaySatiri(x, k?.optInt("terfi_islem", 10) ?: 10, iste) }
+        liste.forEach { x -> HlAdaySatiri(x, if (x.str("yol") == "golge") k?.optInt("kanit_islem", 30) ?: 30 else k?.optInt("terfi_islem", 10) ?: 10, iste) }
         Text("Otomatik kural: gölgede ${k?.optInt("pencere_gun", 14) ?: 14} gün içinde ≥${k?.optInt("terfi_islem", 10) ?: 10} kapanan işlem, artı getiri ve " +
              "düşüş < %${k?.optDouble("terfi_dusus", 8.0)?.toInt() ?: 8} olunca kopyaya geçer. Elle alınan trader da DNA ${k?.optInt("ele_puan", 55) ?: 55}'in altına " +
-             "inerse ya da gölge düşüşü %${k?.optDouble("ele_dusus", 12.0)?.toInt() ?: 12}'yi aşarsa otomatik elenir. PAPER: pozisyon başı %5 teminat, 3x, en fazla 5 açık pozisyon.",
+             "inerse ya da gölge düşüşü %${k?.optDouble("ele_dusus", 12.0)?.toInt() ?: 12}'yi aşarsa otomatik elenir. PAPER: pozisyon başı %5 teminat, 3x, en fazla 5 açık pozisyon." +
+             (if (k?.has("kanit_islem") == true) " Gölge yolu: DNA ${k.optInt("kanit_puan", 55)}–69 olan trader gölgede ≥${k.optInt("kanit_islem", 30)} işlemle artıda ve " +
+                 "düşüşü %${k.optDouble("kanit_dusus", 8.0).toInt()}'den küçükse aday olur; yalnızca sizin onayınızla kopyaya alınır." else ""),
              color = Nx.Soluk, fontSize = 11.sp)
     }
 }
@@ -79,6 +82,8 @@ private fun HlAdaySatiri(x: JSONObject, gerekli: Int, iste: (HlKomut) -> Unit) {
                          " · gölge ${x.optInt("golge_islem")}/$gerekli işlem · " to null,
                          v6Yuzde(x.dbl("golge_getiri_pct"), 2) to v6Renk(x.dbl("golge_getiri_pct")), " · düşüş %${x.dbl("golge_dusus_pct")?.let { String.format(V6_TR, "%.1f", -it) } ?: "—"}" to null),
              color = Nx.Soluk, fontSize = 12.sp)
+        if (x.str("yol") == "golge") Text("Gölgede kanıtlandı · DNA ${x.optInt("puan")} (70 altı) ama gölge yarışında ${x.optInt("golge_islem")} işlemle artıda",
+                                          color = Nx.Gok, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
         val coin = x.optJSONArray("coinler")?.let { c -> (0 until c.length()).joinToString(", ") { c.optString(it) } }.orEmpty()
         if (coin.isNotEmpty() || x.dbl("dna_dusus_pct") != null) Text("Coinler: ${coin.ifEmpty { "—" }} · 90 gün en büyük düşüş %${x.dbl("dna_dusus_pct")?.toInt() ?: "—"}" +
                                                                     (x.dbl("kaldirac")?.let { " · kaldıraç ~${it.toInt()}x" } ?: ""), color = Nx.Soluk, fontSize = 11.sp)

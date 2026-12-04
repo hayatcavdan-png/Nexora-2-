@@ -14,7 +14,11 @@ Her durum değişikliği hl_kadro_gecmis'e yazılır.
 6.0.1 (03.12.2026, sahip isteği "kopyalanabilir cüzdanları işleme alalım"): YÖNETİCİ ONAYIYLA ELLE KOPYAYA ALMA.
   Yalnızca DNA kararı 'kopyalanabilir' olan ve elenmemiş trader gölge yarışı beklemeden 'kopya'ya alınabilir (PAPER).
   Eleme kuralları aynen geçerlidir (gölge düşüşü %12 ya da DNA < 55 → elendi); pozisyon sınırları hl_paper'da değişmez.
-  'Kopyadan çıkar' trader'ı 'deneniyor'a döndürür (açık paper pozisyonu kapatılmaz; kendi çıkış kuralıyla kapanır)."""
+  'Kopyadan çıkar' trader'ı 'deneniyor'a döndürür (açık paper pozisyonu kapatılmaz; kendi çıkış kuralıyla kapanır).
+
+7.1 (04.12.2026, sahip onayı "tüm önerilerini uygula"): GÖLGEDE KANITLANMIŞ ADAY YOLU.
+  DNA'sı 55–69 ('izle') olan trader, son 14 günde gölgede en az 30 kapanan işlemle artıda ve düşüşü %8'den küçükse ADAY olur.
+  Yalnızca yönetici onayıyla (elle_ata) kopyaya alınır; otomatik terfi kuralı (DNA ≥ 70) DEĞİŞMEDİ. Eleme kuralları aynen geçerli."""
 import sqlite3, time
 
 from nexora import hl_dna
@@ -24,6 +28,7 @@ TEMINAT_PAY = 0.20
 KALDIRAC = 3.0
 TERFI_PUAN, TERFI_ISLEM, TERFI_DUSUS = 70, 10, 8.0
 ELE_DUSUS, ELE_PUAN = 12.0, 55
+KANIT_ISLEM, KANIT_DUSUS = 30, 8.0          # 7.1 gölgede kanıtlanmış aday yolu (DNA 55–69)
 BEKLEME_GUN = 14
 
 SEMA = """CREATE TABLE IF NOT EXISTS hl_kadro(wallet TEXT PRIMARY KEY, durum TEXT, ts REAL, neden TEXT);
@@ -162,15 +167,30 @@ def lab(db, now=None, n=20):
 ELLE_NEDEN = "yönetici onayı"
 
 
+def golgede_kanitlandi(dna, y):
+    """7.1: DNA 'izle' (55–69) + gölgede ≥ KANIT_ISLEM kapanan işlem, getiri > 0, düşüş %KANIT_DUSUS'tan küçük."""
+    p = (dna or {}).get("puan")
+    return (bool(dna) and dna.get("karar") == "izle" and p is not None and ELE_PUAN <= p < TERFI_PUAN and y is not None
+            and y["n"] >= KANIT_ISLEM and y["getiri_pct"] > 0 and y["dusus_pct"] > -KANIT_DUSUS)
+
+
+def aday_yolu(dna, y):
+    """Kopyaya alınabilirlik yolu: 'dna' (karar kopyalanabilir), 'golge' (gölgede kanıtlandı) ya da None."""
+    if dna and dna.get("karar") == "kopyalanabilir": return "dna"
+    return "golge" if golgede_kanitlandi(dna, y) else None
+
+
 def adaylar(db, now=None):
     """Elle kopyaya alınabilecek ve kopyada olan trader'lar: DNA, stil, kadro durumu ve gölge yarış ölçümüyle."""
     now = now or time.time(); kur(db)
     d, y = durumlar(db), yaris(db, now)
     out = []
-    for r in hl_dna.liste(db, n=500, karar="kopyalanabilir") + [x for x in hl_dna.liste(db, n=100_000) if (d.get(x["wallet"]) or {}).get("durum") == "kopya"]:
+    izle = [x for x in hl_dna.liste(db, n=2000, karar="izle") if golgede_kanitlandi(x, y.get(x["wallet"]))]
+    for r in hl_dna.liste(db, n=500, karar="kopyalanabilir") + izle + [x for x in hl_dna.liste(db, n=100_000) if (d.get(x["wallet"]) or {}).get("durum") == "kopya"]:
         w = r["wallet"]
         if any(o["wallet"] == w for o in out): continue
         k = d.get(w) or {}
+        yol = aday_yolu(r, y.get(w))
         m = y.get(w) or dict(n=0, acik=0, getiri_pct=0.0, dusus_pct=0.0)
         out.append(dict(wallet=w, puan=r.get("puan"), karar=r.get("karar"), stil=r.get("stil"), gerekce=r.get("gerekce"),
                         dna_islem=r.get("n"), kazanma_pct=r.get("kazanma_pct"), kar_faktoru=r.get("kar_faktoru"), dna_dusus_pct=r.get("dusus_pct"),
@@ -178,10 +198,11 @@ def adaylar(db, now=None):
                         dna_ts=r.get("ts"), durum=k.get("durum"),
                         durum_ts=k.get("ts"), neden=k.get("neden"), elle=(k.get("neden") or "").startswith(ELLE_NEDEN),
                         golge_islem=m["n"], golge_acik=m["acik"], golge_getiri_pct=m["getiri_pct"], golge_dusus_pct=m["dusus_pct"],
-                        kopyalanabilir=r.get("karar") == "kopyalanabilir" and k.get("durum") not in ("kopya", "elendi")))
+                        yol=yol, yol_ad={"dna": "DNA ≥ 70", "golge": "gölgede kanıtlandı"}.get(yol),
+                        kopyalanabilir=yol is not None and k.get("durum") not in ("kopya", "elendi")))
     out.sort(key=lambda x: (x["durum"] != "kopya", -(x["puan"] or 0)))
     return dict(adaylar=out, kurallar=dict(terfi_islem=TERFI_ISLEM, terfi_dusus=TERFI_DUSUS, ele_dusus=ELE_DUSUS, ele_puan=ELE_PUAN,
-                                           pencere_gun=PENCERE_GUN))
+                                           pencere_gun=PENCERE_GUN, kanit_puan=ELE_PUAN, kanit_islem=KANIT_ISLEM, kanit_dusus=KANIT_DUSUS))
 
 
 def elle_ata(db, wallet, kopya, now=None):
@@ -195,9 +216,13 @@ def elle_ata(db, wallet, kopya, now=None):
     if kopya:
         if cur == "kopya": return dict(wallet=w, eski=cur, yeni=cur, neden="zaten kopyada")
         if cur == "elendi": raise ValueError("elenmiş trader elle kopyaya alınamaz (bekleme süresi ve DNA kuralı)")
-        if not dna or dna.get("karar") != "kopyalanabilir": raise ValueError("yalnızca DNA kararı 'kopyalanabilir' olan trader kopyaya alınabilir")
         m = yaris(db, now).get(w)
-        neden = f"{ELLE_NEDEN} (DNA {dna.get('puan')}" + (f", gölgede {m['n']} işlem %{m['getiri_pct']:+.2f}" if m else ", gölge ölçümü yok") + ")"
+        yol = aday_yolu(dna, m)
+        if yol is None:
+            raise ValueError(f"yalnızca DNA kararı 'kopyalanabilir' olan ya da gölgede kanıtlanmış (DNA {ELE_PUAN}–{TERFI_PUAN - 1}, "
+                             f"≥ {KANIT_ISLEM} işlem, artıda, düşüş < %{KANIT_DUSUS:g}) trader kopyaya alınabilir")
+        neden = (f"{ELLE_NEDEN} (DNA {dna.get('puan')}" + (", gölgede kanıtlandı" if yol == "golge" else "")
+                 + (f", gölgede {m['n']} işlem %{m['getiri_pct']:+.2f}" if m else ", gölge ölçümü yok") + ")")
         yeni = "kopya"
     else:
         if cur != "kopya": raise ValueError("trader kopyada değil")
@@ -209,5 +234,5 @@ def elle_ata(db, wallet, kopya, now=None):
 
 
 def elle_hepsi(db, now=None):
-    """Kopyaya alınabilecek tüm 'kopyalanabilir' trader'ları kopyaya alır. Dönüş: [elle_ata sonucu]."""
+    """Kopyaya alınabilecek tüm adayları (DNA 'kopyalanabilir' ya da gölgede kanıtlanmış) kopyaya alır. Dönüş: [elle_ata sonucu]."""
     return [elle_ata(db, a["wallet"], True, now) for a in adaylar(db, now)["adaylar"] if a["kopyalanabilir"]]

@@ -241,7 +241,7 @@ class SunucuTests(Ortam):
                     self.assertIn("TUM", g["seriler"])
                     self.assertEqual(call("/grup?kod=xyz", **K)[0], 200)                         # bilinmeyen: veri_yok
                     c, r = call("/grup/durdur", {"kod": "hepsi"}, **K)
-                    self.assertEqual(c, 200); self.assertTrue(r["ok"]); self.assertEqual(r["durduruldu"], dict(solana=True, hl=True, btc=True))
+                    self.assertEqual(c, 200); self.assertTrue(r["ok"]); self.assertEqual(r["durduruldu"], dict(solana=True, hl=True, btc=True, scalp=None))   # scalp DB yok: None
                     c, g = call("/grup?kod=btc", **K)
                     self.assertEqual(g["durum"], "durduruldu")
                     c, r = call("/grup/baslat", {"kod": "btc"}, **K)

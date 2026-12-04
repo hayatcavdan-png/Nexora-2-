@@ -65,6 +65,44 @@ class ElleTest(unittest.TestCase):
         self.assertAlmostEqual(poz["teminat"], 5.0); self.assertEqual(poz["kaldirac"], 3.0)  # sınırlar değişmedi (%5, 3x)
 
 
+class GolgeKanitTest(unittest.TestCase):
+    """7.1: DNA 55–69 ('izle') trader gölgede ≥ 30 işlemle artıda ve düşüşü %8'den küçükse aday olur (yalnız yönetici onayıyla kopya)."""
+    def setUp(self):
+        self.yol, self.db = THP.kur(kopya=()); KD.kur(self.db)
+        dna(self.db, IZLE, 62, "izle")
+
+    def test_kanitlanan_aday_olur_ve_elle_alinir(self):
+        THP.gecmis(self.db, IZLE, 0.5, n=30)
+        a = {x["wallet"]: x for x in KD.adaylar(self.db, NOW)["adaylar"]}
+        self.assertTrue(a[IZLE]["kopyalanabilir"]); self.assertEqual(a[IZLE]["yol"], "golge"); self.assertEqual(a[IZLE]["golge_islem"], 30)
+        self.assertEqual(a[IZLE]["yol_ad"], "gölgede kanıtlandı")
+        self.assertEqual(KD.guncelle(self.db, NOW)["degisen"], [])                         # otomatik terfi kuralı değişmedi
+        r = KD.elle_ata(self.db, IZLE, True, NOW)
+        self.assertEqual(r["yeni"], "kopya"); self.assertIn("gölgede kanıtlandı", r["neden"])
+        self.assertEqual(KD.guncelle(self.db, NOW + 3600)["sayim"], {"kopya": 1})          # saatlik güncelleme geri almaz
+        self.assertEqual(KD.adaylar(self.db, NOW)["kurallar"]["kanit_islem"], 30)
+
+    def test_kosullar(self):
+        THP.gecmis(self.db, IZLE, 0.5, n=29)                                               # 29 işlem: yetmez
+        self.assertNotIn(IZLE, [x["wallet"] for x in KD.adaylar(self.db, NOW)["adaylar"]])
+        with self.assertRaises(ValueError): KD.elle_ata(self.db, IZLE, True, NOW)
+        THP.gecmis(self.db, IZLE, -40.0, n=1, ts=990_100.0)                                  # 30. işlem büyük kayıp: düşüş > %8
+        self.assertFalse(KD.golgede_kanitlandi(dict(puan=62, karar="izle"), KD.yaris(self.db, NOW)[IZLE]))
+        y = dict(n=40, getiri_pct=3.0, dusus_pct=-2.0)
+        self.assertTrue(KD.golgede_kanitlandi(dict(puan=62, karar="izle"), y))
+        self.assertFalse(KD.golgede_kanitlandi(dict(puan=50, karar="zayif"), y))           # DNA 55 altı
+        self.assertFalse(KD.golgede_kanitlandi(dict(puan=66, karar="kopyalanamaz"), y))   # eleme bayrağı
+        self.assertFalse(KD.golgede_kanitlandi(dict(puan=62, karar="izle"), dict(y, getiri_pct=-0.1)))
+        self.assertFalse(KD.golgede_kanitlandi(dict(puan=62, karar="izle"), dict(y, dusus_pct=-8.0)))
+        self.assertFalse(KD.golgede_kanitlandi(dict(puan=62, karar="izle"), None))
+
+    def test_eleme_kurali_gecerli(self):
+        THP.gecmis(self.db, IZLE, 0.5, n=30); KD.elle_ata(self.db, IZLE, True, NOW)
+        dna(self.db, IZLE, 52, "zayif")
+        KD.guncelle(self.db, NOW + 3600)
+        self.assertEqual(KD.durum(self.db, IZLE), "elendi")
+
+
 class SunucuTest(unittest.TestCase):
     def test_uclar_ve_yetki(self):
         yol, db = THP.kur(kopya=()); KD.kur(db); dna(db, IYI, 78, "kopyalanabilir"); KD.guncelle(db, NOW); db.close()
