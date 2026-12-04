@@ -40,7 +40,7 @@ class GrupTekTest(unittest.TestCase):
         self.assertIn("TUM", d["seriler"]); self.assertTrue(d["kontrol"])
         self.assertFalse(any(k.startswith("_") for k in d))
         self.assertIsNone(d["havuz"])                                                         # gölge havuzu henüz kurulmadı
-        self.assertEqual(d["scalp"]["surum"], "7.3"); self.assertEqual(d["arsiv"]["robot"], d["robot"])   # 7.1 arşivi detayda
+        self.assertEqual(d["scalp"]["surum"], "7.4"); self.assertEqual(d["arsiv"]["robot"], d["robot"])   # 7.1 arşivi detayda
 
     def test_scalp_detayinda_golge_havuzu(self):
         now = time.time(); self.master(now)

@@ -49,8 +49,8 @@ def _mum_rest(ist, coin, bas, son):
 
 
 class Coin:
-    def __init__(self, ad, modeller):
-        self.ad = ad; self.motor = CoinMotor(ad, modeller); self.dmum = None; self.hazir = False; self.tampon = []
+    def __init__(self, ad, modeller, kombolar=None):
+        self.ad = ad; self.motor = CoinMotor(ad, modeller, kombolar); self.dmum = None; self.hazir = False; self.tampon = []
         self.dolgu_ts = None; self.son_bbo = None; self.son_mid = None; self.obi = None; self.getiri = deque(maxlen=240)
 
 
@@ -59,7 +59,7 @@ class Servis:
         self.db, self.ist, self.saat, self.bekle = db, ist, saat, bekle
         self.m = M.Master(db, saat=saat)
         modeller = {tf: self.m.model(tf) for tf in TF_SN if self.m.model(tf)}
-        self.coin = {c: Coin(c, modeller) for c in ADAYLAR}
+        self.coin = {c: Coin(c, modeller, self.m.kombolar) for c in ADAYLAR}
         self.uygun = []; self.likidite = {}
         self.bekleyen = {}; self.gecikme = deque(maxlen=300); self.son_mesaj = 0.0
         self.eski = scalp.Scalp(eski_db) if eski_db is not None else None
@@ -96,7 +96,7 @@ class Servis:
         """Motoru son_dk (dahil) dakikasına kadar getirir: önce önbellek, eksik kısım REST. Dönüş: eklenen mum sayısı."""
         bas = son_dk - (TOHUM_DK - 1) * 60
         if c.motor.son_t is None or c.motor.son_t < bas - 60:
-            c.motor = CoinMotor(c.ad, c.motor.modeller)
+            c.motor = CoinMotor(c.ad, c.motor.modeller, c.motor.kombolar)
             eski = [m for m in self._onbellek(c.ad) if bas <= m[0] <= son_dk]
             # önbellek kesintisizse onu kullan
             if eski and eski[0][0] == bas and all(b[0] - a[0] == 60 for a, b in zip(eski, eski[1:])):

@@ -7,7 +7,7 @@ Her karar anı T (1 / 3 / 5 dk mumun kapanışı) için:
   giriş = T'de başlayan 1 dk mumun AÇILIŞI (T'den sonraki ilk işlem)
   vade  = T + 60/180/300 sn'de biten 1 dk mumun KAPANIŞI (vadeden önceki son işlem)
   sonuç = +1 yukarı, −1 aşağı, 0 berabere (iade)
-Uzmanların yönü, gücü, sinyal skoru, aile teyidi, bileşenler, AI özellik vektörü ve rejim kaydedilir.
+Uzmanların yönü, gücü, sinyal skoru, aile teyidi, bileşenler, AI özellik vektörü, rejim ve (7.4) gösterge atomları kaydedilir.
   python3 scalp_lab_uret.py <mum_klasoru> <cikti_klasoru> [coin ...]   (numpy gerekir; yalnızca geliştirme ortamında)"""
 import os, sys, time
 from multiprocessing import Pool
@@ -15,6 +15,7 @@ from multiprocessing import Pool
 import numpy as np
 
 from nexora.scalp_gosterge import REJIMLER, aile_teyidi, sinyal_skoru
+from nexora.scalp_kripton import ATOM_SIRA
 from nexora.scalp_motor import CoinMotor
 from nexora.scalp_strateji import OZELLIKLER, TF_SN, UZMANLAR
 
@@ -38,7 +39,8 @@ def uret(yol, cikti):
                   yon=np.zeros((boy[tf], len(UZ)), np.int8), guc=np.zeros((boy[tf], len(UZ)), np.float32),
                   skor=np.full((boy[tf], len(UZ)), np.nan, np.float32), aile=np.zeros((boy[tf], len(UZ)), np.int8),
                   skor_y=np.full(boy[tf], np.nan, np.float32), skor_a=np.full(boy[tf], np.nan, np.float32),
-                  likit=np.zeros(boy[tf], np.float32)) for tf in TF_SN}
+                  likit=np.zeros(boy[tf], np.float32),
+                  atom=np.zeros((boy[tf], len(ATOM_SIRA)), np.int8)) for tf in TF_SN}   # 7.4: gösterge atomları (kombinasyon testi)
     say = dict.fromkeys(TF_SN, 0)
     bas = time.time()
     for i in range(n):
@@ -51,7 +53,7 @@ def uret(yol, cikti):
             a["t"][j] = k.t; a["y"][j] = (vade > giris) - (vade < giris); a["ret"][j] = vade / giris - 1
             a["rj"][j] = RJ.get(k.rejim, -1); a["tam"][j] = k.tam
             a["b"][j] = [np.nan if k.b[x] is None else k.b[x] for x in BIL]
-            a["x"][j] = k.x
+            a["x"][j] = k.x; a["atom"][j] = k.av
             sy, sa = sinyal_skoru(k.b, 1), sinyal_skoru(k.b, -1)
             a["skor_y"][j] = np.nan if sy is None else sy; a["skor_a"][j] = np.nan if sa is None else sa
             a["likit"][j] = float(qv[max(0, ei - 60):ei].sum()) / 60 if ei > 0 else 0.0

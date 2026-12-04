@@ -13,6 +13,8 @@ Kurallar:
 import bisect, math
 from collections import deque
 
+from nexora.scalp_kripton import KRIPTON_GOSTERGELER, KRIPTON_OZET, KriptonGostergeleri
+
 AILELER = dict(
     trend="Trend (hareketli ortalama ve trend sistemleri)", trend_guc="Trend gücü", momentum="Momentum osilatörleri",
     volatilite="Volatilite ve kanallar", hacim="Hacim", deger="Değer bölgesi (VWAP / hacim profili)", akis="Emir akışı")
@@ -49,7 +51,7 @@ GOSTERGELER = (
     ("rvol", "Göreli Hacim (20)", "hacim", "hacim", False),
     ("cvd", "Kümülatif Hacim Deltası", "akis", "alıcı/satıcı taker hacmi", False),
     ("obi", "Emir Defteri Dengesizliği", "akis", "canlı emir defteri", True),
-)
+) + tuple((k, a, f, v, False) for k, a, f, v, _ in KRIPTON_GOSTERGELER)     # 7.4 Kripton kataloğu (scalp_kripton)
 GOSTERGE_AD = {k: a for k, a, *_ in GOSTERGELER}
 GOSTERGE_AILE = {k: f for k, _, f, *_ in GOSTERGELER}
 VP_N, VP_KUTU = 120, 24
@@ -155,6 +157,7 @@ class Gostergeler:
         self.piv = deque(maxlen=5); self.piv_dip = deque(maxlen=2); self.piv_tepe = deque(maxlen=2)
         self.once = None
         self.g = None
+        self.kr = KriptonGostergeleri()
 
     # ------------------------------------------------------------------ ana güncelleme
     def ekle(self, mum, obi=None):
@@ -354,6 +357,7 @@ class Gostergeler:
             if orta[1] > max(x[1] for i, x in enumerate(self.piv) if i != 2):
                 self.piv_tepe.append(orta); g["yeni_tepe"] = True
         g["piv_dip"] = tuple(self.piv_dip); g["piv_tepe"] = tuple(self.piv_tepe)
+        self.kr.ekle(mum, g)                                   # 7.4 Kripton göstergeleri (aynı kapanmış mum, geleceği görmez)
         self.onceki_c, self.onceki_h, self.onceki_l = c, h, l
         self.once, self.g = once, g
         return g
@@ -463,12 +467,12 @@ def ozet_degerler(g):
     """İşlem kaydına yazılacak gösterge değerleri (yuvarlanmış; None olanlar yazılmaz)."""
     anahtar = ("rsi", "srsi_k", "stoch_k", "macd_hist", "cci", "wr", "roc", "mom", "adx", "pdi", "mdi", "st_yon", "ichi_konum",
                "psar_yon", "serit", "bb_pctb", "bb_gen", "atr_pct", "vwap_z", "obv_egim", "mfi", "cmf", "rvol", "vp_konum",
-               "cvd_oran", "obi", "sikisma")
+               "cvd_oran", "obi", "sikisma") + KRIPTON_OZET
     out = {}
     for k in anahtar:
         x = g.get(k)
         if x is None: continue
         out[k] = round(x, 4) if isinstance(x, float) else x
-    for k in ("ema9", "ema21", "ema50", "ema200", "vwap", "hma"):
+    for k in ("ema9", "ema21", "ema50", "ema100", "ema200", "vwap", "hma"):
         if g.get(k) is not None: out[k] = round(g[k], 6)
     return out
