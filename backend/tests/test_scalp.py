@@ -145,7 +145,8 @@ class OperasyonTest(unittest.TestCase):
             self.assertIsNone(O.grup_scalp(os.path.join(d, "yok.db"), NOW))
             json.dumps(O.disa(g))
             env = mock.patch.dict(os.environ, dict(NEXORA_API_KEY="k", NEXORA_DB=os.path.join(d, "p.db"), UYELIK_DB=os.path.join(d, "u.db"),
-                                                   SCALP_DB=yol, HL_DB=os.path.join(d, "h.db"), BTC_V2_DB=os.path.join(d, "v.db")))
+                                                   SCALP_DB=yol, HL_DB=os.path.join(d, "h.db"), BTC_V2_DB=os.path.join(d, "v.db"),
+                                                   SCALP_HAVUZ_DB=os.path.join(d, "yok_havuz.db")))
             env.start(); dizin = mock.patch("nexora.hesap.DIZIN", os.path.join(d, "hesap")); dizin.start()
             arka_onbellek.temizle(); sys.modules.pop("server", None)
             try:

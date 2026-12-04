@@ -32,6 +32,7 @@ Anahtarlar `~/.nexora_env` dosyasında, yalnızca sizin okuyabileceğiniz izinle
 | `python yz_model.py onem` | N17: özellik önemlerinin haftalık izlemesi (gece sınamasının kayıtlarından; kayma uyarısı) |
 | `python hl_takip.py kesif` | Hyperliquid: aday havuzu → Trader DNA → kadro → takip listesi (`dna W`, `kadro`, `sosyal` ayrıntı) |
 | `python scalp_takip.py rapor` | Scalping (PAPER, Pocket Option kuralı): strateji başına kazanma oranı, başa baş eşiği (%54,05) ve z testi; Pocket Robot kuralının (×2,3 katlama) sanal hesapları |
+| `python scalp_havuz_takip.py rapor` | Scalper gölge havuzu (PAPER, 7.2): son keşifte incelenen/uygun/elenen trader'lar ve elenme nedenleri; gölgedeki cüzdanların DNA'sı ve sanal kopya sonucu (bizim getiri, kaynağın getirisi, kopya verimi, gecikme). `kesif` keşfi hemen çalıştırır (≈ 2 saat) |
 | `python -m nexora.btc_v2 sina` | BTC rejim v2'nin örneklem dışı sınaması (SMA100 ve BTC'yi tutmakla kıyas) |
 | `./nexora yedek` | Veritabanı ve cüzdan listelerinin yedeği (geri yükleme: `python yedek.py --geri DOSYA`) |
 

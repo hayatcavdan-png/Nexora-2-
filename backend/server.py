@@ -311,7 +311,10 @@ def _grup_detay(kod, uye_id=None):
             if x.get("wallet"): x["wallet"] = takma_ad(x["wallet"])
     out["acik_liste"], out["kapanan_liste"] = acik, kapanan
     if kod == "btc": out["gunler"] = g.get("_gunler")
-    if kod == "scalp": out["stratejiler"], out["robot"] = g.get("_stratejiler"), g.get("_robot")
+    if kod == "scalp":
+        out["stratejiler"], out["robot"] = g.get("_stratejiler"), g.get("_robot")
+        from nexora import scalp_havuz               # 7.2: scalper gölge havuzu (yalnızca detayda; genel liste yavaşlamaz)
+        out["havuz"] = scalp_havuz.ozet(os.getenv("SCALP_HAVUZ_DB", "nexora_scalp_havuz.db"), now)
     out["kontrol"] = uye_id is None                     # başlat/durdur yalnızca kurucuda
     return out
 

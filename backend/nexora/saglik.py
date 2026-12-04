@@ -7,10 +7,11 @@ tutarlilik():  bir başlangıç anından (varsayılan: 20.11 çıkış düzeltme
 from .dosya import json_oku, metin_oku, bayt_oku
 import json, os, sqlite3, subprocess, time
 
-BIRIMLER = ("nexora-sunucu", "nexora-takip", "nexora-piyasa", "nexora-bnb", "nexora-base", "nexora-hl", "nexora-scalp")
+BIRIMLER = ("nexora-sunucu", "nexora-takip", "nexora-piyasa", "nexora-bnb", "nexora-base", "nexora-hl", "nexora-scalp", "nexora-scalphavuz")
 ZAMANLAYICI = ("nexora-kesif.timer", "nexora-yedek.timer", "nexora-bildirim.timer", "nexora-btc-v2.timer")
 AD = {"nexora-sunucu": "Sunucu (uygulama)", "nexora-takip": "Solana takip", "nexora-piyasa": "Piyasa stratejileri",
       "nexora-bnb": "BNB takip", "nexora-base": "Base takip", "nexora-hl": "Hyperliquid ölçüm", "nexora-scalp": "Scalping (PAPER)",
+      "nexora-scalphavuz": "Scalper gölge havuzu (PAPER)",
       "nexora-kesif.timer": "Gece keşfi (zamanlayıcı)", "nexora-yedek.timer": "Yedek (zamanlayıcı)",
       "nexora-bildirim.timer": "Bildirim (zamanlayıcı)", "nexora-btc-v2.timer": "BTC rejim v2 (zamanlayıcı)"}
 KESINTI_SN = 90
