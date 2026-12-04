@@ -18,7 +18,11 @@ fiyattır ve dışarıdan alınamaz; bu yüzden parite birebir aynı değildir, 
     sürsün diye yeni tur yine 1.261 $ ile başlar. Tüm turların toplam K/Z'si ayrıca tutulur (sıfırlama kaybı gizlemez).
   - Vade fiyatı 30 sn içinde alınamazsa (kesinti) işlem iade edilir ve oturum kapanır (ölçüm bozulmasın).
   - Grup durdurulunca ya da SCALP=0 iken yeni işlem açılmaz; açık işlem vadesinde sonuçlanır ve oturum kapanır.
-Sinyal yorumu (robot_sinyal): ekrandaki dört gösterge oylanır; en az 3'ü aynı yönü gösterince oturum açılır."""
+Sinyal yorumu (robot_sinyal): ekrandaki dört gösterge oylanır; en az 3'ü aynı yönü gösterince oturum açılır.
+
+7.3: İKİ HESAP DA ARŞİVDE (ARSIV). 5 sn vade aktif işlem seçiminden çıkarıldı; Master Robot kuralları martingale'i, kayıptan sonra
+tutar artırmayı ve sermaye sıfırlamayı yasaklar, bu yüzden 1 dk hesabı da yeni oturum açmaz. Açık kalan işlem kesin vadeyle
+(KESINTI_SN) sonuçlanır, katlama adımı açılmaz, oturum kapanır. Geçmiş kayıtlar silinmez."""
 import json, math, sqlite3, time
 
 from nexora import scalp
@@ -31,7 +35,8 @@ KAT = 2.3
 MAKS_ADIM = 7
 DONGU = 5
 BASLANGIC = 1261.0
-KESINTI_SN = 30
+KESINTI_SN = 3                   # 7.3: vade fiyatı vadeden en çok 3 sn sonra okunmuş olmalı; değilse iade
+ARSIV = True                     # 7.3: yeni oturum ve katlama adımı yok
 EN_AZ_MUM = 201                  # MA200 + 1
 
 SEMA = """
@@ -117,6 +122,7 @@ class Robot:
         return self.db.execute("SELECT * FROM sr_islem WHERE hesap=? AND durum='acik'", (kod,)).fetchone()
 
     def _izinli(self):
+        if ARSIV: return False
         r = self.db.execute("SELECT v FROM sc_durum WHERE k='durduruldu'").fetchone()
         return scalp.acik_mi() and not (r and r[0])
 

@@ -1,0 +1,195 @@
+"""7.3 Scalping Master Robot — sunucu ekran verisi (grup kartı + detay sekmeleri). SALT OKUNUR: servis veritabanlarına yazmaz.
+
+Dürüstlük: her sayı veritabanından ya da karne dosyasından gelir; veri yoksa None ("—"). Sinyal skoru ile kazanma olasılığı ayrı alanlardır;
+olasılık yalnızca karnede onaylı (örneklem dışı kanıtlı) hücre için verilir. Fiyatlar Hyperliquid'dir; Pocket Option sonucu değildir."""
+import json, os, time
+
+from nexora import komuta as K, scalp_lab
+from nexora import scalp_master as M
+from nexora.scalp_gosterge import AILELER, GOSTERGELER, REJIM_AD
+from nexora.scalp_strateji import STRATEJI_ACIKLAMA, STRATEJI_AD, STRATEJILER, TERS, TF_SN
+
+SESSIZ_SN = 120
+_karne = dict(mtime=None, v=None)
+
+
+def karne():
+    """Karne dosyası (değişince yeniden okunur)."""
+    try: mt = os.path.getmtime(M.KARNE_YOL)
+    except OSError: return None
+    if _karne["mtime"] != mt: _karne.update(mtime=mt, v=M.karne_yukle())
+    return _karne["v"]
+
+
+def _durum(c):
+    return {r["k"]: r["v"] for r in K._q(c, "SELECT k, v FROM sm_durum")}
+
+
+def _json(x):
+    try: return json.loads(x) if x else None
+    except ValueError: return None
+
+
+def grup(yol, now, yol_eski=None):
+    from nexora import operasyon as O
+    c = K._ro(yol)
+    if c is None: return None
+    try:
+        dur = _durum(c)
+        if "nakit" not in dur: return None
+        aktif = K._q(c, "SELECT * FROM sm_islem WHERE hesap='aktif' ORDER BY id")
+        bugun = K.gun_bas(now)
+        sinyal_bugun = c.execute("SELECT COUNT(*) FROM sm_islem WHERE hesap='golge' AND karar_ts >= ?", (bugun,)).fetchone()[0]
+    finally:
+        c.close()
+    acik = [x for x in aktif if x["durum"] in ("bekliyor", "acik")]
+    kapali = [x for x in aktif if x["durum"] in ("kazandi", "kaybetti", "berabere", "gecersiz") and x["cikis_ts"]]
+    acik_tutar = sum(x["tutar"] or 0 for x in acik)
+    deger = dur["nakit"] + acik_tutar
+    eg = O.Egri([(x["cikis_ts"], x["kz"] or 0.0) for x in kapali], deger, 0.0, now)
+    karar = [x for x in kapali if x["durum"] in ("kazandi", "kaybetti")]
+    kaz = sum(1 for x in karar if x["durum"] == "kazandi")
+    gun_kz = sum(x["kz"] or 0 for x in kapali if x["cikis_ts"] >= bugun)
+    gun_bas_deger = deger - gun_kz
+    sinir = M.RISK["gunluk_zarar_pct"] * gun_bas_deger if gun_bas_deger > 0 else None
+    bilesen = dict(acik=round(100 * len(acik) / M.RISK["maks_acik"]))
+    if sinir: bilesen["gunluk_zarar"] = round(100 * max(0.0, acik_tutar - gun_kz) / sinir)
+    skor = min(100, max(bilesen.values()))
+    nabiz = dur.get("nabiz")
+    likidite = _json(dur.get("likidite")) or {}
+    uygun = [k for k, v in (likidite.get("coinler") or {}).items() if v.get("uygun")]
+    if dur.get("durduruldu"): durum = "durduruldu"
+    elif not nabiz or now - nabiz > SESSIZ_SN: durum = "baglanti_yok"
+    else: durum = "calisiyor"
+    return dict(
+        kod="scalp", ad="Scalping", surum="7.3", durum=durum, sermaye=M.BASLANGIC, kullanilabilir=O._yuvarla(dur["nakit"]),
+        deger=O._yuvarla(deger), gerceklesen_kz=O._yuvarla(eg.on[-1]), acik_kz=0.0,
+        gunluk=O.donem(eg, now, now - bugun), haftalik=O.donem(eg, now, 7 * 86400), aylik=O.donem(eg, now, 30 * 86400),
+        acik=len(acik), kapasite=M.RISK["maks_acik"], kapanan=len(karar), basari_pct=round(100 * kaz / len(karar), 1) if karar else None,
+        risk=dict(skor=skor, seviye=O.seviye(skor), bilesen=bilesen), sinyal_bugun=sinyal_bugun, takip=len(uygun) * len(TF_SN),
+        basabas_pct=round(100 * M.basabas(60), 2), odeme_pct=round(100 * M.ODEME[60]), sure_dk=None, vadeler_sn=list(TF_SN),
+        veri_ts=nabiz, veri_yasi_sn=round(now - nabiz) if nabiz else None, kullanilan=O._yuvarla(acik_tutar), seri=O.seri(eg, now),
+        _egri=eg, _yol=yol, _yol_eski=yol_eski,
+        _acik=[_islem_satiri(x) for x in acik],
+        _kapanan=[_islem_satiri(x) for x in sorted(kapali, key=lambda x: -x["cikis_ts"])[:20]])
+
+
+def _islem_satiri(x):
+    """Pozisyonlar sekmesi biçimi (diğer gruplarla ortak alanlar) + Scalping ayrıntısı."""
+    return dict(id=x["id"], token=x["coin"], yon="LONG" if x["yon"] > 0 else "SHORT", yon_ad="YUKARI" if x["yon"] > 0 else "AŞAĞI",
+                acilis_ts=x["giris_ts"] or x["karar_ts"], opened_ts=x["giris_ts"] or x["karar_ts"], closed_ts=x["cikis_ts"],
+                giris_px=x["giris_px"], cikis_px=x["cikis_px"], buyukluk=x["tutar"], cost=x["tutar"], pnl=x["kz"] or 0.0, kz=x["kz"],
+                tf=x["tf"], vade_ts=x["vade_ts"], durum=x["durum"], strateji=x["strateji"], strateji_ad=STRATEJI_AD.get(x["strateji"], x["strateji"]),
+                skor=x["skor"], aile=x["aile"], olasilik=x["olasilik"], ev=x["ev"], rejim=x["rejim"], rejim_ad=REJIM_AD.get(x["rejim"]),
+                kullanilan=[k for k in (x["kullanilan"] or "").split(",") if k], gostergeler=_json(x["gostergeler"]),
+                neden=x["neden"], sonuc_neden=x["sonuc_neden"])
+
+
+def _hucre_istat(c, hesap):
+    out = {}
+    for r in K._q(c, "SELECT * FROM sm_ozet WHERE hesap=?", (hesap,)):
+        n = r["kazandi"] + r["kaybetti"]; a, u = scalp_lab.wilson(r["kazandi"], n)
+        out[(r["strateji"], r["tf"])] = dict(n=n, kazanan=r["kazandi"], berabere=r["berabere"], gecersiz=r["gecersiz"], kz=round(r["kz"], 2),
+                                             oran_pct=round(100 * r["kazandi"] / n, 2) if n else None,
+                                             ci_alt=round(100 * a, 2) if n else None, ci_ust=round(100 * u, 2) if n else None)
+    return out
+
+
+def detay(g, now):
+    """Scalping detay sekmeleri. g: grup() çıktısı (iç alanlarıyla)."""
+    c = K._ro(g["_yol"])
+    if c is None: return {}
+    try:
+        dur = _durum(c)
+        gecmis = K._q(c, "SELECT * FROM sm_islem WHERE hesap='aktif' AND durum IN ('kazandi','kaybetti','berabere','gecersiz') "
+                         "ORDER BY id DESC LIMIT 60")
+        # gölge tablosu büyük (günde ~30 bin satır): karar zamanı indeksinden geriye doğru yürünür, ilk 60 sonuçlanan alınır
+        golge_gecmis = K._q(c, "SELECT * FROM sm_islem INDEXED BY sm_islem_karar WHERE hesap='golge' AND durum IN "
+                               "('kazandi','kaybetti','berabere','gecersiz') ORDER BY karar_ts DESC LIMIT 60")
+        golge_acik = c.execute("SELECT COUNT(*) FROM sm_islem WHERE hesap='golge' AND durum IN ('bekliyor','acik')").fetchone()[0]
+        golge = _hucre_istat(c, "golge"); aktif = _hucre_istat(c, "aktif")
+        durumlar = {(r["strateji"], r["tf"]): r for r in K._q(c, "SELECT * FROM sm_strateji")}
+        olaylar = K._q(c, "SELECT ts, tur, metin FROM sm_olay ORDER BY id DESC LIMIT 30")
+        modeller = K._q(c, "SELECT * FROM sm_model")
+        golge7 = {(r["strateji"], r["tf"]): (r["k"] or 0, r["n"] or 0) for r in K._q(
+            c, "SELECT strateji, tf, SUM(kazandi) k, SUM(kazandi + kaybetti) n FROM sm_saat WHERE hesap='golge' AND saat >= ? "
+               "GROUP BY strateji, tf", (now - 7 * 86400,))}
+    finally:
+        c.close()
+    kr = karne() or {}
+    hucre = {(h["strateji"], h["tf"]): h for h in kr.get("hucreler", [])}
+    ters = {(h["strateji"], h["tf"]): h for h in kr.get("ters_hipotez", [])}
+    radar = _json(dur.get("radar")) or {}
+    for f in radar.get("firsat") or []:
+        f["strateji_ad"] = STRATEJI_AD.get(f["strateji"], f["strateji"]); f["rejim_ad"] = REJIM_AD.get(f.get("rejim"))
+    saglik = _json(dur.get("saglik")) or {}
+    # stratejiler: backtest karnesi + canlı gölge + durum
+    strat = []
+    for s in list(STRATEJILER) + [t + "_ters" for t in TERS]:
+        for tf in TF_SN:
+            h = hucre.get((s, tf)) or ters.get((s, tf)) or {}
+            d = durumlar.get((s, tf))
+            k7, n7 = golge7.get((s, tf), (0, 0))
+            strat.append(dict(strateji=s, ad=STRATEJI_AD.get(s, s), aciklama=STRATEJI_ACIKLAMA.get(s), tf=tf, ters=s.endswith("_ters"),
+                              backtest=dict(skor_min=h.get("skor_min"), dogrulama=_kisa(h.get("dogrulama")), test=_kisa(h.get("test")),
+                                            wf=_kisa(h.get("wf")), onay=bool(h.get("onay")), neden=h.get("neden"),
+                                            rejim=h.get("rejim_test")) if h else None,
+                              golge=golge.get((s, tf)), golge_7g=dict(n=n7, oran_pct=round(100 * k7 / n7, 2) if n7 else None),
+                              aktif=aktif.get((s, tf)), durum=d["durum"] if d else "izlemede", durum_neden=d["neden"] if d else None,
+                              basabas_pct=round(100 * M.basabas(tf), 2)))
+    mod = {}
+    for r in modeller:
+        m = _json(r["metrik"]) or {}
+        mod.setdefault(str(r["tf"]), {})[r["tur"]] = dict(n=r["n"], ts=r["ts"], gozlem=m.get("n"),
+                                                          ll_iyilesme_pct=round(100 * (1 - m["ll_golge"] / m["ll_aktif"]), 3) if m.get("ll_aktif") else None,
+                                                          sinyal_n=m.get("sinyal_n"), sinyal_oran_pct=round(100 * m["sinyal_kaz"] / m["sinyal_n"], 2) if m.get("sinyal_n") else None)
+    for tf, m in (kr.get("modeller") or {}).items():
+        mod.setdefault(tf, {})["karne"] = dict(esik=m.get("esik"), egitim_n=m.get("egitim_n"))
+    gunluk = g.get("gunluk") or {}
+    gun_kz = gunluk.get("kz") or 0.0
+    portfoy = kr.get("portfoy")
+    return dict(
+        scalp=dict(
+            surum="7.3", paper=True, uyari="PAPER ölçüm · Hyperliquid fiyatı · Pocket Option'daki gerçek sonuç değildir · kâr garantisi yoktur",
+            durum_metni=_durum_metni(kr, strat),
+            genel=dict(aktif_izinli=sum(1 for x in strat if x["backtest"] and x["backtest"]["onay"] and x["durum"] != "karantina"),
+                       onayli_hucre=sum(1 for h in kr.get("hucreler", []) if h.get("onay")), hucre=len(kr.get("hucreler", [])),
+                       golge_acik=golge_acik, golge_toplam=sum(v["n"] for v in golge.values()), saglik=saglik,
+                       likidite=_json(dur.get("likidite")), son_saatlik=dur.get("son_saatlik"),
+                       basabas={str(tf): round(100 * M.basabas(tf), 2) for tf in TF_SN}, odeme={str(tf): M.ODEME[tf] for tf in TF_SN}),
+            radar=radar, acik=g["_acik"], gecmis=[_islem_satiri(x) for x in gecmis], golge_gecmis=[_islem_satiri(x) for x in golge_gecmis],
+            gostergeler=dict(kutuphane=[dict(kod=k, ad=a, aile=f, aile_ad=AILELER[f], veri=v, canli_yalniz=cy) for k, a, f, v, cy in GOSTERGELER],
+                             canli=_json(dur.get("gostergeler"))),
+            stratejiler=strat, ogrenme=dict(modeller=mod, olaylar=olaylar,
+                                            karantina=[x for x in strat if x["durum"] == "karantina"],
+                                            kurallar=dict(canli_teyit_n=M.CANLI_TEYIT_N, karantina_n=M.KARANTINA_N, yz_terfi_n=M.YZ_TERFI_N)),
+            risk=dict(kurallar=M.RISK, gun_kz=gun_kz, acik_risk=g.get("kullanilan"), gun_sinir=round(M.RISK["gunluk_zarar_pct"] * ((g.get("deger") or 0) - gun_kz), 2),
+                      portfoy=portfoy, kalibrasyon=kr.get("kalibrasyon"),
+                      karne=dict(donem=kr.get("donem"), kaynak=kr.get("kaynak"), toplam_simule=kr.get("toplam_simule"),
+                                 coin_hucre=len(kr.get("coin_hucreleri", [])), coin_onayli=sum(1 for h in kr.get("coin_hucreleri", []) if h.get("onay"))))),
+        arsiv=_arsiv(g.get("_yol_eski"), now))
+
+
+def _kisa(k):
+    if not k: return None
+    return {a: k.get(a) for a in ("n", "oran_pct", "ci_alt", "ci_ust", "net", "pf", "ev", "maks_dusus", "en_uzun_seri", "p_holm", "gecti") if a in k}
+
+
+def _durum_metni(kr, strat):
+    if not kr: return "Backtest karnesi bulunamadı: aktif işlem açılmaz, yalnızca gölgede ölçüm yapılır."
+    onay = [x for x in strat if x["backtest"] and x["backtest"]["onay"]]
+    if not onay:
+        return ("Aktif işlem yok: 365 günlük backtestte hiçbir strateji × vade, başa başın (%54,05) üstünde olduğunu örneklem dışında "
+                "kanıtlayamadı. Robot bütün sinyalleri gölgede (sermayesiz) ölçmeye devam ediyor.")
+    return f"{len(onay)} hücre backtestte onaylı; aktif işlem için canlı gölgede {M.CANLI_TEYIT_N} işlemlik teyit gerekir."
+
+
+def _arsiv(yol, now):
+    if not yol: return None
+    from nexora import operasyon as O
+    try: g = O.grup_scalp_71(yol, now)
+    except Exception: return None
+    if g is None: return None
+    return dict(stratejiler=g.get("_stratejiler"), robot=g.get("_robot"), deger=g.get("deger"), kapanan=g.get("kapanan"),
+                basari_pct=g.get("basari_pct"), gerceklesen_kz=g.get("gerceklesen_kz"), acik=g.get("acik"),
+                not_="7.1 motoru ve Pocket Robot arşivde: yeni işlem açmaz; kayıtlar silinmedi.")

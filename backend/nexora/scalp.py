@@ -16,7 +16,12 @@ Stratejiler (üç bilinen kısa vadeli yaklaşım yarışır; sahibin paylaştı
   donus    Ortalamaya dönüş: kapanış Bollinger (20, 2) dışına taştı ve RSI 14 aşırı (< 30 → YUKARI, > 70 → AŞAĞI)
   kirilim  Kapanış son 15 mumun en yüksek değerini aşarsa YUKARI, en düşüğünün altına inerse AŞAĞI
 Para yönetimi: işlem başı bakiyenin %2'si (en az 1 $), MARTİNGALE YOK (kayıptan sonra tutar büyütülmez), aynı anda en çok
-MAKS_ACIK açık işlem, strateji×coin başına tek açık işlem, gün içi kayıp %10'a ulaşınca o gün yeni işlem açılmaz."""
+MAKS_ACIK açık işlem, strateji×coin başına tek açık işlem, gün içi kayıp %10'a ulaşınca o gün yeni işlem açılmaz.
+
+7.3 (Scalping Master Robot): bu motor ARŞİVDE. Yeni işlem açmaz (ARSIV); geçmiş kayıtları silinmez ve uygulamada "7.1 arşivi" olarak
+görünür. Yerini nexora/scalp_master.py aldı (%0,5 tutar, en çok 3 açık işlem, %3 günlük sınır, kesin vade). PR #46 düzeltmesi:
+eskiden vadesi geçen işlem 120 sn'ye kadar GEÇ okunan güncel fiyatla sonuçlanıyordu; artık vade fiyatı yalnızca vadeden sonraki
+VADE_TOLERANS_SN içinde okunmuşsa geçerlidir, aksi hâlde işlem iade edilir."""
 import math, os, sqlite3, time
 
 COINLER = tuple(c.strip() for c in os.getenv("SCALP_COINLER", "BTC,ETH,SOL").split(",") if c.strip())
@@ -32,6 +37,8 @@ STRATEJI_AD = dict(trend="Trend (EMA 9/21 + RSI)", donus="Ortalamaya dönüş (B
 EN_AZ_KANIT = 100            # bu kadar işlemden önce strateji hakkında yargı verilmez
 DB = os.getenv("SCALP_DB", "nexora_scalp.db")
 TZ_SN = 3 * 3600             # gün sınırı Türkiye saati
+ARSIV = True                 # 7.3: eski motor yeni işlem açmaz (yalnızca açık kalanlar kesin vadeyle sonuçlanır)
+VADE_TOLERANS_SN = 3.0       # vade fiyatı vadeden en çok bu kadar sonra okunmuş olmalı
 
 SEMA = """
 CREATE TABLE IF NOT EXISTS sc_durum(k TEXT PRIMARY KEY, v REAL);
@@ -140,7 +147,7 @@ class Scalp:
     def ac(self, strateji, coin, yon, fiyat, now=None):
         """Yeni sanal işlem. Dönüş: işlem id ya da None (neden: sc_durum'a yazılmaz, çağırana döner)."""
         now = now or self.saat()
-        if not acik_mi() or self._al("durduruldu"): return None
+        if ARSIV or not acik_mi() or self._al("durduruldu"): return None
         if not fiyat or fiyat <= 0 or yon not in (1, -1): return None
         acik = self.acik()
         if len(acik) >= MAKS_ACIK: return None
@@ -157,13 +164,16 @@ class Scalp:
         return c.lastrowid
 
     def sonuclandir(self, fiyatlar, now=None):
-        """Süresi dolan işlemleri o anki fiyatla kapatır. fiyatlar: {coin: orta fiyat}. Dönüş: kapanan sayısı."""
+        """Süresi dolan işlemleri kapatır. fiyatlar: {coin: orta fiyat}, `now` anında okunmuş olmalı. Vade fiyatı yalnızca
+        vade_ts ≤ now ≤ vade_ts + VADE_TOLERANS_SN ise geçerlidir; daha geç okunan fiyatla sonuçlandırma YAPILMAZ, işlem iade edilir.
+        Dönüş: kapanan sayısı."""
         now = now or self.saat(); n = 0
         for r in self.db.execute("SELECT * FROM sc_islem WHERE durum='acik' AND vade_ts <= ?", (now,)).fetchall():
             px = fiyatlar.get(r["coin"])
-            if not px: continue
-            if now - r["vade_ts"] > 120:                       # servis kesintisi: vade fiyatı bilinmiyor → iade (dürüst ölçüm)
-                d, kz, iade = "berabere", 0.0, r["tutar"]; neden = "vade fiyatı alınamadı (kesinti): iade"
+            if now - r["vade_ts"] > VADE_TOLERANS_SN:          # vade anının fiyatı doğrulanamıyor → iade (dürüst ölçüm)
+                d, kz, iade = "berabere", 0.0, r["tutar"]; neden = "vade fiyatı doğrulanamadı: iade"
+            elif not px:
+                continue
             else:
                 d, kz, iade = sonuc(r["yon"], r["giris_px"], px, r["tutar"]); neden = None
             self.db.execute("UPDATE sc_islem SET durum=?, cikis_px=?, cikis_ts=?, kz=?, neden=? WHERE id=?", (d, px, now, kz, neden, r["id"]))

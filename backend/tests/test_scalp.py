@@ -1,10 +1,11 @@
-"""7.1 Scalping PAPER grubu: göstergeler, sinyaller (geleceği görmeme), Pocket Option tarzı ikili sonuç, para yönetimi sınırları
-(martingale yok, en çok açık işlem, strateji×coin tekilliği, günlük zarar, durdurma), strateji karnesi, servis turu, sunucu uçları."""
+"""7.1 Scalping PAPER grubu (7.3'te ARŞİV): göstergeler, sinyaller (geleceği görmeme), Pocket Option tarzı ikili sonuç, para yönetimi
+sınırları (martingale yok, en çok açık işlem, strateji×coin tekilliği, günlük zarar, durdurma), strateji karnesi, arşiv grubu.
+Mekanik testler ARSIV=False ile çalışır (eski kayıtların nasıl oluştuğu belgelensin); arşiv davranışı ayrıca sınanır.
+Yeni Master motoru: tests/test_scalp_master.py."""
 import json, os, shutil, sqlite3, sys, tempfile, threading, unittest, urllib.error, urllib.request
 from unittest import mock
 
 from nexora import arka_onbellek, operasyon as O, scalp as S
-import scalp_takip as T
 
 NOW = 1_796_126_400.0
 
@@ -48,9 +49,24 @@ class HesapTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(); self.s = yeni(self.d)
         self.env = mock.patch.dict(os.environ, {"SCALP": "1"}); self.env.start()
+        self.ars = mock.patch.object(S, "ARSIV", False); self.ars.start()
 
     def tearDown(self):
-        self.env.stop(); self.s.db.close(); shutil.rmtree(self.d, ignore_errors=True)
+        self.ars.stop(); self.env.stop(); self.s.db.close(); shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_arsiv_yeni_islem_acmaz_ve_kesin_vade(self):
+        """7.3: arşivde yeni işlem yok; açık kalan işlem yalnızca vadeden en çok VADE_TOLERANS_SN sonra okunan fiyatla sonuçlanır."""
+        self.s.ac("trend", "BTC", 1, 100.0, NOW); self.s.ac("donus", "ETH", 1, 10.0, NOW)
+        self.ars.stop()
+        try:
+            self.assertTrue(S.ARSIV); self.assertIsNone(self.s.ac("kirilim", "SOL", 1, 5.0, NOW))
+            self.assertEqual(self.s.sonuclandir({"BTC": 101.0}, NOW + S.SURE_SN + S.VADE_TOLERANS_SN), 1)   # sınırda geçerli
+            self.assertEqual(self.s.sonuclandir({"ETH": 11.0}, NOW + S.SURE_SN + S.VADE_TOLERANS_SN + 1), 1)
+            r = {x[0]: x[1:] for x in self.s.db.execute("SELECT coin, durum, kz, neden FROM sc_islem")}
+            self.assertEqual(r["BTC"][0], "kazandi")
+            self.assertEqual(r["ETH"][:2], ("berabere", 0.0)); self.assertIn("doğrulanamadı", r["ETH"][2])      # geç fiyat → iade
+        finally:
+            self.ars.start()
 
     def test_ac_ve_sonuclandir(self):
         i = self.s.ac("trend", "BTC", 1, 100.0, NOW)
@@ -105,74 +121,21 @@ class HesapTest(unittest.TestCase):
         self.assertIsNone(k["kirilim"]["oran_pct"])
 
 
-class ServisTest(unittest.TestCase):
-    def test_tur_sinyal_acar_ve_sonuclandirir(self):
-        d = tempfile.mkdtemp()
-        try:
-            s = yeni(d)
-            class Sahte:
-                def ortalar(self): return {"BTC": 101.0, "ETH": 10.0, "SOL": 5.0, "DOGE": 1.0}
-                def info(self, govde):
-                    coin = govde["req"]["coin"]; bas = int((NOW // 60 - 40) * 60)
-                    k = [100.0] * 39 + [102.0] if coin == "BTC" else [10.0] * 40
-                    return [dict(t=(bas + i * 60) * 1000, c=str(c)) for i, c in enumerate(k)] + [dict(t=int(NOW // 60 * 60) * 1000, c="999")]
-            with mock.patch.dict(os.environ, {"SCALP": "1"}):
-                kap, ac = T.tur(s, Sahte(), NOW + 3, True)
-                self.assertEqual(kap, 0); self.assertEqual(ac, 3)                          # yalnız BTC; oluşan mum (999) kullanılmadı
-                r = {x[0]: x[1:] for x in s.db.execute("SELECT strateji, coin, yon, giris_px FROM sc_islem")}
-                self.assertEqual(r, dict(kirilim=("BTC", 1, 101.0), trend=("BTC", 1, 101.0), donus=("BTC", -1, 101.0)))
-                self.assertEqual(T.tur(s, Sahte(), NOW + 3 + S.SURE_SN, False)[0], 3)
-                self.assertIsNotNone(s._al("nabiz"))
-            s.db.close()
-        finally:
-            shutil.rmtree(d, ignore_errors=True)
-
-
-class OperasyonTest(unittest.TestCase):
-    def test_grup_ve_sunucu(self):
+class ArsivGrupTest(unittest.TestCase):
+    def test_grup_scalp_71_arsiv(self):
         d = tempfile.mkdtemp(); yol = os.path.join(d, "s.db")
         try:
-            with mock.patch.dict(os.environ, {"SCALP": "1"}):
+            with mock.patch.dict(os.environ, {"SCALP": "1"}), mock.patch.object(S, "ARSIV", False):
                 s = S.Scalp(sqlite3.connect(yol), saat=lambda: NOW)
                 s.ac("trend", "BTC", 1, 100.0, NOW - 1000); s.sonuclandir({"BTC": 101.0}, NOW - 1000 + S.SURE_SN)
                 s.ac("donus", "ETH", 1, 10.0, NOW - 100); s.nabiz(NOW - 10); s.db.close()
-                g = O.grup_scalp(yol, NOW)
-            self.assertEqual(g["kod"], "scalp"); self.assertEqual(g["durum"], "calisiyor"); self.assertEqual(g["acik"], 1)
+                g = O.grup_scalp_71(yol, NOW)
+            self.assertEqual(g["kod"], "scalp"); self.assertEqual(g["acik"], 1)
             self.assertEqual(g["kapanan"], 1); self.assertEqual(g["basari_pct"], 100.0)
             self.assertAlmostEqual(g["deger"], 100 + 1.7); self.assertAlmostEqual(g["gerceklesen_kz"], 1.7)
             self.assertEqual(g["basabas_pct"], 54.05); self.assertEqual(g["_stratejiler"][0]["n"], 1)
-            self.assertEqual(O.grup_scalp(yol, NOW + 3600)["durum"], "baglanti_yok")
-            self.assertIsNone(O.grup_scalp(os.path.join(d, "yok.db"), NOW))
+            self.assertIsNone(O.grup_scalp_71(os.path.join(d, "yok.db"), NOW))
             json.dumps(O.disa(g))
-            env = mock.patch.dict(os.environ, dict(NEXORA_API_KEY="k", NEXORA_DB=os.path.join(d, "p.db"), UYELIK_DB=os.path.join(d, "u.db"),
-                                                   SCALP_DB=yol, HL_DB=os.path.join(d, "h.db"), BTC_V2_DB=os.path.join(d, "v.db"),
-                                                   SCALP_HAVUZ_DB=os.path.join(d, "yok_havuz.db")))
-            env.start(); dizin = mock.patch("nexora.hesap.DIZIN", os.path.join(d, "hesap")); dizin.start()
-            arka_onbellek.temizle(); sys.modules.pop("server", None)
-            try:
-                import server
-                from http.server import ThreadingHTTPServer
-                srv = ThreadingHTTPServer(("127.0.0.1", 0), server.H)
-                threading.Thread(target=srv.serve_forever, daemon=True).start()
-                base = f"http://127.0.0.1:{srv.server_address[1]}"
-                def call(path, body=None):
-                    req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
-                                                 headers={"X-API-Key": "k"}, method="GET" if body is None else "POST")
-                    try:
-                        with urllib.request.urlopen(req) as r: return r.status, json.loads(r.read())
-                    except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
-                try:
-                    c, o = call("/grup?kod=scalp")
-                    self.assertEqual(c, 200); self.assertEqual(len(o["stratejiler"]), 3); self.assertEqual(len(o["acik_liste"]), 1)
-                    self.assertIn("scalp", [g["kod"] for g in call("/operasyon")[1]["gruplar"]])
-                    c, r = call("/grup/durdur", {"kod": "scalp"})
-                    self.assertTrue(r["ok"]); self.assertEqual(r["durduruldu"], dict(scalp=True))
-                    self.assertEqual(call("/grup?kod=scalp")[1]["durum"], "durduruldu")
-                    self.assertTrue(call("/grup/baslat", {"kod": "hepsi"})[1]["ok"])
-                finally:
-                    srv.shutdown(); srv.server_close()
-            finally:
-                dizin.stop(); env.stop(); sys.modules.pop("server", None); arka_onbellek.temizle()
         finally:
             shutil.rmtree(d, ignore_errors=True)
 

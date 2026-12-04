@@ -247,8 +247,14 @@ def grup_btc(yol, now, fiyat=None):
 SCALP_SESSIZ_SN = 300       # scalping servisi 5 dk nabız yazmadıysa "bağlantı yok"
 
 
-def grup_scalp(yol, now):
-    """Scalping PAPER grubu: Pocket Option kuralıyla sabit süreli ikili işlemler (gerçek para yok)."""
+def grup_scalp(yol, now, yol_eski=None):
+    """7.3 Scalping Master Robot grubu (aktif PAPER hesap; ayrıntı nexora/scalp_ekran.py). Master veritabanı yoksa None."""
+    from nexora import scalp_ekran
+    return scalp_ekran.grup(yol, now, yol_eski)
+
+
+def grup_scalp_71(yol, now):
+    """7.1 Scalping arşivi (yeni işlem açmaz): Pocket Option kuralıyla sabit süreli ikili işlemler (gerçek para yok)."""
     c = K._ro(yol)
     if c is None: return None
     try:
