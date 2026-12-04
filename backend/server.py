@@ -235,9 +235,18 @@ def _onbellek_bosalt():
     arka_onbellek.sil(lambda k: isinstance(k, tuple) and k[:1] in (("komuta",), ("operasyon",)))
 
 
+def _durum_agir():
+    """/durum'un yavaş kısmı: yapay zekâ filtresinin model dosyası (her çağrıda baştan okunup çözülüyordu) ve etiket
+    veritabanı sayımı (iç içe EXISTS). Telefon bunu her 15 sn'de istediği için bellek ve süre patlıyordu."""
+    return dict(model_filtre=model_kapisi.ModelKapisi().durum(), yz=_yz_ozet())
+
+
 def _durum_kurucu():
+    """7.0.2: hızlı alanlar (acil durdurma, takip nabzı, ayarlar) her istekte canlı; ağır kısım arka plan önbelleğinden
+    (2 dk, bayatken arka planda yenilenir; ilk hesap en çok 2 sn beklenir, yetişmezse alanlar boş gelir)."""
+    ek = _onbellekli(("durum_agir", os.getenv("ETIKET_DB", "")), 120, _durum_agir, bekle=2.0)
     return dict(mod="PAPER", gercek_islem="KAPALI", acil_durdurma=paper.killed(), ayarlar=paper.ayarlar()["gecerli"],
-                takip_nabiz=paper.son_nabiz(), model_filtre=model_kapisi.ModelKapisi().durum(), yz=_yz_ozet())
+                takip_nabiz=paper.son_nabiz(), model_filtre=ek.get("model_filtre"), yz=ek.get("yz"))
 
 
 def _canli(uye_id=None, cuzdansiz=None):
@@ -791,7 +800,10 @@ class H(BaseHTTPRequestHandler):
             try: d = json.loads(raw or b"{}")
             except ValueError: d = {}
             if d.get("acik") is False:
-                model_kapisi.filtre_kapat(kaynak="uygulama"); self._send(200, model_kapisi.ModelKapisi().durum())
+                model_kapisi.filtre_kapat(kaynak="uygulama")
+                from nexora import arka_onbellek                   # 7.0.2: /durum önbelleği bayat filtre durumu göstermesin
+                arka_onbellek.sil(lambda k: isinstance(k, tuple) and k[:1] == ("durum_agir",))
+                self._send(200, model_kapisi.ModelKapisi().durum())
             else:
                 self._send(403, {"hata": "model filtresi yalnızca sunucuda açılır (yz_filtre.py ac)"})
         elif self.path == "/sinyal":
@@ -818,6 +830,7 @@ if __name__ == "__main__":
     piyasa_canli.baslat()                                    # 5.38: canlı fiyat şeridi arka planda (Hyperliquid, 30 sn)
     from nexora import arka_onbellek                         # 6.0: cüzdan ekranları ilk istekte beklemesin
     arka_onbellek.isit("kopya_ozet", _kopya_ozet_hesap); arka_onbellek.isit("cuzdanlar", _cuzdanlar_hesap)
+    arka_onbellek.isit(("durum_agir", os.getenv("ETIKET_DB", "")), _durum_agir)   # 7.0.2: ilk /durum beklemesin
     try:
         srv = Sunucu((HOST, PORT), H)
     except OSError:
