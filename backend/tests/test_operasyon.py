@@ -207,7 +207,8 @@ class SunucuTests(Ortam):
         d = self.d
         env = mock.patch.dict(os.environ, dict(NEXORA_API_KEY="k", NEXORA_DB=self.sol, UYELIK_DB=os.path.join(d, "u.db"), HL_DB=self.hl,
                                                BTC_V2_DB=self.v2, BTC_V2_SINAMA=os.path.join(d, "s.json"),
-                                               TRACKER_DB=os.path.join(d, "t.db"), BTC_TREND_DB=os.path.join(d, "tr.db")))
+                                               TRACKER_DB=os.path.join(d, "t.db"), BTC_TREND_DB=os.path.join(d, "tr.db"),
+                                               SCALP_DB=os.path.join(d, "yok_scalp.db")))   # 7.1.1: sunucudaki gerçek nexora_scalp.db'ye dokunmasın
         env.start()
         dizin = mock.patch("nexora.hesap.DIZIN", os.path.join(d, "hesap")); dizin.start()
         arka_onbellek.temizle()
