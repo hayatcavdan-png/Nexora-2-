@@ -301,7 +301,7 @@ def _grup_detay(kod, uye_id=None):
             if x.get("wallet"): x["wallet"] = takma_ad(x["wallet"])
     out["acik_liste"], out["kapanan_liste"] = acik, kapanan
     if kod == "btc": out["gunler"] = g.get("_gunler")
-    if kod == "scalp": out["stratejiler"] = g.get("_stratejiler")
+    if kod == "scalp": out["stratejiler"], out["robot"] = g.get("_stratejiler"), g.get("_robot")
     out["kontrol"] = uye_id is None                     # başlat/durdur yalnızca kurucuda
     return out
 

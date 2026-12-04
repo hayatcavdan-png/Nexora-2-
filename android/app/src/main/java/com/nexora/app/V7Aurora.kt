@@ -286,7 +286,7 @@ fun KucukGrupKarti(g: Grup, x: JSONObject?, kilitli: Boolean, modifier: Modifier
 fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
     listOf("genel" to "Genel", "poz" to "Pozisyonlar") + (if (g == Grup.HL && kurucu) listOf("aday" to "Adaylar") else emptyList()) +
     (if (g == Grup.BTC) listOf("karar" to "Kararlar") else emptyList()) +
-    (if (g == Grup.SCALP) listOf("strat" to "Stratejiler") else emptyList()) + listOf("ayar" to "Ayarlar")
+    (if (g == Grup.SCALP) listOf("strat" to "Stratejiler", "robot" to "Robot") else emptyList()) + listOf("ayar" to "Ayarlar")
 
 fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: String, sekmeSec: (String) -> Unit, geri: () -> Unit,
                                    komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, ayarEk: LazyListScope.() -> Unit) {
@@ -336,6 +336,7 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
         }
         "aday" -> adaylar?.invoke(this)
         "strat" -> item(key = "ga_strat") { ScalpStratejiKarnesi(x) }
+        "robot" -> pocketRobot(x)
         "karar" -> item(key = "ga_karar") {
             val gun = x.optJSONArray("gunler").nesneler()
             CamKart {

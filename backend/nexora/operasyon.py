@@ -255,6 +255,8 @@ def grup_scalp(yol, now):
         dur = {r["k"]: r["v"] for r in K._q(c, "SELECT k, v FROM sc_durum")}
         if "nakit" not in dur: return None
         isl = K._q(c, "SELECT * FROM sc_islem ORDER BY id")
+        from nexora import scalp_robot
+        robot = scalp_robot.ozet(c, now)
     finally:
         c.close()
     from nexora import scalp
@@ -284,7 +286,7 @@ def grup_scalp(yol, now):
         sinyal_bugun=sum(1 for x in isl if x["ts"] >= bugun), takip=len(scalp.STRATEJILER) * len(scalp.COINLER),
         basabas_pct=round(100 * scalp.basabas(), 2), odeme_pct=round(100 * scalp.ODEME), sure_dk=scalp.SURE_SN // 60,
         veri_ts=nabiz, veri_yasi_sn=round(now - nabiz) if nabiz else None, kullanilan=_yuvarla(acik_tutar), seri=seri(eg, now),
-        _egri=eg, _stratejiler=scalp.strateji_istat(karar),
+        _egri=eg, _stratejiler=scalp.strateji_istat(karar), _robot=dict(hesaplar=robot, kurallar=scalp_robot.KURALLAR),
         _acik=[dict(token=x["coin"], yon="LONG" if x["yon"] > 0 else "SHORT", acilis_ts=x["ts"], giris_px=x["giris_px"], buyukluk=x["tutar"],
                     kz=None, neden=f"{scalp.STRATEJI_AD.get(x['strateji'], x['strateji'])} · vade {time.strftime('%H:%M', time.gmtime(x['vade_ts'] + scalp.TZ_SN))}")
                for x in acik],

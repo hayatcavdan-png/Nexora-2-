@@ -10,7 +10,8 @@ Başa baş kazanma oranı = 1 / (1 + ödeme) (%85 ödemede %54,05). Bu oranın �
 Fiyat kaynağı: Hyperliquid herkese açık verisi (1 dk mumlar ve anlık orta fiyat; BTC, ETH, SOL). Pocket Option'ın hafta sonu "OTC"
 fiyatları platformun kendi ürettiği fiyatlardır; burada yalnızca gerçek piyasa fiyatı kullanılır.
 
-Stratejiler (sahibin belgesi gelince onun kuralı da eklenecek; şimdilik üç bilinen kısa vadeli yaklaşım yarışır):
+Stratejiler (üç bilinen kısa vadeli yaklaşım yarışır; sahibin paylaştığı Telegram "Pocket Robot" kuralı ayrı sanal hesaplarda
+ölçülür: nexora/scalp_robot.py):
   trend    EMA 9 / EMA 21 kesişimi, RSI 14 ile teyit (yukarı kesişim + RSI > 50 → YUKARI; tersi → AŞAĞI)
   donus    Ortalamaya dönüş: kapanış Bollinger (20, 2) dışına taştı ve RSI 14 aşırı (< 30 → YUKARI, > 70 → AŞAĞI)
   kirilim  Kapanış son 15 mumun en yüksek değerini aşarsa YUKARI, en düşüğünün altına inerse AŞAĞI
