@@ -17,6 +17,16 @@ def zarar_kesme_asildi(cost, proceeds_usd, fee_usd, esik=None):
     esik = CFG["stop_loss_pct"] if esik is None else esik
     return (proceeds_usd - fee_usd - cost) / cost <= -esik
 
+def iz_stop_asildi(cost, proceeds_usd, fee_usd, zirve_pct, geri=None, aktif=None):
+    """Takip eden stop (04.12.2026, VARSAYILAN KAPALI: IZ_STOP_PCT=0). Pozisyon en az 'aktif' % kâr gördükten sonra değeri
+    zirvesinden 'geri' oranında düşerse True. Açılması iz_sinama ileri sınamasının sonucuna bağlıdır."""
+    geri = float(os.getenv("IZ_STOP_PCT", "0")) if geri is None else geri
+    aktif = float(os.getenv("IZ_STOP_AKTIF_PCT", "0")) if aktif is None else aktif
+    if not geri or not cost or cost <= 0 or zirve_pct is None or zirve_pct < aktif: return False
+    simdi = (proceeds_usd - fee_usd - cost) / cost * 100
+    return (1 + simdi / 100) / (1 + zirve_pct / 100) - 1 <= -geri
+
+
 def kaynak_bakiyesi(client, wallet, mint):
     """Kaynak cüzdanın bu token'daki toplam ham bakiyesi (tüm token hesapları; salt okunur RPC). Bilinmiyorsa None."""
     try:
@@ -356,4 +366,17 @@ class Decider:
                                pos["token"], neden=f"zarar kesme %{CFG['stop_loss_pct'] * 100:.0f}")
                 except Exception as ex:
                     print(f"[nexora] zarar kesme satışı hata: {type(ex).__name__}", flush=True)
+                continue
+            if os.getenv("IZ_STOP_PCT", "0") not in ("", "0"):
+                try:
+                    zirve = self.paper.db.execute("SELECT MAX(max_pct) FROM pos_iz WHERE token=? AND closed_ts IS NULL",
+                                                  (pos["token"],)).fetchone()[0]
+                except Exception:
+                    zirve = None
+                if iz_stop_asildi(pos["cost"], proceeds, CFG["net_fee_usd"], zirve):
+                    try:
+                        self._sell(f"iz:{pos['token']}:{int(time.time())}", pos.get("wallet") or "iz_stop", pos["token"],
+                                   neden=f"takip eden stop (zirve %{zirve:.0f}'dan %{float(os.getenv('IZ_STOP_PCT')) * 100:.0f} geri)")
+                    except Exception as ex:
+                        print(f"[nexora] takip eden stop satışı hata: {type(ex).__name__}", flush=True)
         return done, failed
