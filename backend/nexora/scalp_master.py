@@ -255,7 +255,7 @@ class Master:
         d, _ = self.strateji_durumu(strateji, tf)
         if d == "karantina": return False, "karantinada"
         k, n = self.golge_istat(strateji, tf)
-        if n < CANLI_TEYIT_N: return False, f"canlı gölge teyidi bekleniyor ({n}/{CANLI_TEYIT_N})"
+        if n < max(1, CANLI_TEYIT_N): return False, f"canlı gölge teyidi bekleniyor ({n}/{CANLI_TEYIT_N})"
         if k / n < basabas(tf): return False, "canlı gölgede başa başın altında"
         return True, None
 

@@ -284,6 +284,7 @@ fun KucukGrupKarti(g: Grup, x: JSONObject?, kilitli: Boolean, modifier: Modifier
 
 // ---------------------------------------------------------------- grup detayı (Yön A)
 fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
+    if (g == Grup.SCALP) scalpMasterSekmeleri(kurucu) else   // 7.3: Scalping Master Robot sekmeleri (V73Master.kt)
     listOf("genel" to "Genel") + (if (g == Grup.SCALP && kurucu) listOf("havuz" to "Havuz") else emptyList()) +   // 7.2: görünür yerde
     listOf("poz" to "Pozisyonlar") + (if (g == Grup.HL && kurucu) listOf("aday" to "Adaylar") else emptyList()) +
     (if (g == Grup.BTC) listOf("karar" to "Kararlar") else emptyList()) +
@@ -299,7 +300,7 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
             Column(Modifier.weight(1f)) {
                 Text(g.ad, color = Nx.Metin, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(when (g) { Grup.SOL -> "Cüzdan kopya · PAPER"; Grup.HL -> "Trader kopya · 3x · izole"; Grup.BTC -> "Rejim motoru · günde bir karar"
-                                Grup.SCALP -> "Pocket Option kuralı · sanal ölçüm" },
+                                Grup.SCALP -> "Master Robot · 1/3/5 dk · PAPER" },
                      color = Nx.Soluk, fontSize = 12.sp, maxLines = 1)
             }
             DurumHapi(x?.str("durum") ?: if (d.hata == null) "yukleniyor" else "veri_yok")   // 7.1.2: veri gelmeden "Bekliyor" yazmasın
@@ -336,8 +337,9 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
             kap.take(15).forEachIndexed { i, p -> item(key = "ga_k$i") { IslemKarti(g, p, acik = false) } }
         }
         "aday" -> adaylar?.invoke(this)
-        "strat" -> item(key = "ga_strat") { ScalpStratejiKarnesi(x) }
+        "strat" -> if (x.has("scalp")) scalpMaster(x, "strat") else item(key = "ga_strat") { ScalpStratejiKarnesi(x) }
         "robot" -> pocketRobot(x)
+        "radar", "acik", "gecmis", "gosterge", "yz", "risk", "arsiv" -> scalpMaster(x, sekme)   // 7.3 Master sekmeleri
         "havuz" -> scalperHavuzu(x)                     // 7.2: scalper gölge havuzu
         "karar" -> item(key = "ga_karar") {
             val gun = x.optJSONArray("gunler").nesneler()
@@ -365,7 +367,10 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
             }
             ayarEk()
         }
-        else -> item(key = "ga_genel") { GenelOlcumler(g, x) }
+        else -> {
+            if (g == Grup.SCALP) scalpMaster(x, "genel")
+            item(key = "ga_genel") { GenelOlcumler(g, x) }
+        }
     }
 }
 
@@ -399,12 +404,13 @@ private fun GenelOlcumler(g: Grup, x: JSONObject) {
             DegerSatiri("Kapanan işlem", "${x.optInt("kapanan")}", ikon = Ik.OKLAR)
             DegerSatiri("Maks. düşüş (30 gün)", v6Yuzde(x.dbl("maks_dusus_pct"), 1, false), ikon = Ik.UYARI)
             DegerSatiri("Sinyal (bugün)", x.dbl("sinyal_bugun")?.toInt()?.toString() ?: "—", ikon = Ik.SIMSEK)
-            DegerSatiri(when (g) { Grup.SOL -> "Takip edilen cüzdan"; Grup.HL -> "7 günde sinyal veren trader"; Grup.BTC -> "Trend göstergesi"; Grup.SCALP -> "Ölçülen strateji × coin" },
+            DegerSatiri(when (g) { Grup.SOL -> "Takip edilen cüzdan"; Grup.HL -> "7 günde sinyal veren trader"; Grup.BTC -> "Trend göstergesi"; Grup.SCALP -> "İzlenen coin × vade" },
                         x.dbl("takip")?.toInt()?.toString() ?: "—", ikon = Ik.DURBUN)
             if (g == Grup.BTC) DegerSatiri("BTC fiyatı (değerleme için)", v6Para(x.dbl("btc_fiyat"), 0), ikon = Ik.PARA)
             if (g == Grup.SCALP) {
                 DegerSatiri("Başa baş kazanma oranı", v6Yuzde(x.dbl("basabas_pct"), 2, false), ikon = Ik.HEDEF)
-                Text("Kural: ${x.dbl("sure_dk")?.toInt() ?: "—"} dk sabit vade · kazanınca tutarın %${x.dbl("odeme_pct")?.toInt() ?: "—"}'i kadar kâr · " +
+                val vadeler = x.optJSONArray("vadeler_sn")?.let { a -> (0 until a.length()).joinToString(" / ") { "${a.optInt(it) / 60}" } }
+                Text("Kural: ${vadeler ?: x.dbl("sure_dk")?.toInt() ?: "—"} dk sabit vade · kazanınca tutarın %${x.dbl("odeme_pct")?.toInt() ?: "—"}'i kadar kâr · " +
                      "kaybedince tutarın tamamı gider", color = Nx.Soluk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }

@@ -260,6 +260,13 @@ class MasterTest(unittest.TestCase):
         self.assertAlmostEqual(m._al("nakit"), 995.0)                                    # kayıp: tutar geri gelmez
         self.assertEqual(self.satir("aktif")["durum"], "kaybetti")
 
+    def test_canli_teyit_sifirsa_bile_gozlemsiz_izin_yok(self):
+        # Eşik yanlışlıkla 0 yapılsa da sıfıra bölme olmaz ve gözlemsiz hücre aktife geçmez.
+        m = self.mm(onayli_karne())
+        with mock.patch.object(M, "CANLI_TEYIT_N", 0):
+            izin, neden = m.aktif_izin("donus", 60, "BTC")
+        self.assertFalse(izin); self.assertIn("canlı gölge teyidi", neden)
+
     def test_karantina_ve_durdurma_aktifi_engeller(self):
         m = self.mm(onayli_karne())
         self.db.execute("INSERT INTO sm_ozet(hesap, strateji, tf, kazandi, kaybetti) VALUES('golge','donus',60,60,40)")
