@@ -9,7 +9,7 @@ from nexora import operasyon as O, scalp as S, scalp_ekran as E, scalp_lab as L,
 from nexora.scalp_gosterge import AILELER, GOSTERGELER, Gostergeler, aile_teyidi, bilesenler, sinyal_skoru
 from nexora.scalp_motor import CoinMotor, Karar
 from nexora.scalp_mum import Birlestirici, DakikaMum
-from nexora.scalp_strateji import STRATEJILER, TERS, TF_SN, UZMANLAR, Sinyal, yz
+from nexora.scalp_strateji import KRIPTON, STRATEJILER, TERS, TF_SN, UZMANLAR, Sinyal, yz
 import scalp_takip as T
 
 NOW = 1_796_126_400.0                     # 300'e bölünür (1 / 3 / 5 dk sınırı)
@@ -47,7 +47,7 @@ class GostergeTest(unittest.TestCase):
 
     def test_kutuphane(self):
         kod = [g[0] for g in GOSTERGELER]
-        self.assertEqual(len(kod), 30); self.assertEqual(len(set(kod)), 30)
+        self.assertEqual(len(kod), 30 + 17); self.assertEqual(len(set(kod)), len(kod))        # 7.3: 30 · 7.4 Kripton: 17
         self.assertTrue(all(g[2] in AILELER for g in GOSTERGELER))
         self.assertEqual([g[0] for g in GOSTERGELER if g[4]], ["obi"])                  # yalnızca emir defteri dengesizliği canlı-yalnız
 
@@ -521,8 +521,16 @@ class EkranTest(unittest.TestCase):
         json.dumps(O.disa(g))
         d = E.detay(g, NOW); sc = d["scalp"]; json.dumps(d)
         self.assertTrue(sc["paper"]); self.assertIn("Pocket Option", sc["uyari"])
-        self.assertEqual(len(sc["gostergeler"]["kutuphane"]), 30)
-        self.assertEqual(len(sc["stratejiler"]), (len(STRATEJILER) + len(TERS)) * len(TF_SN))
+        self.assertEqual(len(sc["gostergeler"]["kutuphane"]), len(GOSTERGELER))
+        kombo = [h for h in ((E.karne() or {}).get("kripton") or {}).get("kombo_hucreleri", []) if h.get("golge")]
+        self.assertEqual(len(sc["stratejiler"]), (len(STRATEJILER) + len(TERS)) * len(TF_SN) + len(kombo))   # 7.4: gölgedeki kombinasyonlar
+        self.assertEqual(sum(1 for x in sc["stratejiler"] if x["kaynak"] == "kombinasyon"), len(kombo))
+        kr = sc["kripton"]; json.dumps(kr)
+        self.assertEqual(len(kr["stratejiler"]), len(KRIPTON)); self.assertEqual(len(kr["gostergeler"]), 17)
+        for x in kr["stratejiler"]:
+            self.assertEqual([v["tf"] for v in x["vadeler"]], list(TF_SN)); self.assertTrue(x["gostergeler"]); self.assertTrue(x["videolar"])
+        for x in kr["kombolar"]:
+            self.assertTrue(x["ad"].startswith("Kombinasyon: ")); self.assertIn(x["durum"], ("onayli", "golgede", "elendi"))
         st = {(x["strateji"], x["tf"]): x for x in sc["stratejiler"]}
         self.assertEqual(st[("donus", 60)]["golge"]["n"], 101)                           # 100 tohum + 1 sonuçlanan (açık olan sayılmaz)
         self.assertEqual(sc["risk"]["kurallar"], M.RISK); self.assertEqual(len(sc["acik"]), 1); self.assertEqual(len(sc["gecmis"]), 1)

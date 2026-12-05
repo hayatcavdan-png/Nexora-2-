@@ -43,15 +43,19 @@ import kotlin.math.sqrt
 object ScalpFiltre {
     var tf by mutableStateOf(0)
     var golge by mutableStateOf(false)
+    /** Strateji kaynağı süzgeci (7.4): "" tümü · "temel" · "kripton" · "kombinasyon". */
+    var kaynak by mutableStateOf("")
 }
 
+private val KAYNAK_LISTE = listOf("" to "Tümü", "temel" to "NEXORA", "kripton" to "Kripton", "kombinasyon" to "Kombinasyon")
+
 private val TF_LISTE = listOf(0 to "Tümü", 60 to "1 dk", 180 to "3 dk", 300 to "5 dk")
-private fun tfAd(tf: Int): String = if (tf <= 0) "—" else "${tf / 60} dk"
-private fun uygunTf(tf: Int): Boolean = ScalpFiltre.tf == 0 || ScalpFiltre.tf == tf
-private fun yz1(x: Double?, o: Int = 1): String = v6Yuzde(x, o, false)
-private fun sayiTr(x: Double?, o: Int = 2): String = if (x == null) "—" else String.format(V6_TR, "%.${o}f", x)
-private fun binlikTr(n: Int?): String = if (n == null) "—" else String.format(V6_TR, "%,d", n)
-private fun JSONObject.tam(k: String): Int? = if (!has(k) || isNull(k)) null else optInt(k)
+internal fun tfAd(tf: Int): String = if (tf <= 0) "—" else "${tf / 60} dk"
+internal fun uygunTf(tf: Int): Boolean = ScalpFiltre.tf == 0 || ScalpFiltre.tf == tf
+internal fun yz1(x: Double?, o: Int = 1): String = v6Yuzde(x, o, false)
+internal fun sayiTr(x: Double?, o: Int = 2): String = if (x == null) "—" else String.format(V6_TR, "%.${o}f", x)
+internal fun binlikTr(n: Int?): String = if (n == null) "—" else String.format(V6_TR, "%,d", n)
+internal fun JSONObject.tam(k: String): Int? = if (!has(k) || isNull(k)) null else optInt(k)
 private fun saatSn(ts: Double?): String = if (ts == null || ts <= 0) "—" else SimpleDateFormat("HH:mm:ss", V6_TR).format(Date((ts * 1000).toLong()))
 private fun simdiSn(): Double = System.currentTimeMillis() / 1000.0
 /** Kısa vadede küçük fiyat farkı görünmeli: fiyat büyüklüğüne göre 2–6 ondalık. */
@@ -84,7 +88,7 @@ private fun durumAdi(d: String): Pair<String, Color> = when (d) {
 
 fun scalpMasterSekmeleri(kurucu: Boolean): List<Pair<String, String>> =
     listOf("genel" to "Genel", "radar" to "Fırsat Radarı", "acik" to "Açık İşlemler", "gecmis" to "İşlem Geçmişi", "gosterge" to "İndikatörler",
-           "strat" to "Stratejiler", "yz" to "Yapay Zekâ Öğrenme", "risk" to "Risk ve Performans") +
+           "strat" to "Stratejiler", "kripton" to "Kripton İndikatörleri", "yz" to "Yapay Zekâ Öğrenme", "risk" to "Risk ve Performans") +
     (if (kurucu) listOf("havuz" to "Havuz") else emptyList()) + listOf("arsiv" to "7.1 Arşivi", "ayar" to "Ayarlar")
 
 /** Master sekmeleri. x: /grup?kod=scalp yanıtı. */
@@ -108,6 +112,7 @@ fun LazyListScope.scalpMaster(x: JSONObject, sekme: String) {
         "gecmis" -> masterGecmis(s, adlar)
         "gosterge" -> masterGosterge(s)
         "strat" -> masterStrateji(s)
+        "kripton" -> masterKripton(s, adlar)
         "yz" -> masterOgrenme(s)
         "risk" -> masterRisk(x, s)
     }
@@ -115,11 +120,15 @@ fun LazyListScope.scalpMaster(x: JSONObject, sekme: String) {
 
 // ---------------------------------------------------------------- ortak parçalar
 @Composable
-private fun TfFiltre() {
+internal fun TfFiltre() {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TF_LISTE.forEach { (tf, ad) -> V6Cip(ad, Grup.SCALP.r1, dolu = ScalpFiltre.tf == tf) { ScalpFiltre.tf = tf } }
     }
 }
+
+/** Kripton sekmesi (V74Kripton.kt) için: Tema.kt'deki Etiket ile karışmasın diye ayrı ad. */
+@Composable
+internal fun SmEtiket(metin: String, renk: Color, dolu: Boolean = false) = Etiket(metin, renk, dolu)
 
 @Composable
 private fun Etiket(metin: String, renk: Color, dolu: Boolean = false) {
@@ -140,7 +149,7 @@ private fun CoinRozeti(coin: String) {
 
 /** 0–100 çubuğu; esik verilirse dikey beyaz çizgi (başa baş). */
 @Composable
-private fun Cubuk(deger: Double?, esik: Double? = null, renk: Color = Grup.SCALP.r1, alt: Double? = null, ust: Double? = null) {
+internal fun Cubuk(deger: Double?, esik: Double? = null, renk: Color = Grup.SCALP.r1, alt: Double? = null, ust: Double? = null) {
     val dolgu = if (deger != null && esik != null && (alt ?: deger) > esik) Nx.Nane else renk
     Canvas(Modifier.fillMaxWidth().height(8.dp)) {
         val r = CornerRadius(size.height / 2)
@@ -158,7 +167,7 @@ private fun Cubuk(deger: Double?, esik: Double? = null, renk: Color = Grup.SCALP
 }
 
 @Composable
-private fun KutuIzgara(kutular: List<Triple<String, String, Color>>, sutun: Int = 3) {
+internal fun KutuIzgara(kutular: List<Triple<String, String, Color>>, sutun: Int = 3) {
     for (satir in kutular.chunked(sutun)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         satir.forEach { (a, b, c) ->
             Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color(0x66080F24)).padding(8.dp)) {
@@ -171,7 +180,7 @@ private fun KutuIzgara(kutular: List<Triple<String, String, Color>>, sutun: Int 
 }
 
 @Composable
-private fun CipSatiri(ogeler: List<String>, renk: Color = Nx.Gok) {
+internal fun CipSatiri(ogeler: List<String>, renk: Color = Nx.Gok) {
     if (ogeler.isEmpty()) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         ogeler.forEach { Etiket(it, renk) }
@@ -416,13 +425,16 @@ private fun LazyListScope.masterGosterge(s: JSONObject) {
 // ---------------------------------------------------------------- Stratejiler
 private fun LazyListScope.masterStrateji(s: JSONObject) {
     val tum = s.optJSONArray("stratejiler").nesneler()
-    val liste = tum.filter { uygunTf(it.optInt("tf")) }
+    val liste = tum.filter { uygunTf(it.optInt("tf")) && (ScalpFiltre.kaynak.isEmpty() || it.str("kaynak") == ScalpFiltre.kaynak) }
     item(key = "sm_s_bas") {
         CamKart(vurgu = Grup.SCALP.r1, vurgu2 = Grup.SCALP.r2) {
             val onay = tum.count { it.optJSONObject("backtest")?.optBoolean("onay") == true }
             val kar = tum.count { it.str("durum") == "karantina" }
             KartBasligi(Ik.HEDEF, "Strateji karneleri", "Backtest onayı: $onay / ${tum.count { !it.optBoolean("ters") }} · karantinada: $kar", Grup.SCALP.r1)
             TfFiltre()
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KAYNAK_LISTE.forEach { (k, ad) -> V6Cip(ad, Nx.Lila, dolu = ScalpFiltre.kaynak == k) { ScalpFiltre.kaynak = k } }
+            }
             Text("Onay kuralı: doğrulamada (Holm düzeltmeli) başa baş üstü, dokunulmamış testte Wilson alt sınırı başa başın üstünde (≥ 200 işlem) ve " +
                  "aylık walk-forward oranı başa başın üstünde. Onaylı hücre canlı gölgede ≥ 100 işlemle teyit edilmeden aktife geçmez.",
                  color = Nx.Soluk, fontSize = 11.sp)
@@ -447,6 +459,10 @@ private fun StratejiKarti(st: JSONObject) {
                 else -> Etiket("onaysız", Nx.Soluk)
             }
             if (kar) Etiket("KARANTİNA", Nx.Kirmizi, dolu = true)
+            when (st.str("kaynak")) {
+                "kripton" -> Etiket("Kripton videosu", Nx.Kehribar)
+                "kombinasyon" -> Etiket("robotun kombinasyonu · gölge", Nx.Lila)
+            }
         }
         if (st.str("aciklama").isNotEmpty()) Text(st.str("aciklama"), color = Nx.Soluk, fontSize = 11.sp, maxLines = 3)
         Cubuk(test?.dbl("oran_pct"), be, alt = test?.dbl("ci_alt"), ust = test?.dbl("ci_ust"))
@@ -462,7 +478,8 @@ private fun StratejiKarti(st: JSONObject) {
             Triple("Canlı gölge", if ((gl?.tam("n") ?: 0) == 0) "—" else "${yz1(gl?.dbl("oran_pct"), 1)} · ${binlikTr(gl?.tam("n"))}",
                    if ((gl?.dbl("ci_alt") ?: 0.0) > (be ?: 100.0)) Nx.Nane else Nx.Metin),
             Triple("Gölge 7 gün", if ((g7?.tam("n") ?: 0) == 0) "—" else "${yz1(g7?.dbl("oran_pct"), 1)} · ${binlikTr(g7?.tam("n"))}", Nx.Metin),
-            Triple("Aktif", if ((ak?.tam("n") ?: 0) == 0) "—" else "${yz1(ak?.dbl("oran_pct"), 1)} · ${v6Isaretli(ak?.dbl("kz"))}", v6Renk(ak?.dbl("kz")))))
+            Triple("Aktif", if ((ak?.tam("n") ?: 0) == 0) "—" else "${yz1(ak?.dbl("oran_pct"), 1)} · ${v6Isaretli(ak?.dbl("kz"))}", v6Renk(ak?.dbl("kz")))),
+            sutun = 2)   // 7.4: oran · işlem sayısı üç sütunda kesiliyordu
         val neden = if (ters) "Test verisi görüldükten sonra tanımlandı: yalnızca betimleyici, aktif işlem açmaz." else bt?.str("neden").orEmpty()
         if (neden.isNotEmpty()) Text(neden, color = if (onay) Nx.Nane else Nx.Soluk, fontSize = 11.sp, maxLines = 3)
         if (st.str("durum_neden").isNotEmpty()) Text(st.str("durum_neden"), color = if (kar) Nx.Kirmizi else Nx.Soluk, fontSize = 11.sp, maxLines = 3)

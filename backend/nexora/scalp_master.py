@@ -19,7 +19,7 @@ import json, math, os, sqlite3, time
 
 from nexora import scalp_lab
 from nexora.scalp_gosterge import aile_teyidi, ozet_degerler, sinyal_skoru
-from nexora.scalp_strateji import OZELLIKLER, STRATEJI_AD, STRATEJILER, TERS, TF_SN, lojistik
+from nexora.scalp_strateji import OZELLIKLER, STRATEJILER, TERS, TF_SN, lojistik, strateji_ad
 
 DB = os.getenv("SCALP_MASTER_DB", "nexora_scalp_master.db")
 BASLANGIC = 1000.0
@@ -36,7 +36,7 @@ SAAT_SAPMA_SN = 2.0
 # ---------------------------------------------------------------- öğrenme
 CANLI_TEYIT_N = 100                   # karnede onaylı hücre aktife geçmeden önce gölgede en az bu kadar işlem
 KARANTINA_N = 100
-GOLGE_SAKLA_GUN = 14                  # gölge ayrıntısı (günde ~30 bin satır); sayaçlar sm_ozet (tüm zaman) ve sm_saat'te (30 gün)
+GOLGE_SAKLA_GUN = 14                  # gölge ayrıntısı (7.3: günde ~30 bin satır; 7.4 Kripton stratejileriyle ~70 bin); sayaçlar sm_ozet (tüm zaman) ve sm_saat'te (30 gün)
 SAAT_SAKLA_GUN = 30
 YZ_TERFI_N = 2000
 YZ_OGRENME = 0.002
@@ -86,10 +86,21 @@ def karne_yukle(yol=None):
 
 
 def onayli_hucreler(karne):
-    """{(strateji, tf, coin|None): hücre} — yalnızca karnede onaylı olanlar."""
+    """{(strateji, tf, coin|None): hücre} — yalnızca karnede onaylı olanlar (7.4: Kripton kombinasyon hücreleri dahil)."""
     out = {}
-    for h in (karne or {}).get("hucreler", []) + (karne or {}).get("coin_hucreleri", []):
+    kr = (karne or {}).get("kripton") or {}
+    for h in (karne or {}).get("hucreler", []) + (karne or {}).get("coin_hucreleri", []) + kr.get("kombo_hucreleri", []):
         if h.get("onay"): out[(h["strateji"], h["tf"], h.get("coin"))] = h
+    return out
+
+
+def karne_kombolari(karne):
+    """{tf: ["kk:...", ...]} — laboratuvarda eğitim + doğrulamayla seçilmiş, canlıda GÖLGEDE ölçülecek kombinasyonlar. Elenenler
+    (karnede `golge` False) canlıda hiç hesaplanmaz. Aktif işlem için yine karnede onay + canlı gölge teyidi gerekir."""
+    out = {}
+    for h in ((karne or {}).get("kripton") or {}).get("kombo_hucreleri", []):
+        if h.get("golge") and str(h.get("strateji", "")).startswith("kk:"):
+            out.setdefault(int(h["tf"]), []).append(h["strateji"])
     return out
 
 
@@ -182,6 +193,7 @@ class Master:
             self._yaz("nakit", BASLANGIC); self._yaz("baslangic_ts", saat())
         self.karne = karne if karne is not None else karne_yukle()
         self.onayli = onayli_hucreler(self.karne)
+        self.kombolar = karne_kombolari(self.karne)
         self.risk = RiskKoruyucu()
         self.son = {}                               # coin → (ts, px) son geçerli fiyat
         self.kesinti = {}                           # coin → son akış kesintisi zamanı
@@ -269,7 +281,7 @@ class Master:
         for k in kararlar:
             v = veri.get(k.coin) or {}
             if not k.tam: v = dict(v, ok=False, neden="eksik mum")
-            for s in STRATEJILER:
+            for s in list(STRATEJILER) + [x for x in k.oylar if x.startswith("kk:")]:
                 sg = k.oylar.get(s)
                 if not sg: continue
                 skor = sinyal_skoru(k.b, sg.yon)
@@ -455,7 +467,7 @@ class Master:
         hücre sonraki ≥ KARANTINA_N işlemde Wilson alt sınırı başa başı geçerse izlemeye döner. AI gölge ağırlıkları terfi kuralını
         geçerse aktife taşınır. Risk sınırları burada okunmaz ve değiştirilmez."""
         now = now or self.saat(); degisen = []
-        for s in STRATEJILER:
+        for s in self.tum_stratejiler():
             for tf in TF_SN:
                 d, _ = self.strateji_durumu(s, tf)
                 if d == "karantina":
@@ -489,7 +501,11 @@ class Master:
 
     def _strateji_yaz(self, s, tf, durum, neden, now):
         self.db.execute("INSERT OR REPLACE INTO sm_strateji VALUES(?,?,?,?,?)", (s, tf, durum, neden, now))
-        self.olay("karantina" if durum == "karantina" else "strateji", f"{STRATEJI_AD[s]} {tf // 60} dk: {neden}", now)
+        self.olay("karantina" if durum == "karantina" else "strateji", f"{strateji_ad(s)} {tf // 60} dk: {neden}", now)
+
+    def tum_stratejiler(self):
+        """Temel + Kripton stratejileri + karnedeki gölge kombinasyonları (karantina / izleme bunların hepsine uygulanır)."""
+        return list(STRATEJILER) + sorted({k for L in self.kombolar.values() for k in L})
 
     def nabiz(self, now=None, ek=None):
         self._yaz("nabiz", now or self.saat())

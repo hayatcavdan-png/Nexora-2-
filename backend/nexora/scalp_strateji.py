@@ -12,6 +12,8 @@ kazanma oranları doğru kabul edilmez.
 import math
 from collections import namedtuple
 
+from nexora import scalp_kripton as KR
+
 Sinyal = namedtuple("Sinyal", "yon guc neden gostergeler")
 
 STRATEJILER = ("trend", "momentum", "vwap", "donus", "kirilim", "hacim", "akis", "sikisma", "uyumsuzluk", "yz")
@@ -31,9 +33,26 @@ STRATEJI_ACIKLAMA = dict(
     uyumsuzluk="RSI normal uyumsuzluk (dönüş) ya da trend içinde gizli uyumsuzluk (devam; 'Scalp the Hidden V' uyarlaması)",
     yz="Diğer uzmanların oyları ve bileşen puanlarıyla lojistik model; ağırlıklar eğitim döneminde öğrenilir, gölgede güncellenir")
 TF_SN = (60, 180, 300)
+# 7.4 Kripton Gezegeni kataloğundan önceden kayda alınmış stratejiler (bkz. scalp_kripton.KRIPTON_STRATEJILER)
+TEMEL = STRATEJILER                                   # 7.3 uzmanları + AI Master (AI özellik vektörü yalnızca bunlara bağlıdır)
+KRIPTON = tuple(KR.KRIPTON_STRATEJILER)
+STRATEJILER = TEMEL + KRIPTON
+for _k, _d in KR.KRIPTON_STRATEJILER.items():
+    STRATEJI_AD[_k] = "Kripton · " + _d["ad"]
+    STRATEJI_ACIKLAMA[_k] = " + ".join([KR.atom_ad(_d["olay"])] + [KR.atom_ad(x) for x in _d["suzgec"]]) + \
+        f" · kaynak video: {', '.join(_d['videolar'])}" + (f" · not: {_d['not_']}" if _d.get("not_") else "")
 # Ters yön hipotezleri: backtestte momentum türü uzmanlar 1–5 dk vadede başa başın çok altında kaldı (kısa vadede ortalamaya dönüş).
 # Ters yön test verisi görüldükten sonra tanımlandığı için backtestle onaylanamaz; canlıda YALNIZCA gölge hesapta yeni veriyle ölçülür.
 TERS = ("trend", "momentum", "kirilim", "hacim")
+
+
+def strateji_ad(s):
+    """Strateji adı; laboratuvarda seçilmiş kombinasyonlar ("kk:...") için atom adlarından üretilir."""
+    if s in STRATEJI_AD: return STRATEJI_AD[s]
+    if s.startswith("kk:"):
+        try: return KR.kombo_ad(s)
+        except (KeyError, IndexError): return s
+    return s
 for _s in TERS:
     STRATEJI_AD[_s + "_ters"] = STRATEJI_AD[_s] + " · ters (gölge hipotezi)"
     STRATEJI_ACIKLAMA[_s + "_ters"] = "Aynı sinyalin TERS yönü; yalnızca gölgede ölçülür, aktif işlem açmaz"
@@ -175,13 +194,31 @@ def uyumsuzluk(g, o):
     return None
 
 
-UZMANLAR = dict(trend=trend, momentum=momentum, vwap=vwap, donus=donus, kirilim=kirilim, hacim=hacim, akis=akis, sikisma=sikisma,
-                uyumsuzluk=uyumsuzluk)
+TEMEL_UZMANLAR = dict(trend=trend, momentum=momentum, vwap=vwap, donus=donus, kirilim=kirilim, hacim=hacim, akis=akis, sikisma=sikisma,
+                      uyumsuzluk=uyumsuzluk)
+
+
+def _kombo_sinyal(av, olay, suzgec, ad):
+    """Atom kombinasyonu → Sinyal. Güç sabit 0,5 (kural tabanlı; olasılık değil). Kullanılan göstergeler atomlardan."""
+    y = KR.kombo_yon(av, olay, suzgec)
+    if not y: return None
+    kul = tuple(dict.fromkeys(k for a in [olay] + list(suzgec) for k in KR.atom_gostergeler(a)))
+    return Sinyal(y, 0.5, f"{ad}: " + " + ".join([KR.atom_ad(olay)] + [KR.atom_ad(x) for x in suzgec]) +
+                  (" → YUKARI" if y > 0 else " → AŞAĞI"), kul)
+
+
+def _kripton_uzmani(kod):
+    d = KR.KRIPTON_STRATEJILER[kod]
+    return lambda g, o, av=None: _kombo_sinyal(av if av is not None else KR.atomlar(g, o), d["olay"], d["suzgec"], d["ad"])
+
+
+KRIPTON_UZMANLAR = {k: _kripton_uzmani(k) for k in KRIPTON}
+UZMANLAR = dict(TEMEL_UZMANLAR, **KRIPTON_UZMANLAR)
 
 
 # ---------------------------------------------------------------------- Adaptive AI Master (lojistik model)
 OZELLIKLER = ("trend", "momentum", "hacim", "akis", "yapi", "rsi_m", "macd_m", "vwap_m", "bb_m", "rvol_m", "adx_m") + \
-             tuple("oy_" + k for k in UZMANLAR)
+             tuple("oy_" + k for k in TEMEL_UZMANLAR)
 
 
 def ozellikler(g, b, oylar):
@@ -195,7 +232,7 @@ def ozellikler(g, b, oylar):
          0.0 if g.get("bb_pctb") is None else max(-1.0, min(2.0, g["bb_pctb"])) - 0.5,
          0.0 if not g.get("rvol") else max(-2.0, min(2.0, math.log(g["rvol"]))),
          0.0 if g.get("adx") is None else g["adx"] / 50]
-    v += [(s.yon * s.guc if s else 0.0) for s in (oylar.get(k) for k in UZMANLAR)]
+    v += [(s.yon * s.guc if s else 0.0) for s in (oylar.get(k) for k in TEMEL_UZMANLAR)]
     return v
 
 
@@ -216,11 +253,18 @@ def yz(model, x):
     return None
 
 
-def degerlendir(g, o, model=None):
-    """Bütün uzmanlar: {strateji: Sinyal | None} ve AI özellik vektörü."""
+def degerlendir(g, o, model=None, kombolar=(), av=None):
+    """Bütün uzmanlar: {strateji: Sinyal | None}, bileşenler, AI özellik vektörü ve atomlar.
+    kombolar: bu vade için laboratuvarda seçilmiş atom kombinasyonları ("kk:..." kodları); yalnızca gölgede ölçülür, karnede onay
+    almadan aktif işlem açmaz (Master.aktif_izin)."""
     from nexora.scalp_gosterge import bilesenler
     b = bilesenler(g)
-    oylar = {k: f(g, o) for k, f in UZMANLAR.items()}
+    av = KR.atomlar(g, o) if av is None else av
+    oylar = {k: f(g, o) for k, f in TEMEL_UZMANLAR.items()}
+    for k, f in KRIPTON_UZMANLAR.items(): oylar[k] = f(g, o, av)
     x = ozellikler(g, b, oylar)
     oylar["yz"] = yz(model, x)
-    return oylar, b, x
+    for kod in kombolar:
+        olay, suz = KR.kombo_coz(kod)
+        oylar[kod] = _kombo_sinyal(av, olay, suz, "Kombinasyon")
+    return oylar, b, x, av

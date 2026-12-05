@@ -6,15 +6,16 @@ from nexora.scalp_gosterge import Gostergeler, rejim
 from nexora.scalp_mum import Birlestirici
 from nexora.scalp_strateji import TF_SN, degerlendir
 
-Karar = namedtuple("Karar", "coin tf t g oylar b x rejim tam")
+Karar = namedtuple("Karar", "coin tf t g oylar b x rejim tam av", defaults=(None,))
 
 
 class CoinMotor:
-    def __init__(self, coin, modeller=None):
+    def __init__(self, coin, modeller=None, kombolar=None):
         self.coin = coin
         self.bir = {tf: Birlestirici(tf // 60) for tf in TF_SN}
         self.gos = {tf: Gostergeler() for tf in TF_SN}
         self.modeller = modeller or {}
+        self.kombolar = kombolar or {}          # {tf: ["kk:...", ...]} laboratuvarda seçilmiş kombinasyonlar (gölge ölçümü)
         self.son_t = None
 
     def mum(self, m1, obi=None):
@@ -28,6 +29,6 @@ class CoinMotor:
             m, tam = r
             gs = self.gos[tf]
             g = gs.ekle(m, obi=obi)
-            oylar, b, x = degerlendir(g, gs.once, self.modeller.get(tf))
-            out.append(Karar(self.coin, tf, m[0] + tf, g, oylar, b, x, rejim(g), tam and not (tf == 60 and bosluk)))
+            oylar, b, x, av = degerlendir(g, gs.once, self.modeller.get(tf), self.kombolar.get(tf, ()))
+            out.append(Karar(self.coin, tf, m[0] + tf, g, oylar, b, x, rejim(g), tam and not (tf == 60 and bosluk), av))
         return out

@@ -2,7 +2,7 @@
 
 Dal: `scalp-master` · Uygulama: 7.3.0 (versionCode 94) · Yalnızca Scalping grubu · PAPER (gerçek emir, borsa anahtarı ve gerçek para yok).
 
-**Durum:** bağımsız denetim bekliyor. `main` dalına birleştirilmedi; üretim sunucusuna dağıtılmadı.
+**Durum:** 05.12.2026'da sahibin onayıyla `main` dalına birleştirildi (#51). Üretim sunucusuna dağıtılmadı.
 
 ## 1. Önce: PR #46 (7.1) riskleri giderildi
 

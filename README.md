@@ -31,7 +31,7 @@ Anahtarlar `~/.nexora_env` dosyasında, yalnızca sizin okuyabileceğiniz izinle
 | `python yz_model.py` | N18: seçim modeli (≥500 etiket); avantaj yoksa bunu söyler |
 | `python yz_model.py onem` | N17: özellik önemlerinin haftalık izlemesi (gece sınamasının kayıtlarından; kayma uyarısı) |
 | `python hl_takip.py kesif` | Hyperliquid: aday havuzu → Trader DNA → kadro → takip listesi (`dna W`, `kadro`, `sosyal` ayrıntı) |
-| `python scalp_takip.py rapor` | Scalping AI Master Robot (PAPER, 7.3): backtest karnesi (onaylı hücre / toplam, simüle işlem sayısı) ve aktif / gölge hesapların strateji × vade sayaçları (kazanma, berabere, geçersiz, K/Z). 7.1 motoru ve Pocket Robot arşivde, yeni işlem açmaz. Ayrıntı: `docs/v73/` |
+| `python scalp_takip.py rapor` | Scalping AI Master Robot (PAPER, 7.3): backtest karnesi (onaylı hücre / toplam, simüle işlem sayısı) ve aktif / gölge hesapların strateji × vade sayaçları (kazanma, berabere, geçersiz, K/Z). 7.1 motoru ve Pocket Robot arşivde, yeni işlem açmaz. Ayrıntı: `docs/v73/`. 7.4: Kripton Gezegeni göstergeleri ve kombinasyonları (`python3 scalp_lab_kripton.py …` laboratuvarı yeniden üretir; numpy ve 1 dk mum arşivi gerekir), ayrıntı `docs/v74/` |
 | `python scalp_havuz_takip.py rapor` | Scalper gölge havuzu (PAPER, 7.2): son keşifte incelenen/uygun/elenen trader'lar ve elenme nedenleri; gölgedeki cüzdanların DNA'sı ve sanal kopya sonucu (bizim getiri, kaynağın getirisi, kopya verimi, gecikme). `kesif` keşfi hemen çalıştırır (≈ 2 saat) |
 | `python -m nexora.btc_v2 sina` | BTC rejim v2'nin örneklem dışı sınaması (SMA100 ve BTC'yi tutmakla kıyas) |
 | `./nexora yedek` | Veritabanı ve cüzdan listelerinin yedeği (geri yükleme: `python yedek.py --geri DOSYA`) |

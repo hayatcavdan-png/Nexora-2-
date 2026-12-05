@@ -1,4 +1,5 @@
-"""7.3 Scalping Master Robot — sunucu ekran verisi (grup kartı + detay sekmeleri). SALT OKUNUR: servis veritabanlarına yazmaz.
+"""7.3/7.4 Scalping Master Robot — sunucu ekran verisi (grup kartı + detay sekmeleri). SALT OKUNUR: servis veritabanlarına yazmaz.
+7.4: Kripton Gezegeni indikatör zekâsı sekmesi (katalog, göstergeler, stratejiler, eleme, kombinasyonlar, iddia sınaması, repaint).
 
 Dürüstlük: her sayı veritabanından ya da karne dosyasından gelir; veri yoksa None ("—"). Sinyal skoru ile kazanma olasılığı ayrı alanlardır;
 olasılık yalnızca karnede onaylı (örneklem dışı kanıtlı) hücre için verilir. Fiyatlar Hyperliquid'dir; Pocket Option sonucu değildir."""
@@ -7,7 +8,12 @@ import json, os, time
 from nexora import komuta as K, scalp_lab
 from nexora import scalp_master as M
 from nexora.scalp_gosterge import AILELER, GOSTERGELER, REJIM_AD
-from nexora.scalp_strateji import STRATEJI_ACIKLAMA, STRATEJI_AD, STRATEJILER, TERS, TF_SN
+from nexora import scalp_kripton as KR
+from nexora.scalp_strateji import KRIPTON, STRATEJI_ACIKLAMA, STRATEJILER, TERS, TF_SN, strateji_ad
+
+KATALOG_YOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "veri", "kripton_katalog.json")
+_katalog = dict(mtime=None, v=None)
+_GOSTERGE_AD = {k: a for k, a, *_ in GOSTERGELER}
 
 SESSIZ_SN = 120
 _karne = dict(mtime=None, v=None)
@@ -19,6 +25,17 @@ def karne():
     except OSError: return None
     if _karne["mtime"] != mt: _karne.update(mtime=mt, v=M.karne_yukle())
     return _karne["v"]
+
+
+def katalog():
+    """Kripton Gezegeni kanal kataloğu (depoda; herkese açık sayfalardan çıkarılmış alanlar)."""
+    try: mt = os.path.getmtime(KATALOG_YOL)
+    except OSError: return None
+    if _katalog["mtime"] != mt:
+        try:
+            with open(KATALOG_YOL, encoding="utf-8") as f: _katalog.update(mtime=mt, v=json.load(f))
+        except (OSError, ValueError): _katalog.update(mtime=mt, v=None)
+    return _katalog["v"]
 
 
 def _durum(c):
@@ -62,7 +79,7 @@ def grup(yol, now, yol_eski=None):
     elif not nabiz or now - nabiz > SESSIZ_SN: durum = "baglanti_yok"
     else: durum = "calisiyor"
     return dict(
-        kod="scalp", ad="Scalping", surum="7.3", durum=durum, sermaye=M.BASLANGIC, kullanilabilir=O._yuvarla(dur["nakit"]),
+        kod="scalp", ad="Scalping", surum="7.4", durum=durum, sermaye=M.BASLANGIC, kullanilabilir=O._yuvarla(dur["nakit"]),
         deger=O._yuvarla(deger), gerceklesen_kz=O._yuvarla(eg.on[-1]), acik_kz=0.0,
         gunluk=O.donem(eg, now, now - bugun), haftalik=O.donem(eg, now, 7 * 86400), aylik=O.donem(eg, now, 30 * 86400),
         acik=len(acik), kapasite=M.RISK["maks_acik"], kapanan=len(karar), basari_pct=round(100 * kaz / len(karar), 1) if karar else None,
@@ -79,9 +96,10 @@ def _islem_satiri(x):
     return dict(id=x["id"], token=x["coin"], yon="LONG" if x["yon"] > 0 else "SHORT", yon_ad="YUKARI" if x["yon"] > 0 else "AŞAĞI",
                 acilis_ts=x["giris_ts"] or x["karar_ts"], opened_ts=x["giris_ts"] or x["karar_ts"], closed_ts=x["cikis_ts"],
                 giris_px=x["giris_px"], cikis_px=x["cikis_px"], buyukluk=x["tutar"], cost=x["tutar"], pnl=x["kz"] or 0.0, kz=x["kz"],
-                tf=x["tf"], vade_ts=x["vade_ts"], durum=x["durum"], strateji=x["strateji"], strateji_ad=STRATEJI_AD.get(x["strateji"], x["strateji"]),
+                tf=x["tf"], vade_ts=x["vade_ts"], durum=x["durum"], strateji=x["strateji"], strateji_ad=strateji_ad(x["strateji"]),
                 skor=x["skor"], aile=x["aile"], olasilik=x["olasilik"], ev=x["ev"], rejim=x["rejim"], rejim_ad=REJIM_AD.get(x["rejim"]),
-                kullanilan=[k for k in (x["kullanilan"] or "").split(",") if k], gostergeler=_json(x["gostergeler"]),
+                kullanilan=[k for k in (x["kullanilan"] or "").split(",") if k],
+                kullanilan_ad=[_GOSTERGE_AD.get(k, k) for k in (x["kullanilan"] or "").split(",") if k], gostergeler=_json(x["gostergeler"]),
                 neden=x["neden"], sonuc_neden=x["sonuc_neden"])
 
 
@@ -118,19 +136,25 @@ def detay(g, now):
         c.close()
     kr = karne() or {}
     hucre = {(h["strateji"], h["tf"]): h for h in kr.get("hucreler", [])}
+    krl = kr.get("kripton") or {}
+    kombo = {(h["strateji"], h["tf"]): h for h in krl.get("kombo_hucreleri", [])}
+    kombo_kodlar = sorted({h["strateji"] for h in krl.get("kombo_hucreleri", []) if h.get("golge")})
     ters = {(h["strateji"], h["tf"]): h for h in kr.get("ters_hipotez", [])}
     radar = _json(dur.get("radar")) or {}
     for f in radar.get("firsat") or []:
-        f["strateji_ad"] = STRATEJI_AD.get(f["strateji"], f["strateji"]); f["rejim_ad"] = REJIM_AD.get(f.get("rejim"))
+        f["strateji_ad"] = strateji_ad(f["strateji"]); f["rejim_ad"] = REJIM_AD.get(f.get("rejim"))
     saglik = _json(dur.get("saglik")) or {}
     # stratejiler: backtest karnesi + canlı gölge + durum
     strat = []
-    for s in list(STRATEJILER) + [t + "_ters" for t in TERS]:
+    for s in list(STRATEJILER) + [t + "_ters" for t in TERS] + kombo_kodlar:
         for tf in TF_SN:
-            h = hucre.get((s, tf)) or ters.get((s, tf)) or {}
+            if s.startswith("kk:") and (s, tf) not in kombo: continue
+            h = hucre.get((s, tf)) or ters.get((s, tf)) or kombo.get((s, tf)) or {}
             d = durumlar.get((s, tf))
             k7, n7 = golge7.get((s, tf), (0, 0))
-            strat.append(dict(strateji=s, ad=STRATEJI_AD.get(s, s), aciklama=STRATEJI_ACIKLAMA.get(s), tf=tf, ters=s.endswith("_ters"),
+            strat.append(dict(strateji=s, ad=strateji_ad(s), aciklama=STRATEJI_ACIKLAMA.get(s) or (KR.kombo_ad(s) if s.startswith("kk:") else None),
+                              tf=tf, ters=s.endswith("_ters"),
+                              kaynak="kombinasyon" if s.startswith("kk:") else "kripton" if s in KRIPTON else "temel",
                               backtest=dict(skor_min=h.get("skor_min"), dogrulama=_kisa(h.get("dogrulama")), test=_kisa(h.get("test")),
                                             wf=_kisa(h.get("wf")), onay=bool(h.get("onay")), neden=h.get("neden"),
                                             rejim=h.get("rejim_test")) if h else None,
@@ -150,7 +174,7 @@ def detay(g, now):
     portfoy = kr.get("portfoy")
     return dict(
         scalp=dict(
-            surum="7.3", paper=True, uyari="PAPER ölçüm · Hyperliquid fiyatı · Pocket Option'daki gerçek sonuç değildir · kâr garantisi yoktur",
+            surum="7.4", paper=True, uyari="PAPER ölçüm · Hyperliquid fiyatı · Pocket Option'daki gerçek sonuç değildir · kâr garantisi yoktur",
             durum_metni=_durum_metni(kr, strat),
             genel=dict(aktif_izinli=sum(1 for x in strat if x["backtest"] and x["backtest"]["onay"] and x["durum"] != "karantina"),
                        onayli_hucre=sum(1 for h in kr.get("hucreler", []) if h.get("onay")), hucre=len(kr.get("hucreler", [])),
@@ -163,11 +187,52 @@ def detay(g, now):
             stratejiler=strat, ogrenme=dict(modeller=mod, olaylar=olaylar,
                                             karantina=[x for x in strat if x["durum"] == "karantina"],
                                             kurallar=dict(canli_teyit_n=M.CANLI_TEYIT_N, karantina_n=M.KARANTINA_N, yz_terfi_n=M.YZ_TERFI_N)),
+            kripton=kripton(kr, strat),
             risk=dict(kurallar=M.RISK, gun_kz=gun_kz, acik_risk=g.get("kullanilan"), gun_sinir=round(M.RISK["gunluk_zarar_pct"] * ((g.get("deger") or 0) - gun_kz), 2),
                       portfoy=portfoy, kalibrasyon=kr.get("kalibrasyon"),
                       karne=dict(donem=kr.get("donem"), kaynak=kr.get("kaynak"), toplam_simule=kr.get("toplam_simule"),
                                  coin_hucre=len(kr.get("coin_hucreleri", [])), coin_onayli=sum(1 for h in kr.get("coin_hucreleri", []) if h.get("onay"))))),
         arsiv=_arsiv(g.get("_yol_eski"), now))
+
+
+def kripton(kr, strat):
+    """Kripton Gezegeni indikatör zekâsı: katalog özeti, göstergeler (ayarlarıyla, kaynak erişimi), video stratejileri (1/3/5 dk karne +
+    canlı gölge + ters sinyale kadar tut), tek gösterge eleme, kombinasyon geliştirme, iddia sınaması, yeniden çizim denetimi."""
+    krl = (kr or {}).get("kripton") or {}
+    kat = katalog() or {}
+    hucre = {(h["strateji"], h["tf"]): h for h in (kr or {}).get("hucreler", [])}
+    satir = {(x["strateji"], x["tf"]): x for x in strat}
+    sar = {x["strateji"]: x.get("ters_sinyale_kadar") for x in krl.get("ters_sinyal") or []}
+    stratejiler = []
+    for s in KRIPTON:
+        d = KR.KRIPTON_STRATEJILER[s]
+        vadeler = []
+        for tf in TF_SN:
+            h = hucre.get((s, tf)) or {}; x = satir.get((s, tf)) or {}
+            vadeler.append(dict(tf=tf, test=_kisa(h.get("test")), dogrulama=_kisa(h.get("dogrulama")), onay=bool(h.get("onay")),
+                                neden=h.get("neden"), golge=x.get("golge"), durum=x.get("durum"), basabas_pct=round(100 * M.basabas(tf), 2)))
+        stratejiler.append(dict(strateji=s, ad=d["ad"], olay=KR.atom_ad(d["olay"]), suzgec=[KR.atom_ad(a) for a in d["suzgec"]],
+                                gostergeler=[dict(kod=k, ad=_GOSTERGE_AD.get(k, k)) for k in
+                                             sorted({g for a in [d["olay"]] + d["suzgec"] for g in KR.atom_gostergeler(a)})],
+                                videolar=d["videolar"], video_tf=d.get("video_tf"), iddia=d.get("iddia"), not_=d.get("not_"),
+                                vadeler=vadeler, ters_sinyale_kadar=sar.get(s)))
+    kombolar = []
+    for h in krl.get("kombo_hucreleri") or []:
+        x = satir.get((h["strateji"], h["tf"])) or {}
+        kombolar.append(dict(strateji=h["strateji"], ad=KR.kombo_ad(h["strateji"]), tf=h["tf"], durum=h.get("durum"), onay=bool(h.get("onay")),
+                             neden=h.get("neden"), gostergeler=[dict(kod=k, ad=_GOSTERGE_AD.get(k, k)) for k in h.get("gostergeler") or []],
+                             egitim=_kisa(h.get("egitim")), dogrulama=_kisa(h.get("dogrulama")), test=_kisa(h.get("test")),
+                             aylik_oos=h.get("aylik_oos"), golge=x.get("golge"), canli_durum=x.get("durum")))
+    tekler = [dict(atom=t["atom"], ad=t["ad"], tf=t["tf"], egitim=_kisa(t.get("egitim")), dogrulama=_kisa(t.get("dogrulama")),
+                   test=_kisa(t.get("test")), elendi=t.get("elendi"), ters_aday=t.get("ters_aday"), neden=t.get("neden"))
+              for t in krl.get("tekler") or []]
+    return dict(
+        kanal="@kriptongezegeni", katalog=kat.get("ozet"), videolar=kat.get("videolar"), gosterge_kaynak=kat.get("gostergeler"),
+        gostergeler=[dict(kod=k, ad=a, aile=f, aile_ad=AILELER[f], veri=v, not_=n) for k, a, f, v, n in KR.KRIPTON_GOSTERGELER],
+        stratejiler=stratejiler, tekler=tekler, kombolar=kombolar, denenen=krl.get("denenen"), kurallar=krl.get("kurallar"),
+        iddialar=krl.get("iddialar"), repaint=krl.get("repaint"), uretim_ts=krl.get("uretim_ts"),
+        uyari="Kanalın iddiaları bağımsız 365 günlük veriyle sınanmıştır; videodaki sözlü ayrıntılar (altyazı oturum gerektirdiği için) "
+              "okunamadı. Ücretli/VIP sistemler ve kapalı kaynak kodlar kullanılmadı. Kâr garantisi yoktur.")
 
 
 def _kisa(k):
