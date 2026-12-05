@@ -88,7 +88,8 @@ def vwap(seviyeler, usd):
 GOC = ["giris_defter REAL", "cikis_defter REAL", "getiri_defter_pct REAL", "fonlama_pct REAL", "getiri_net_pct REAL",
        "kaldirac REAL", "tasfiye_px REAL", "en_kotu_pct REAL", "en_iyi_pct REAL", "boyut_usd REAL",
        "anlik_pct REAL", "anlik_ts REAL",   # 27.11: açık ölçümün şu anki K/Z'si (ücret dahil) — sıralamada açıklar da sayılır
-       "sosyal_duygu INTEGER", "sosyal_ts REAL", "fonlama_acilis REAL", "oi_acilis REAL"]   # 5.37: sosyal nabız + kalabalık
+       "sosyal_duygu INTEGER", "sosyal_ts REAL", "fonlama_acilis REAL", "oi_acilis REAL",   # 5.37: sosyal nabız + kalabalık
+       "kapanis_bekliyor_ts REAL", "kapanis_kaynak_px REAL"]   # 8.0.2 NEW-HL-MICRO: fiyatsız kapanış tekrar denenir
 
 
 def _perf(row, pencere):
@@ -173,7 +174,7 @@ class Olcer:
             fon = -sg["yon"] * sum(self.ist.fonlama(sg["coin"], sg["giris_ts"] * 1000, now * 1000)) * 100
         except Exception:
             fon = None
-        net = None if gd is None else gd + (fon or 0.0)
+        net = None if gd is None or fon is None else gd + fon          # NEW-HL-MICRO: bilinmeyen fonlama 0 sayılmaz
         r = lambda v: None if v is None else round(v, 4)
         self.db.execute("""UPDATE hl_sinyal SET durum='kapandi', cikis_ts=?, cikis_px=?, kaynak_cikis_px=?, getiri_pct=?,
                            kaynak_getiri_pct=?, neden=?, cikis_defter=?, getiri_defter_pct=?, fonlama_pct=?, getiri_net_pct=?
@@ -215,6 +216,9 @@ class Olcer:
             acik = self._acik(w, coin)
             if acik is not None and (abs(yeni) <= ESIK or (yeni > 0) != (acik["yon"] > 0)):
                 if mid: self._kapat(acik, mid, now, float(d["px"])); kapanan += 1
+                elif acik["kapanis_bekliyor_ts"] is None:          # dolum görüldü ama fiyat yok: kapanış kaybolmaz, zamanli() tekrar dener
+                    self.db.execute("UPDATE hl_sinyal SET kapanis_bekliyor_ts=?, kapanis_kaynak_px=? WHERE id=?",
+                                    (now, float(d["px"]), acik["id"]))
             yeni_acilis = abs(yeni) > ESIK and (abs(bas) <= ESIK or (bas > 0) != (yeni > 0))
             self._say(w, now, yeni_acilis)
             if yeni_acilis and mid and now - d.get("time", 0) / 1000 <= BAYAT_SN and self._acik(w, coin) is None:
@@ -228,6 +232,9 @@ class Olcer:
         for sg in self.db.execute("SELECT * FROM hl_sinyal WHERE durum='acik'").fetchall():
             mid = ortalar.get(sg["coin"])
             if not mid: continue
+            if sg["kapanis_bekliyor_ts"] is not None:                    # kaynak kapatmıştı; ilk geçerli fiyatla kapanır (gecikme kayıtlı)
+                self._kapat(sg, mid, now, sg["kapanis_kaynak_px"],
+                            f"kaynak kapattı (fiyat {now - sg['kapanis_bekliyor_ts']:.0f} sn gecikmeli)"); continue
             h = sg["yon"] * (mid / sg["giris_px"] - 1) * 100             # en kötü / en iyi an (zarar durdur karşılaştırması)
             if h < (sg["en_kotu_pct"] or 0) or h > (sg["en_iyi_pct"] or 0):
                 self.db.execute("UPDATE hl_sinyal SET en_kotu_pct=MIN(COALESCE(en_kotu_pct,0),?), en_iyi_pct=MAX(COALESCE(en_iyi_pct,0),?) WHERE id=?",

@@ -14,7 +14,7 @@ Hesap 100 $ ile başlar; memecoin defterinden ayrıdır (aynı nexora_hl.db içi
 import math, os, sqlite3, time
 
 from nexora import hl_kadro
-from nexora.hl import TAKER_PCT
+from nexora.hl import BOYUT_USD, TAKER_PCT
 
 BASLANGIC = float(os.getenv("HLP_BASLANGIC", "100"))
 POZ_PCT = float(os.getenv("HLP_POZ_PCT", "0.05"))
@@ -94,9 +94,18 @@ class HlPaper:
     def _atla(self, sg, now, neden):
         self.db.execute("INSERT OR IGNORE INTO hlp_atla VALUES(?,?,?,?,?)", (sg["id"], now, sg["wallet"], sg["coin"], neden))
 
-    def _giris(self, sg):
-        if sg["giris_defter"]: return sg["giris_defter"]
-        return sg["giris_px"] * (1 + sg["yon"] * KAYMA_PCT / 100)
+    @staticmethod
+    def _dolum(sg, defter_px, orta_px, yon_al, buyukluk):
+        """NEW-HL-MICRO: defter fiyatı yalnız ÖLÇÜLDÜĞÜ büyüklük (hl_sinyal.boyut_usd) için geçerlidir. Pozisyon daha büyükse
+        derinlik bilinmiyor: defter VWAP ile orta + kayma arasından KÖTÜ olan kullanılır (daha iyi dolum uydurulmaz)."""
+        kayma = orta_px * (1 + yon_al * KAYMA_PCT / 100)
+        if not defter_px: return kayma, "orta+kayma"
+        olcu = sg["boyut_usd"] or BOYUT_USD
+        if buyukluk <= olcu + 1e-9: return defter_px, "defter"
+        return (max if yon_al > 0 else min)(defter_px, kayma), "defter>boyut"
+
+    def _giris(self, sg, buyukluk=0.0):
+        return self._dolum(sg, sg["giris_defter"], sg["giris_px"], sg["yon"], buyukluk)[0]
 
     def _yeni(self, now):
         acilan = 0; son = int(self._al("son_sinyal") or 0)
@@ -117,7 +126,7 @@ class HlPaper:
             if teminat < 1.0 or self._al("nakit") < teminat + ucret: self._atla(sg, now, "yetersiz nakit"); continue
             self.db.execute("""INSERT INTO hlp_poz(sinyal_id, wallet, coin, yon, acilis_ts, giris_px, teminat, buyukluk, kaldirac,
                                ucret, fonlama, anlik_pnl) VALUES(?,?,?,?,?,?,?,?,?,?,0,?)""",
-                            (sg["id"], sg["wallet"], sg["coin"], sg["yon"], now, self._giris(sg), teminat, buyukluk, KALDIRAC,
+                            (sg["id"], sg["wallet"], sg["coin"], sg["yon"], now, self._giris(sg, buyukluk), teminat, buyukluk, KALDIRAC,
                              ucret, -ucret))
             self._yaz("nakit", self._al("nakit") - teminat - ucret); acilan += 1
         self._yaz("son_sinyal", son)
@@ -126,8 +135,9 @@ class HlPaper:
     def _kapat(self, p, px, now, fon_pct, neden, tasfiye=False):
         hareket = p["yon"] * (px / p["giris_px"] - 1)
         cikis_ucret = p["buyukluk"] * (px / p["giris_px"]) * TAKER_PCT / 100
-        fon = p["buyukluk"] * (fon_pct or 0.0) / 100
-        brut = p["buyukluk"] * hareket + fon - cikis_ucret
+        fon = None if fon_pct is None else p["buyukluk"] * fon_pct / 100
+        if fon is None and not tasfiye: neden += " · fonlama bilinmiyor (K/Z fonlamasız; 0 varsayılmadı)"
+        brut = p["buyukluk"] * hareket + (fon or 0.0) - cikis_ucret
         geri = 0.0 if tasfiye else max(0.0, p["teminat"] + brut)   # izole teminat: kayıp teminatla sınırlı; tasfiyede kalan pay da gider
         pnl = geri - p["teminat"] - p["ucret"]
         self.db.execute("""UPDATE hlp_poz SET durum='kapandi', kapanis_ts=?, cikis_px=?, ucret=?, fonlama=?, pnl=?, anlik_pnl=?,
@@ -139,7 +149,7 @@ class HlPaper:
         for p in self._acik():
             sg = self.db.execute("SELECT * FROM hl_sinyal WHERE id=?", (p["sinyal_id"],)).fetchone()
             if sg is not None and sg["durum"] == "kapandi":
-                px = sg["cikis_defter"] or sg["cikis_px"] * (1 - p["yon"] * KAYMA_PCT / 100)
+                px = self._dolum(sg, sg["cikis_defter"], sg["cikis_px"], -p["yon"], p["buyukluk"] * (sg["cikis_px"] / p["giris_px"]))[0]
                 self._kapat(p, px, now, sg["fonlama_pct"], "trader kapattı" if "kaynak" in (sg["neden"] or "") else (sg["neden"] or "kapandı"))
                 kapanan += 1; continue
             mid = ortalar.get(p["coin"])
