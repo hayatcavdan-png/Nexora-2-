@@ -508,13 +508,16 @@ def _ic_katlar(tt, n_kat, vade_sn, embargo_sn=0):
         if len(tr): yield tr, np.arange(vb, ve)
 
 
-def _bagimli(olcut, o, t):
+def _bagimli(olcut, o, t, adim=None):
     """P0-4: satırları zaman damgasında kesit ortalamasına indirger (coinler bağımsız sayılmaz; işlemsiz dönem 0) ve dairesel blok
     bootstrap CI + etkin örneklem döndürür."""
     r = o.get("_r")
     if r is None or not len(r): return dict(n=0, alt=None, n_etkin=0.0)
     u, inv = np.unique(t, return_inverse=True)
     seri = np.bincount(inv, weights=r) / np.bincount(inv)
+    if adim:                                         # P0-4: TAM zaman ızgarası — gözlemi olmayan karar anı (veri boşluğu / işlemsiz)
+        izg = np.arange(int(u[0]), int(u[-1]) + 1, int(adim), dtype=np.int64)          # 0 getiri sayılır (atlanmaz)
+        tam = np.zeros(len(izg)); tam[((u - u[0]) // adim).astype(np.int64)] = seri; seri = tam
     ci = IST.blok_ci(seri.tolist(), B=1000)
     ok, neden = IST.kabul(ci)
     return dict({k: (round(v, 6) if isinstance(v, float) else v) for k, v in ci.items()}, gecti=ok, neden=neden, zaman=len(u))
@@ -632,7 +635,7 @@ def hucre(klasor, grup, tf, havuz=None):
                   artefakt=dict(n=int(s.sum()), farkli=int((yg != yon_t[s]).sum())),
                   kalibrasyon=dict(brier=KAL.brier(pp, yv), log_loss=KAL.log_loss(pp, yv), ece=ece,
                                    brier_taban=KAL.brier([q] * len(yv), yv), olasilik_iddiasi=False),
-                  bagimli=dict(dogrulama=_bagimli(olcut, dogrulama, T[d]), test=_bagimli(olcut, test, T[s])),
+                  bagimli=dict(dogrulama=_bagimli(olcut, dogrulama, T[d], adim), test=_bagimli(olcut, test, T[s], adim)),
                   dis_donem_kullanildi=dis_kullanildi, ic_kat=IC_KAT, kapali_donem=len(kapali),
                   kapi=dict(abstain_test=int((~KM[s]).sum()), aile=H.model_aileleri(kumeler), en_az_aile=H.EN_AZ_AILE,
                             aile_yeterli=len(H.model_aileleri(kumeler)) >= H.EN_AZ_AILE,

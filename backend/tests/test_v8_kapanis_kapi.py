@@ -53,3 +53,10 @@ class OrtakKapi(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TamIzgara(unittest.TestCase):
+    def test_bosluk_sifir_getiri_sayilir(self):
+        t = np.array([0, 60, 600], np.int64); o = dict(_r=np.array([1.0, 1.0, 1.0]))
+        self.assertEqual(L._bagimli("getiri", o, t)["n"], 3)
+        self.assertEqual(L._bagimli("getiri", o, t, 60)["n"], 11)               # 0..600 dakikalık tam ızgara
