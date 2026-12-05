@@ -42,7 +42,7 @@ from nexora.scalp_gosterge import Gostergeler
 from nexora.scalp_lab import binom_p, holm, wilson
 from nexora.scalp_mum import Birlestirici
 from nexora.v8 import FORMUL_YENI, istatistik as IST, kalibrasyon as KAL, manifest as MAN, sozlesme as SOZ
-from nexora.v8 import dogrulama as DOG
+from nexora.v8 import aile as AIL, dogrulama as DOG
 from nexora.v8 import zaman as Z
 from nexora.v8.zaman import ISINMA_MUM
 
@@ -360,7 +360,12 @@ def lojistik(X, y, l2=10.0, tekrar=12):
     return w
 
 
-def kapi_maskesi(V, kumeler, aile_zorunlu=None):
+def _aile(V, kumeler):
+    uye = sorted({k for uy in kumeler for k in uy})
+    return AIL.veri_aileleri(V[:, [H.YON_I[k] for k in uye]], uye, EKSIK)
+
+
+def kapi_maskesi(V, kumeler, aile_zorunlu=None, harita=None):
     """P1-COVERAGE/ARTIFACT: canlı HavuzModeli.karar (v2) ile AYNI kapı — gosterge_havuzu.kapi_kurali. V'de EKSIK = veri yok.
     Satır başına: modele giren ve verisi olan gösterge, dolu küme, verisi olan bağımsız aile sayısı."""
     uye = sorted({k for uy in kumeler for k in uy})
@@ -370,10 +375,11 @@ def kapi_maskesi(V, kumeler, aile_zorunlu=None):
     dolu = np.zeros(len(V), np.int16)
     for uy in kumeler:
         dolu += (V[:, [H.YON_I[k] for k in uy]] != EKSIK).any(axis=1)
-    aileler = sorted({H.AILE[k] for k in uye})
+    harita = harita or H.AILE                        # veri güdümlü dondurulmuş harita (nexora.v8.aile) ya da taksonomi
+    aileler = sorted({harita[k] for k in uye})
     aile = np.zeros(len(V), np.int16)
     for a in aileler:
-        aile += var[:, [i for i, k in enumerate(uye) if H.AILE[k] == a]].any(axis=1)
+        aile += var[:, [i for i, k in enumerate(uye) if harita[k] == a]].any(axis=1)
     if aile_zorunlu is None: aile_zorunlu = len(aileler) >= H.EN_AZ_AILE
     if not aile_zorunlu:                             # model zaten < 10 aile: canlıya/gölgeye YÜKLENMEZ (modeller()); lab yalnız
         aile = np.full(len(V), H.EN_AZ_AILE, np.int16)   # araştırma ölçümü için aile terimi dışında aynı kapıyı uygular
@@ -556,7 +562,9 @@ def hucre(klasor, grup, tf, havuz=None):
     if not kumeler:
         return dict(tf=tf, vade_sn=VADE[tf], durum="elendi", neden="eğitimde bilgi taşıyan gösterge yok", gostergeler=tek, okunan_ort=None)
     X = kume_matrisi(V, kumeler)
-    KM = kapi_maskesi(V, kumeler) if KURAL == "v2" else np.ones(len(V), bool)   # lab = canlı kapı (ABSTAIN satırı işlem değil)
+    AV = _aile(V[e], kumeler) if KURAL == "v2" else None                         # veri güdümlü aile: YALNIZ eğitim satırları
+    AOK = bool(AV) and AIL.kabul(AV, H.EN_AZ_AILE)[0]
+    KM = kapi_maskesi(V, kumeler, AOK, AV["harita"]) if KURAL == "v2" else np.ones(len(V), bool)   # lab = canlı kapı
     en_az = 500 if olcut == "ikili" else 200
 
     def _w(ix):
@@ -575,7 +583,8 @@ def hucre(klasor, grup, tf, havuz=None):
             bk = {r["kod"]: abs(r["deger"] - 50) if r["deger"] is not None else 0 for r in tk}
             kk = kumele(V0[ti], [r["kod"] for r in tk if not r["elendi"] and r["kod"] not in CANLI_YOK.get(grup, ())], bk)
             if not kk: continue
-            Xk = kume_matrisi(V, kk); KMk = kapi_maskesi(V, kk)
+            Xk = kume_matrisi(V, kk)
+            ak = _aile(V[ti], kk); KMk = kapi_maskesi(V, kk, AIL.kabul(ak, H.EN_AZ_AILE)[0], ak["harita"])   # aile: kat eğitiminden
             jj = ti[y[ti] != 0]
             wk = lojistik(Xk[jj], (y[jj] > 0).astype(np.float64)); wk = np.array([KAL.nicemle(x) for x in wk])
             for es in ESIK_SECENEK:
@@ -624,7 +633,7 @@ def hucre(klasor, grup, tf, havuz=None):
                  sabit=round(float(w[0]), 5) if not v2 else float(w[0]), esik=esik, **({"havuz": list(havuz)} if havuz else {}))
     v8 = None
     if v2:
-        model.update(kural=KURAL, formul_surum=FORMUL, sozlesme=SOZ.LAB_SOZLESMESI[grup].hash())
+        model.update(kural=KURAL, formul_surum=FORMUL, sozlesme=SOZ.LAB_SOZLESMESI[grup].hash(), aile=AV)
         geri = json.loads(json.dumps(model))                         # P1-ARTIFACT: serileştir → geri yükle → aynı kararlar
         wg = np.array([geri["sabit"]] + geri["agirlik"]); yg, _ = yonler(wg, X[s], geri["esik"]); yg = np.where(KM[s], yg, 0)
         pm = d & (y != 0)                                            # P1-EV: skor ≠ olasılık; doğrulamada kalibrasyon
@@ -637,8 +646,11 @@ def hucre(klasor, grup, tf, havuz=None):
                                    brier_taban=KAL.brier([q] * len(yv), yv), olasilik_iddiasi=False),
                   bagimli=dict(dogrulama=_bagimli(olcut, dogrulama, T[d], adim), test=_bagimli(olcut, test, T[s], adim)),
                   dis_donem_kullanildi=dis_kullanildi, ic_kat=IC_KAT, kapali_donem=len(kapali),
-                  kapi=dict(abstain_test=int((~KM[s]).sum()), aile=H.model_aileleri(kumeler), en_az_aile=H.EN_AZ_AILE,
-                            aile_yeterli=len(H.model_aileleri(kumeler)) >= H.EN_AZ_AILE,
+                  kapi=dict(abstain_test=int((~KM[s]).sum()), aile=sorted(set(AV["harita"].values())), en_az_aile=H.EN_AZ_AILE,
+                            aile_yeterli=AOK, aile_neden=AIL.kabul(AV, H.EN_AZ_AILE)[1], aile_meff=AV["meff"],
+                            aile_capraz_rho_egitim=AV["capraz_en_buyuk_rho"], taksonomi_aile=H.model_aileleri(kumeler),
+                            aile_capraz_rho_dogrulama=(AIL.capraz_dogrula(V[d][:, [H.YON_I[k] for k in sorted(AV["harita"])]], AV,
+                                                                         sorted(AV["harita"]), EKSIK) if d.any() else None),
                             not_="aile yetersizse ölçüm yalnız araştırma kapısıyla (aile terimi hariç); model gölgeye yüklenmez"),
                   taban=_taban(olcut, y, ret, mal, a["coin"], T, adim, d, s))
     return dict(tf=tf, vade_sn=VADE[tf], olcut=olcut, maliyet_pct=mal, model=model, v8=v8,
@@ -685,8 +697,8 @@ def egit(klasor, karne_yolu, rapor_yolu):
             h["durum"], h["neden"] = "karantina", "doğrulama/test dönemi daha önce kullanılmış (tarih defteri); yeni temiz dış dönem gerekir"
             continue
         if v8 and not v8["kapi"]["aile_yeterli"]:                    # P1-COVERAGE: < 10 bağımsız aile → onay/gölge yok
-            h["durum"], h["neden"] = "arastirma", (f"model yalnız {len(v8['kapi']['aile'])} bağımsız aile içeriyor "
-                                                   f"(en az {H.EN_AZ_AILE}); şart düşürülmedi")
+            h["durum"], h["neden"] = "arastirma", (f"bağımsız aile şartı sağlanmadı ({v8['kapi']['aile_neden']}; en az "
+                                                   f"{H.EN_AZ_AILE}, veri güdümlü |ρ| bileşenleri + Meff); şart düşürülmedi")
             continue
         if v8 and v8["artefakt"]["farkli"]:
             h["durum"], h["neden"] = "karantina", "serileştirilmiş model aynı kararları üretmiyor (artefakt paritesi)"

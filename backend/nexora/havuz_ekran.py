@@ -80,6 +80,12 @@ def v8_egitim_ozeti(klasor=None):
                 not_="Sentetik FIXTURE veya geliştirme dış bloğu performans kanıtı değildir; aktivasyon manuel onay ister")
 
 
+def _ml_durum():
+    """Model / optimizasyon kütüphanelerinin GERÇEK içe aktarma durumu (sunucuda eğitim yapılmaz; yalnız bilgi)."""
+    from nexora.v8 import ml_adaptor as MA
+    return MA.durum()
+
+
 def _risk_ozeti():
     from nexora.v8 import risk as R
     return dict(sinir=R.sozluk(), paper_izni=False, kapi="nexora.v8.portfoy.PortfoyKapisi (atomik; HL/BTC/Scalping tek kapı)",
@@ -98,7 +104,7 @@ def v8_ozet(karne):
                                     bagimsiz_aile=(x["eski_model"] or {}).get("bagimsiz_aile")) for x in p["profiller"]],
                     sozlesmeler={k: dict(kod=v.kod, durum=v.durum()[0], neden=v.durum()[1], hash=v.hash()) for k, v in SOZ.HEPSI.items()},
                     kurallar=p["kural"], karne_formul=(karne or {}).get("formul_surum", "8.0.1"), otomatik_paper=False,
-                    egitim=v8_egitim_ozeti(), risk=_risk_ozeti())
+                    egitim=v8_egitim_ozeti(), risk=_risk_ozeti(), ml=_ml_durum())
     except Exception as e:                                       # pragma: no cover — ekran hiçbir koşulda düşmesin
         return dict(var=False, hata=f"{type(e).__name__}: {str(e)[:120]}")
 

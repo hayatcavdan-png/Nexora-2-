@@ -110,7 +110,26 @@ def btc_mumlar(tf, s=None, limit=1000):
     return [(int(x[0]) // 1000, float(x[1]), float(x[2]), float(x[3]), float(x[4]), float(x[5]), float(x[9])) for x in r.json()]
 
 
-def btc_turu(db, karne, now, getir=btc_mumlar):
+def _portfoy():
+    """V8_PORTFOY_DB verilirse ortak atomik portföy kapısı (Scalping v8 ile aynı dosya); yoksa None → v8 girişi yapılmaz."""
+    if not os.getenv("V8_PORTFOY_DB"): return None
+    from nexora.v8.portfoy import PortfoyKapisi
+    return PortfoyKapisi(os.getenv("V8_PORTFOY_DB"), deger=float(os.getenv("V8_PORTFOY_DEGER", "1000")))
+
+
+def _tutar(portfoy):
+    return 0.0 if portfoy is None else round(portfoy.sinir.islem_pct * portfoy.deger, 6)
+
+
+def _hucre(karne, grup, tf):
+    for h in ((karne or {}).get("gruplar", {}).get(grup) or {}).get("hucreler", []):
+        if int(h.get("tf", -1)) == tf: return h
+    return None
+
+
+def btc_turu(db, karne, now, getir=btc_mumlar, portfoy=None):
+    from nexora.v8 import islem_yolu as IY
+    portfoy = portfoy if portfoy is not None else _portfoy()
     modeller = GH.modeller(karne, "btc"); yeni = kapanan = 0
     for tf in BTC_TF:
         m = [x for x in getir(tf) if x[0] + tf <= now]                 # yalnız kapanmış mumlar
@@ -121,6 +140,7 @@ def btc_turu(db, karne, now, getir=btc_mumlar):
             if b is None: continue
             db.execute("UPDATE hv_btc SET giris_px=?, cikis_px=?, getiri_pct=?, durum='kapandi' WHERE tf=? AND t=?",
                        (b[1], b[4], round((b[4] / b[1] - 1) * 100, 5), tf, r["t"])); kapanan += 1
+            IY.kapat(db, portfoy, f"btc:{tf}:{r['t']}", (b[4] / b[1] - 1) * 100 - BTC_MALIYET_PCT)   # v8 sanal pozisyon (varsa)
         m = _bitisik(m, tf)
         if len(m) < EN_AZ_MUM: continue
         model = modeller.get(tf)
@@ -133,6 +153,8 @@ def btc_turu(db, karne, now, getir=btc_mumlar):
                        "VALUES(?,?,?,?,?,?,'acik',?,?,?,?,?)",
                        (tf, T, k["yon"], k["p"], k["okunan"], json.dumps(k["oylar"], separators=(",", ":")), now, geriye,
                         k["model_hash"], k["formul"], k["sozlesme"])); yeni += 1
+            if k["yon"] and not geriye:                                # v8 işlem yolu: kapılar + ortak portföy kapısı (emir yok)
+                IY.giris(db, portfoy, "btc", tf, "BTC", k["yon"], _tutar(portfoy), f"btc:{tf}:{T}", model, _hucre(karne, "btc", tf), now)
     db.commit()
     return dict(yeni=yeni, kapanan=kapanan)
 
@@ -149,7 +171,9 @@ def _kaynak(hl_yol):
     return k
 
 
-def hl_turu(db, karne, now, ist=None, hl_yol=None, limit=HL_TUR_LIMIT):
+def hl_turu(db, karne, now, ist=None, hl_yol=None, limit=HL_TUR_LIMIT, portfoy=None):
+    from nexora.v8 import islem_yolu as IY
+    portfoy = portfoy if portfoy is not None else _portfoy()
     hl_yol = hl_yol or HL_DB
     if not os.path.exists(hl_yol): return dict(yeni=0, kapanan=0, hata=0, mesaj="Hyperliquid ölçüm veritabanı yok")
     model = GH.modeller(karne, "hl", hepsi=True).get(HL_TF)
@@ -163,6 +187,9 @@ def hl_turu(db, karne, now, ist=None, hl_yol=None, limit=HL_TUR_LIMIT):
                 if s["durum"] != "acik":
                     db.execute("UPDATE hv_hl SET durum='kapandi', getiri_pct=?, getiri_net_pct=? WHERE sinyal_id=?",
                                (s["getiri_pct"], s["getiri_net_pct"], s["id"])); kapanan += 1
+                    r_ = db.execute("SELECT yon, havuz_yon FROM hv_hl WHERE sinyal_id=?", (s["id"],)).fetchone()
+                    if r_ and r_["havuz_yon"] and s["getiri_net_pct"] is not None:       # v8 yönündeki net getiri
+                        IY.kapat(db, portfoy, f"hl:{s['id']}", s["getiri_net_pct"] * (1 if r_["havuz_yon"] == r_["yon"] else -1))
         gorulen = {r[0] for r in db.execute("SELECT sinyal_id FROM hv_hl")}
         aday = [s for s in kay.execute("SELECT id, wallet, coin, yon, giris_ts, durum, getiri_pct, getiri_net_pct FROM hl_sinyal "
                                        "WHERE giris_ts >= ? ORDER BY id DESC", (now - HL_GECMIS_GUN * 86400,)).fetchall()
@@ -194,6 +221,9 @@ def hl_turu(db, karne, now, ist=None, hl_yol=None, limit=HL_TUR_LIMIT):
                     s["getiri_pct"] if kapali else None, s["getiri_net_pct"] if kapali else None, geriye, now,
                     k["model_hash"], k["formul"], k["sozlesme"]))
         yeni += 1
+        if k["yon"] and not kapali and not geriye:                    # v8 işlem yolu (kapılar + ortak portföy kapısı; emir yok)
+            IY.giris(db, portfoy, "hl", HL_TF, s["coin"], k["yon"], _tutar(portfoy), f"hl:{s['id']}", model,
+                     _hucre(karne, "hl", HL_TF), now)
     db.commit()
     return dict(yeni=yeni, kapanan=kapanan, hata=hata)
 

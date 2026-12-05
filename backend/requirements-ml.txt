@@ -1,0 +1,14 @@
+# NEXORA 8 — ÇEVRİMDIŞI eğitim / araştırma bağımlılıkları (üretim sunucusuna KURULMAZ; requirements.txt ayrı).
+# Sürümler sabitlenmiştir. Bu dosya ağ erişimi olmayan ortamda hazırlandı: çözümleme (pip install --dry-run) ve
+# Python 3.13 / NumPy 2.x tekerlek uyumluluğu BU ORTAMDA DOĞRULANMADI. İlk kurulumda:
+#   python3 -m venv .venv-ml && . .venv-ml/bin/activate && pip install -r backend/requirements-ml.txt
+#   python3 -c "from nexora.v8 import ml_adaptor as M; print(M.durum())"
+#   python3 -m pytest -q backend/tests/test_v8_kapanis_ml.py     # kurulu kütüphaneyle GERÇEK eğitim testleri koşar
+# Uyumsuz tekerlek çıkarsa sürüm bu dosyada güncellenir; kod yalnız ml_adaptor.durum() ile gerçek içe aktarmayı kabul eder.
+numpy==2.5.3
+scipy==1.18.1
+scikit-learn==1.9.1
+lightgbm==4.6.0
+xgboost==3.0.2
+river==0.22.0
+optuna==4.4.0

@@ -214,8 +214,18 @@ class HavuzModeli:
         self.b = float(d.get("sabit", 0.0))
         self.esik = float(d["esik"])
         self.havuz = frozenset(d.get("havuz") or ()) or None      # 8.0.1: okunan sayımı yalnız havuzdaki 100 gösterge üzerinden
-        self.aileler = model_aileleri(self.kumeler)
-        self.aile_yeterli = len(self.aileler) >= EN_AZ_AILE        # model düzeyi kabul ön şartı (v2'de zorunlu)
+        # Bağımsız aile: artefaktta dondurulmuş VERİ GÜDÜMLÜ harita varsa o (nexora.v8.aile; eğitimde |ρ| bileşenleri + Meff),
+        # yoksa 8 etiketli taksonomi (geriye uyum). Eşik her iki durumda EN_AZ_AILE (10); etiket bölünmez, eşik düşürülmez.
+        self.aile_veri = d.get("aile") if isinstance(d.get("aile"), dict) and d["aile"].get("harita") else None
+        if self.aile_veri:
+            from nexora.v8 import aile as _A
+            self.aile_harita = dict(self.aile_veri["harita"])
+            self.aileler = sorted({self.aile_harita.get(k) for uy in self.kumeler for k in uy if self.aile_harita.get(k)})
+            self.aile_yeterli = _A.kabul(self.aile_veri, EN_AZ_AILE)[0]
+        else:
+            self.aile_harita = AILE
+            self.aileler = model_aileleri(self.kumeler)
+            self.aile_yeterli = len(self.aileler) >= EN_AZ_AILE    # model düzeyi kabul ön şartı (v2'de zorunlu)
         assert len(self.w) == len(self.kumeler)
 
     def kume_oylari(self, v):
@@ -243,7 +253,7 @@ class HavuzModeli:
         girdi = [k for k in okunan if k in uye]                    # P1-COVERAGE: modele GERÇEKTEN giren, verisi olan göstergeler
         x = self.kume_oylari(v)
         dolu = sum(1 for xi in x if xi is not None)
-        aile = len({AILE.get(k) for k in girdi if AILE.get(k)})
+        aile = len({self.aile_harita.get(k) for k in girdi if self.aile_harita.get(k)})
         if self.kural == "v2" and not kapi_kurali(len(girdi), dolu, len(x), aile):
             return None                                            # ABSTAIN: model girdisi + dolu küme + ≥10 bağımsız aile (lab ile aynı kural)
         p = _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x) if xi is not None))

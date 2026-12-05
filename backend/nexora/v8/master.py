@@ -16,7 +16,7 @@ KOD ve KONFİG hash'i değişmedikçe tamamlanan adım tekrar çalışmaz; süre
 Master: 27 ajanı sırayla (sınırlı işçi) çalıştırır, iş günlüğünü (v8_master_is) yazar, sayaçları ve hataları toplar.
 Harici Claude / Dot / Codex oturumu yoktur; dosya sözleşmesi dışında bağlantı kurulmaz.
 """
-import json, os, sqlite3, time, zlib
+import hashlib, json, os, sqlite3, time, zlib
 
 from nexora.v8 import egitim as E
 from nexora.v8 import manifest as MAN
@@ -84,19 +84,61 @@ def uzman_adimlari(prof, ayar, kayit, risk_kapi=None):
         return dict(gecti=not bulgular, bulgular=bulgular, model_hash=a["model_hash"], olasilik_iddiasi=False,
                     dis_blok_yeni_holdout=False)
 
-    def yasam_dongusu(b):
+    def model_kaydi(b):
+        """Artefakt diske (içerik hash'li, üstüne yazılmaz) — model kaydı; tahmin kaydı artefakttan ayrılır."""
         a = b["egitim"]
-        if a.get("durum") == "DATA_BLOCKED": return dict(rol=None, neden="model yok")
+        if a.get("durum") != "RESEARCH": return dict(yazildi=False, neden=a.get("neden") or a.get("durum"))
+        d = os.path.join(ayar.get("_klasor", "."), "modeller", prof.id); os.makedirs(d, exist_ok=True)
+        govde = {k: v for k, v in a.items() if k != "dis_kayit"}
+        metin = json.dumps(govde, sort_keys=True, ensure_ascii=False, default=str)
+        yol = os.path.join(d, f"{a['model_hash']}.json")
+        if os.path.exists(yol):
+            with open(yol, encoding="utf-8") as f:
+                if f.read() != metin: raise ValueError(f"{yol}: aynı hash farklı içerik (üstüne yazılmaz)")
+        else:
+            with open(yol + ".tmp", "w", encoding="utf-8") as f: f.write(metin)
+            os.replace(yol + ".tmp", yol)
+        return dict(yazildi=True, yol=os.path.relpath(yol, ayar.get("_klasor", ".")), sha256=hashlib.sha256(metin.encode()).hexdigest())
+
+    def yasam_dongusu(b):
+        """Aday kaydı → nedensel zamanlı tahminler → YALNIZ olgun etiketler (simdi ≥ label_available_at) → şampiyonla eşli
+        karşılaştırma + PSI → çevrimiçi öğrenici (River varsa River, yoksa açıkça 'cevrimici_lojistik') olgun etiketle güncellenir.
+        Otomatik terfi YOK; geri alma Kayit.geri_al(kim)."""
+        a = b["egitim"]
+        if a.get("durum") != "RESEARCH": return dict(rol=None, neden="model yok")
+        from nexora.v8 import ml_adaptor as MA
+        from nexora.v8.zaman import NedenselZaman
         mh = a["model_hash"]; now = ayar.get("simdi", time.time())
         if not kayit.db.execute("SELECT 1 FROM v8_model WHERE model_hash=?", (mh,)).fetchone():
-            kayit.kaydet(prof.id, mh, dict(profil=prof.id, secim=a["secim"], esik=a["esik"]), now, rol="aday")
+            kayit.kaydet(prof.id, mh, dict(profil=prof.id, secim=a["secim"], esik=a["esik"], dosya=b["model_kaydi"].get("yol")), now, rol="aday")
+        dk = a.get("dis_kayit") or {}; yazilan = olgun = erken = 0
+        for t, e, p, y in zip(dk.get("karar", []), dk.get("etiket_at", []), dk.get("p", []), dk.get("y", [])):
+            z = NedenselZaman(t, t, t, e - 60, e)
+            try: kayit.tahmin(prof.id, mh, z, p); yazilan += 1
+            except sqlite3.IntegrityError: pass
+            if now >= e: olgun += kayit.etiket(prof.id, t, y, now)
+            else: erken += 1
+        kayit.db.commit()
         s = kayit.sampiyon(prof.id)
         k = kayit.karsilastir(prof.id, mh) if s and s != mh else dict(gecti=False, neden="şampiyon yok" if not s else "aday = şampiyon")
-        return dict(rol="aday", sampiyon=s, karsilastirma=k, otomatik_terfi=False,
+        ps = [r[0] for r in kayit.db.execute("SELECT p FROM v8_tahmin WHERE model_hash=? ORDER BY karar_at", (mh,))]
+        psi = kayit.psi(ps[:len(ps) // 2], ps[len(ps) // 2:]) if len(ps) >= 20 else None
+        n = len((dk.get("X") or [[]])[0])
+        try: ogr = MA.cevrimici(n, "river"); yontem = "river"
+        except MA.AdaptorYok as e: ogr = MA.cevrimici(n, "yerel"); yontem = f"cevrimici_lojistik (River yok: {e.neden[:60]})"
+        ogrenilen = sum(1 for x, t, e, y in zip(dk.get("X", []), dk.get("karar", []), dk.get("etiket_at", []), dk.get("y", []))
+                        if now >= e and ogr.ogren(x, y, t, e, now))
+        return dict(rol="aday", sampiyon=s, karsilastirma=k, otomatik_terfi=False, tahmin=yazilan, olgun_etiket=olgun,
+                    bekleyen_etiket=erken, psi=psi, surukleme=(psi is not None and psi >= SMP.PSI_ESIK),
+                    cevrimici=dict(yontem=yontem, ogrenilen=ogrenilen),
                     not_="terfi yalnız Kayit.onayla (kim) + Kayit.terfi ile; geri alma Kayit.geri_al")
 
     def golge(b):
-        return dict(kuyruk=False, neden="profil durumu SHADOW/APPROVED değil ve LAB ≠ GÖLGE sözleşmesi (nexora.v8.profiller)")
+        from nexora.v8 import profiller as PR
+        p = next((x for x in PR.profiller({}) if x["id"] == prof.id), None)
+        ok = bool(p) and p["durum"] in ("SHADOW", "APPROVED") and p["urun"]["esit"] and b["denetim"].get("gecti")
+        return dict(kuyruk=ok, registry_durum=p and p["durum"], sozlesme_esit=p and p["urun"]["esit"],
+                    neden=None if ok else "registry durumu / LAB≠GÖLGE sözleşmesi / denetim → gölge kuyruğu yok")
 
     def risk(b):
         if risk_kapi is None: return dict(kontrol="atlandi", neden="risk kapısı verilmedi")
@@ -104,19 +146,20 @@ def uzman_adimlari(prof, ayar, kayit, risk_kapi=None):
         return dict(paper_izni=False, sanal_kontrol=izin, neden=neden)
 
     return dict(veri=(veri, []), egitim=(egitim, ["veri"]), denetim=(denetim, ["egitim"]),
-                yasam_dongusu=(yasam_dongusu, ["egitim", "denetim"]), golge=(golge, ["denetim"]), risk=(risk, ["denetim"]))
+                model_kaydi=(model_kaydi, ["egitim"]), yasam_dongusu=(yasam_dongusu, ["egitim", "denetim", "model_kaydi"]),
+                golge=(golge, ["denetim"]), risk=(risk, ["denetim"]))
 
 
 class Master:
     def __init__(self, klasor, ayar=None, risk_kapi=None):
         os.makedirs(klasor, exist_ok=True)
-        self.klasor, self.ayar = klasor, dict(ayar or {})
+        self.klasor, self.ayar = klasor, dict(ayar or {}, _klasor=klasor)
         self.db = sqlite3.connect(os.path.join(klasor, "master.db")); self.db.executescript(SEMA)
         self.kayit = SMP.Kayit(os.path.join(klasor, "sampiyon.db")); self.risk_kapi = risk_kapi
 
     def calistir(self, profiller=None, en_cok_deneme=2):
         profiller = profiller or E.profil_listesi(); ozet = {}
-        konfig = json.dumps({k: v for k, v in self.ayar.items() if k != "simdi"}, sort_keys=True)
+        konfig = json.dumps({k: v for k, v in self.ayar.items() if k not in ("simdi", "_klasor")}, sort_keys=True)
         for prof in profiller:
             bas = time.time()
             aj = Ajan(os.path.join(self.klasor, "ajan.db"), f"uzman:{prof.id}")

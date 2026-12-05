@@ -91,15 +91,12 @@ class V8Kapi(unittest.TestCase):
         self.assertEqual(m.aktif_izin("havuz", 60, "BTC"), (True, None))
 
     def test_ortam_degiskeni_v8_kapisini_atlatamaz(self):
+        """Eski SCALP_V8_KAPI=0 yolu: bayrak kapalı olsa bile aktif izin v8 kapısından geçer (modül yeniden yüklenmez)."""
         from nexora.v8 import sozlesme as SOZ
-        import os
-        os.environ["SCALP_V8_KAPI"] = "0"
-        try:
-            import importlib; importlib.reload(M)
+        from unittest import mock
+        with mock.patch.object(M, "V8_KAPI", False), mock.patch.object(M, "V8_KAPI_ORTAM", "0"):
             m, mh = self._havuz(SOZ.sc_golge(M.ODEME[60]).hash())
             self.assertFalse(m.aktif_izin("havuz", 60, "BTC")[0])
-        finally:
-            os.environ.pop("SCALP_V8_KAPI"); importlib.reload(M)
 
     def test_odeme_orani_degisirse_kanit_kimligi_degisir(self):
         from nexora.v8 import sozlesme as SOZ

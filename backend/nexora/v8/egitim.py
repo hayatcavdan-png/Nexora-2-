@@ -228,12 +228,16 @@ class HafifGBM:
 
 
 def adaptorler():
-    """{ad: (sınıf | None, durum)} — kurulu olmayan adaptör YOK olarak raporlanır."""
-    import importlib.util as u
-    out = dict(lojistik=(Lojistik, "var (numpy referans)"))
-    out["gbm"] = (HafifGBM, "var (scikit-learn)") if u.find_spec("sklearn") else (None, "YOK: scikit-learn kurulu değil")
-    for ad in ("lightgbm", "xgboost", "river"):
-        out[ad] = (None, "kurulu" if u.find_spec(ad) else "YOK: paket kurulu değil (ağ kapalı; kurulmadı)")
+    """{ad: (sınıf | None, durum)} — gerçek içe aktarma denemesiyle. Kurulu olmayan adaptör YOK (neden ile) raporlanır;
+    LightGBM / XGBoost gerçek fit/predict sınıflarıdır (nexora.v8.ml_adaptor), River çevrimiçi öğrenme içindir (toplu değil)."""
+    from nexora.v8 import ml_adaptor as MA
+    d = MA.durum(); out = dict(lojistik=(Lojistik, "var (numpy referans)"))
+    out["gbm"] = (HafifGBM, f"var (scikit-learn {d['sklearn'].get('surum')})") if d["sklearn"]["var"] else (None, "YOK: scikit-learn")
+    for ad in ("lightgbm", "xgboost"):
+        out[ad] = (MA.TOPLU[ad], f"var ({d[ad]['surum']})") if d[ad]["var"] else (None, f"YOK: {d[ad]['neden']}")
+    out["river"] = (None, f"var ({d['river']['surum']}) — çevrimiçi (Master yaşam döngüsü)" if d["river"]["var"]
+                    else f"YOK: {d['river']['neden']}")
+    out["optuna"] = (None, f"var ({d['optuna']['surum']}) — parametre araması" if d["optuna"]["var"] else f"YOK: {d['optuna']['neden']}")
     return out
 
 
@@ -273,7 +277,7 @@ def _optuna_var():
     return u.find_spec("optuna") is not None
 
 
-def ara(a, y, karar, etiket, gel, kod, butce, tohum, embargo, maliyet):
+def ara(a, y, karar, etiket, gel, kod, butce, tohum, embargo, maliyet, yontem_zorla=None):
     """Bir özelliğin parametresini YALNIZ geliştirme iç katlarında seçer. Amaç: katdışı yön isabetinin baz orandan farkı (|z|);
     ters bilgi de bilgidir (işaret modelde öğrenilir). Dönüş: (en iyi p, deneme listesi, yöntem)."""
     uzay = OZ[kod][1]
@@ -288,7 +292,10 @@ def ara(a, y, karar, etiket, gel, kod, butce, tohum, embargo, maliyet):
             zs.append((dog - q) / math.sqrt(q * (1 - q) / len(m)))
         return float(np.median(np.abs(zs))) if zs else None
     denemeler = []
-    if _optuna_var():
+    if yontem_zorla == "optuna" and not _optuna_var():
+        from nexora.v8.ml_adaptor import AdaptorYok
+        raise AdaptorYok("optuna", "kurulu değil")
+    if _optuna_var() and yontem_zorla != "rastgele":
         import optuna
         optuna.logging.set_verbosity(optuna.logging.WARNING)
         def obj(tr):
@@ -320,7 +327,7 @@ def _degerlendir(p, y01, ret, yon_esik, prof, maliyet):
     return yon, r
 
 
-def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=0.2, aile_esik=EN_AZ_AILE):
+def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=0.2, aile_esik=EN_AZ_AILE, arama_yontemi="otomatik"):
     """Bir profilin uçtan uca eğitimi. Dönüş: artefakt dict (model_hash dahil). Ağ yok, dosya yazmaz."""
     bas = time.time()
     b = utc_birlestir(mumlar_1dk, prof.mum_dk)
@@ -333,14 +340,26 @@ def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=
     # 1) parametre araması (iç katlar) — her özellik ailesi
     arama, secim, deneme_say = {}, [], 0
     for kod, aile, *_ in OZELLIKLER:
-        p, den, yontem = ara(a, y, karar, etiket, gel, kod, butce, tohum, emb, maliyet); deneme_say += len(den)
+        try:
+            p, den, yontem = ara(a, y, karar, etiket, gel, kod, butce, tohum, emb, maliyet,
+                                 None if arama_yontemi == "otomatik" else arama_yontemi)
+        except Exception as e:                          # AdaptorYok (optuna zorlandı) → açık engel, sessiz geçiş yok
+            from nexora.v8.ml_adaptor import AdaptorYok
+            if isinstance(e, AdaptorYok):
+                return dict(profil=prof.id, durum="ENV_BLOCKED", neden=str(e), kurulum="pip install -r backend/requirements-ml.txt")
+            raise
+        deneme_say += len(den)
         arama[kod] = dict(aile=aile, secilen=p, deneme=len(den), yontem=yontem,
                           en_iyi=max((d["puan"] for d in den if d["puan"] is not None), default=None))
         if p is not None: secim.append((kod, p))
     if not secim: return dict(profil=prof.id, durum="DATA_BLOCKED", neden="iç katlarda yeterli sinyal yok")
     X = _X(a, secim); y01 = (y > 0).astype(float)
-    Sinif = adaptorler()[model][0]
-    if Sinif is None: raise ValueError(f"model adaptörü yok: {model}")
+    ad_ = adaptorler()
+    if model not in ad_ or model in ("river", "optuna"): raise ValueError(f"toplu model adaptörü değil: {model}")
+    Sinif = ad_[model][0]
+    if Sinif is None:                                   # güvenli hata: kütüphane yoksa sessizce başka modele düşülmez
+        return dict(profil=prof.id, durum="ENV_BLOCKED", model=model, neden=f"model kütüphanesi yok: {ad_[model][1]}",
+                    kurulum="pip install -r backend/requirements-ml.txt")
     # 2) iç katdışı tahmin → Platt + eşik seçimi (dış blok okunmaz)
     oof_p, oof_y, oof_r = [], [], []
     for tr, va in ic_katlar(karar, etiket, gel, 3, emb):
@@ -375,7 +394,11 @@ def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=
                         kabul_bagimli=kabul, kabul_neden=neden, logloss=ll_tam, brier=float(np.mean((pd - y01[dis]) ** 2)),
                         ece=ece(pd, y01[dis]), taban=taban),
                ablasyon=ablasyon, kombinasyon=komb, durum=durum, gerekce=gerekce, adaptorler={k: v[1] for k, v in adaptorler().items()},
-               sure_sn=round(time.time() - bas, 2), veri=dict(bar=int(len(b)), gelistirme=int(len(gel)), dis=int(len(dis))))
+               sure_sn=round(time.time() - bas, 2), veri=dict(bar=int(len(b)), gelistirme=int(len(gel)), dis=int(len(dis))),
+               # yaşam döngüsü için dış blok tahmin kaydı (nedensel zamanlı; en çok son 2000 satır) — Master tahmin/etiket/çevrimiçi
+               dis_kayit=dict(karar=[float(v) for v in karar[dis][-2000:]], etiket_at=[float(v) for v in etiket[dis][-2000:]],
+                              p=[round(float(v), 6) for v in pd[-2000:]], y=[int(v) for v in y01[dis][-2000:]],
+                              X=[[round(float(v), 6) for v in row] for row in X[dis][-2000:]]))
     art["model_hash"] = hashlib.sha256(json.dumps({k: art[k] for k in ("profil", "model", "secim", "kalibrasyon", "esik")},
                                                   sort_keys=True, default=str).encode()).hexdigest()[:16]
     return art
