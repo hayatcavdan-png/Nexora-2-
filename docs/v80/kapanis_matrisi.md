@@ -100,7 +100,7 @@ Temel olarak bu belge (A + B + E) kullanıldı; FIXED olup etkilenmeyen maddeler
 | G-8 | Optuna kontrol noktası; başarılı iş tekrarlanmaz | Test edildi | `OptunaKontrolNoktasi`, `kontrol.sqlite`, `--atla` |
 | G-9 | Scalping: yön ön eğitimi ↔ maliyet doğrulaması ayrı; maliyet kanıtı yoksa PAPER yok | Uygulandı | `scalping_asamalari`, `durum_belirle(maliyet_kaniti)` |
 | G-10 | BTC/USD perp veriyle eğitilmez | Uygulandı | `manifest_hakki` |
-| G-11 | Android'e aktarılabilir sürümlü artefakt `nexora-model/1` | Uygulandı | `model_paketi` |
+| G-11 | Android'e aktarılabilir sürümlü artefakt `nexora-model/1` + Kotlin değerlendirici | Uygulandı; Python↔Kotlin fark ≤ 4,4e-16 | `model_paketi`, `NexoraModel.kt`, `android/esitlik` |
 | G-12 | Paralel Optuna şema yarışı (`alembic_version UNIQUE`) | Bulundu + düzeltildi | `egitim.optuna_deposu` |
 
 ## C. Bugünkü durum

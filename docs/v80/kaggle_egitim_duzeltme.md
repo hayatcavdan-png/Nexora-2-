@@ -99,7 +99,11 @@ Koşucuda `BTC:BTC_060` HL perp verisiyle `DATA_BLOCKED` (test edildi).
 `model_paketi`, biçim `nexora-model/1` JSON: pickle ve modül yok; `gostergeler[{kod, p, isinma_bar}]`, `ozellik_sirasi`, `model`
 (`agac_toplami` LightGBM/XGBoost ya da `lojistik` sklearn), `kalibrasyon` (Platt), `esik`, `egitim` meta, gövde `sha256`.
 Eşitlik: LightGBM/sklearn ~1e-16, XGBoost ~2e-7 (float32 eşik/yaprak; tol 1e-6). Kurcalama → `paket SHA-256 tutmuyor`.
-Kotlin tarafında aynı ağaç yürüyüşü ileri iştir; mevcut ekran yalnız sunucu durumunu gösterir, durum üretmez.
+Android değerlendiricisi: `android/app/src/main/java/com/nexora/app/NexoraModel.kt` (saf Kotlin + org.json; yalnız P(yukarı),
+durum/emir üretmez). Cihaz, sunucunun bildirdiği **dosya SHA-256**'sını doğrular; boyut/ağaç/düğüm sınırları, özellik indeksi ve
+ön-sıra çocuk indeksi denetimi (döngü imkânsız). Python ↔ Kotlin eşitliği (`android/esitlik/calistir.sh`, 500 satır, %5–10 NaN,
+200 ağaç): LightGBM 2,8e-17 · XGBoost 1,1e-16 · sklearn+Platt 4,4e-16; kurcalanmış dosya, döngülü ağaç ve yanlış sürüm reddedildi.
+Uygulama ekranları bu sınıfı henüz çağırmaz (model indirme akışı ayrı iş).
 121 kart havuzu açıkken artefakt yereldir (topluluk/rejim taşınabilir değil); Android paketi için `--havuzsuz` ile ayrı çıktı.
 
 ## 10. Testler (yalnız etkilenenler)
