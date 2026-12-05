@@ -13,14 +13,27 @@ Scalping, BTC ve Hyperliquid gruplarında kullanılsın. Onaylanan plan:
   3. Gruplara bağlama YALNIZCA GÖLGEDE: Scalping'de "Havuz" bir strateji gibi gölgede ölçülür; BTC ve Hyperliquid'de ayrı servis
      (havuz_takip.py) kendi veritabanına yazar, o grupların motorlarının kararlarına dokunmaz.
   4. Aktif PAPER işlem yalnızca karnede onaylı hücre (+ Scalping'de canlı gölge teyidi) ile; gerçek para yok.
+  5. (8.0.1, sahip isteği "Havuzda en iyi 100 indikatör olsun") Aday sayısı 121 yön oyu (47 mevcut + 77 standart gösterge,
+     nexora/havuz_ek.py; ADX, ATR, emir defteri yön vermez). Havuza giren HAVUZ_BOYU = 100 gösterge laboratuvarda YALNIZ EĞİTİM
+     verisiyle sıralanarak seçilir (karne["secim"]); doğrulama ve test dönemleri seçime girmez, seçimden sonra sınanır. Karar
+     anında "en az 10 gösterge" sayımı havuzdaki 100 gösterge üzerinden yapılır.
 
 Karne: nexora/veri/havuz_karne.json (havuz_lab.py üretir). Karnede model yoksa havuz yalnızca göstergeleri okur, karar vermez.
 """
 import json, math, os
 
-from nexora.scalp_gosterge import AILELER, GOSTERGELER
+from nexora.havuz_ek import EK_AILELER, EK_GOSTERGELER
+from nexora.scalp_gosterge import AILELER as _AILELER_73, GOSTERGELER
 
 EN_AZ_GOSTERGE = 10
+HAVUZ_BOYU = 100
+AILELER = {**_AILELER_73, **EK_AILELER}
+_KRIPTON = {k for k, *_ in GOSTERGELER[30:]}
+# Bütün adaylar: kod, ad, aile, gereken veri, canlı-yalnız, kaynak (kartta gösterilir)
+ADAYLAR = tuple((k, ad, aile, veri, canli, "Kripton Gezegeni (7.4)" if k in _KRIPTON else "NEXORA (7.3)")
+                for k, ad, aile, veri, canli in GOSTERGELER) + \
+          tuple((k, ad, aile, veri, False, f"Standart gösterge (8.0.1) · {kaynak}") for k, ad, aile, veri, kaynak, _ in EK_GOSTERGELER)
+GOSTERGE_AD = {k: ad for k, ad, *_ in ADAYLAR}
 KARNE_YOLU = os.path.join(os.path.dirname(os.path.abspath(__file__)), "veri", "havuz_karne.json")
 
 
@@ -106,22 +119,36 @@ OY = dict(
     ema100=("yon", "Fiyat EMA 100'ün üstünde / altında", lambda g: _fark(g, "c", "ema100")),
     rsi7=("yon", "RSI (7) 50'nin üstünde / altında", lambda g: _esik(g, "rsi7", 50.0)),
 )
-_KRIPTON = {k for k, *_ in GOSTERGELER[30:]}
-assert set(OY) == {k for k, *_ in GOSTERGELER}, "havuzda her göstergenin bir oy kuralı olmalı"
-# Laboratuvarda sınanabilen yön oyları (sıra sabittir: laboratuvar dizileri bu sırayla yazılır)
-YON_SIRA = tuple(k for k, *_ in GOSTERGELER if OY[k][0] == "yon")
+for _k, *_, _kural in EK_GOSTERGELER:                  # 8.0.1 ek göstergeler: değer g["x_" + kod] (havuz_ek.py), oy doğrudan değer
+    assert _k not in OY, _k
+    OY[_k] = ("yon", _kural, (lambda a: lambda g: g.get(a))("x_" + _k))
+assert set(OY) == set(GOSTERGE_AD) and len(ADAYLAR) == len(GOSTERGE_AD), "havuzda her göstergenin bir oy kuralı olmalı"
+# Laboratuvarda sınanabilen yön oyları = havuz ADAYLARI (sıra sabittir: laboratuvar dizileri bu sırayla yazılır)
+YON_SIRA = tuple(k for k, *_ in ADAYLAR if OY[k][0] == "yon")
 YON_I = {k: i for i, k in enumerate(YON_SIRA)}
+_TEYITLI = dict(fraktal="Fraktal 2 mum sonra teyit edilir; teyit anında bilinir, geriye yazılmaz",
+                yapi="Fraktal tepe / dipler 2 mum sonra teyit edilir; geriye yazılmaz",
+                heikin_ashi="Heikin Ashi fiyatı işlem fiyatı değildir; yalnız sinyal")
 
 
-def kartlar():
-    """Havuzdaki her göstergenin kartı (ekran ve rapor için). Değerler kod tanımından gelir; örnek veri yoktur."""
+def secim(karne):
+    """Karnedeki havuz seçimi: (seçilen kodlar, {kod: sıralama satırı}). Karne / seçim yoksa (None, {})."""
+    s = (karne or {}).get("secim") or {}
+    if not s.get("secilen"): return None, {}
+    return tuple(s["secilen"]), {r["kod"]: r for r in s.get("siralama") or []}
+
+
+def kartlar(karne=None):
+    """Her adayın kartı (ekran ve rapor için). Değerler kod tanımından ve karneden gelir; örnek veri yoktur.
+    havuzda: True / False (karnede seçim yoksa None); sira: eğitim verisindeki bilgi sırası (1 = en iyi)."""
+    secilen, sira = secim(karne)
     out = []
-    for k, ad, aile, veri, canli in GOSTERGELER:
+    for k, ad, aile, veri, canli, kaynak in ADAYLAR:
         rol, kural, _ = OY[k]
-        out.append(dict(kod=k, ad=ad, aile=aile, aile_ad=AILELER[aile], veri=veri, rol=rol, oy_kurali=kural,
-                        kaynak="Kripton Gezegeni (7.4)" if k in _KRIPTON else "NEXORA (7.3)",
-                        yeniden_cizim="Heikin Ashi fiyatı işlem fiyatı değildir; yalnız sinyal" if k == "heikin_ashi" else
-                        "yok (yalnız kapanmış mum)", canli_yalniz=bool(canli)))
+        r = sira.get(k) or {}
+        out.append(dict(kod=k, ad=ad, aile=aile, aile_ad=AILELER[aile], veri=veri, rol=rol, oy_kurali=kural, kaynak=kaynak,
+                        yeniden_cizim=_TEYITLI.get(k, "yok (yalnız kapanmış mum)"), canli_yalniz=bool(canli),
+                        havuzda=None if secilen is None or rol != "yon" else k in secilen, sira=r.get("sira"), puan=r.get("puan")))
     return out
 
 
@@ -141,8 +168,9 @@ def oy_dizisi(g):
     return [v[k] or 0 for k in YON_SIRA]
 
 
-def okunan_sayisi(g):
-    return sum(1 for x in oylar(g).values() if x is not None)
+def okunan_sayisi(g, havuz=None):
+    """Verisi okunan yön oyu sayısı; havuz verilirse yalnız havuzdaki göstergeler sayılır."""
+    return sum(1 for k, x in oylar(g).items() if x is not None and (havuz is None or k in havuz))
 
 
 def _sigmoid(s):
@@ -159,6 +187,7 @@ class HavuzModeli:
         self.w = [float(x) for x in d["agirlik"]]
         self.b = float(d.get("sabit", 0.0))
         self.esik = float(d["esik"])
+        self.havuz = frozenset(d.get("havuz") or ()) or None      # 8.0.1: okunan sayımı yalnız havuzdaki 100 gösterge üzerinden
         assert len(self.w) == len(self.kumeler)
 
     def kume_oylari(self, v):
@@ -173,9 +202,10 @@ class HavuzModeli:
         return _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x)))
 
     def karar(self, g):
-        """Dönüş: None (10'dan az gösterge okunduysa) ya da dict(yon, p, okunan, kumeler, kullanilan). yon 0 = eşik geçilmedi."""
+        """Dönüş: None (havuzdaki göstergelerden 10'dan azı okunduysa) ya da dict(yon, p, okunan, kumeler, kullanilan).
+        yon 0 = eşik geçilmedi."""
         v = oylar(g)
-        okunan = [k for k, x in v.items() if x is not None]
+        okunan = [k for k, x in v.items() if x is not None and (self.havuz is None or k in self.havuz)]
         if len(okunan) < EN_AZ_GOSTERGE: return None
         x = self.kume_oylari(v)
         p = _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x)))

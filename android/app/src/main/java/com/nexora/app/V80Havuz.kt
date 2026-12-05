@@ -26,19 +26,24 @@ import org.json.JSONObject
  * verisini kullan; Scalping, BTC ve Hyperliquid'de kullan"). Veri: GET /havuz (yalnız kurucu; sunucu: nexora/havuz_ekran.ekran).
  * Bölümler: özet · laboratuvar hücreleri (durum, kümeler, eğitim/doğrulama/test) · canlı gölge ölçümü · kurallar · gösterge kartları.
  * Uygulama sayı uydurmaz: alan yoksa "—", yanıt yoksa "Veri alınamadı". BTC ve Hyperliquid'de havuz YALNIZ gölgede ölçülür.
+ * 8.0.1 ("Havuzda en iyi 100 indikatör olsun"): 121 aday yalnız eğitim verisiyle sıralanır, ilk 100 havuzdadır (karne["secim"]);
+ * kartlar bu sıraya göre dizilir, "Havuzda / Havuz dışı" süzgeci vardır.
  */
 
 object HavuzFiltre {
     /** Gösterge kartı aile süzgeci ("" = tümü). */
     var aile by mutableStateOf("")
     var hepsi by mutableStateOf(false)
+    /** "" = tümü, "ic" = havuzdakiler, "dis" = havuz dışında kalanlar. */
+    var secim by mutableStateOf("")
 }
 
 /** Uygulama grubu → karnedeki grup kodu (Solana'da havuz yok). */
 fun havuzGrupKodu(g: Grup): String? = when (g) { Grup.SCALP -> "scalping"; Grup.HL -> "hl"; Grup.BTC -> "btc"; else -> null }
 
 private val AILE_KISA = mapOf("trend" to "Trend", "trend_guc" to "Trend gücü", "momentum" to "Momentum", "volatilite" to "Volatilite",
-                              "hacim" to "Hacim", "deger" to "Değer bölgesi", "akis" to "Emir akışı")
+                              "hacim" to "Hacim", "deger" to "Değer bölgesi", "akis" to "Emir akışı",
+                              "fiyat" to "Fiyat hareketi")
 
 private fun durumRengi(d: String): Color = when (d) { "onay" -> Nx.Nane; "golge" -> Nx.Kehribar; "elendi" -> Nx.Kirmizi; else -> Nx.Soluk }
 private fun durumKisa(d: String): String = when (d) { "onay" -> "Onaylı"; "golge" -> "Gölgede"; "elendi" -> "Elendi"; else -> d.ifEmpty { "—" } }
@@ -107,14 +112,18 @@ private fun HavuzOzeti(x: JSONObject, grup: String?) {
         KartBasligi(Ik.KATMAN, "İndikatör Havuzu", "Sürüm ${x.str("surum").ifEmpty { "—" }} · ${x.str("mod").ifEmpty { "PAPER" }} · gerçek emir yok", Nx.MorAcik) {
             HavuzEtiket(if (grup == null) "Tüm gruplar" else when (grup) { "scalping" -> "Scalping"; "hl" -> "Hyperliquid"; "btc" -> "BTC"; else -> grup }, Nx.Gok)
         }
+        val secilen = x.tam("secilen_sayisi"); val aday = x.tam("aday_sayisi") ?: x.tam("yon_oyu")
         KutuIzgara(listOf(
-            Triple("Gösterge", x.tam("gosterge_sayisi")?.toString() ?: "—", Nx.Metin),
-            Triple("Yön oyu veren", x.tam("yon_oyu")?.toString() ?: "—", Nx.Metin),
+            Triple("Havuzda", secilen?.toString() ?: "—", if (secilen != null) Nx.Nane else Nx.Metin),
+            Triple("Aday gösterge", aday?.toString() ?: "—", Nx.Metin),
             Triple("Kararda en az", x.tam("en_az_gosterge")?.let { "$it gösterge" } ?: "—", Nx.Gok),
             Triple("Onaylı hücre", s?.tam("onay")?.toString() ?: "—", if ((s?.tam("onay") ?: 0) > 0) Nx.Nane else Nx.Metin),
             Triple("Gölgede", s?.tam("golge")?.toString() ?: "—", Nx.Kehribar),
             Triple("Elenen hücre", s?.tam("elendi")?.toString() ?: "—", Nx.Kirmizi)))
-        Text("Karne: ${x.str("karne_uretim").ifEmpty { "—" }} · Aynı bilgiyi veren göstergeler tek küme oyu kullanır; tek başına bilgi taşımayanlar elenir.",
+        Text("Karne: ${x.str("karne_uretim").ifEmpty { "—" }} · " +
+             (if (secilen != null) "$aday aday yalnız eğitim verisiyle sıralandı; en iyi $secilen tanesi havuzda (doğrulama ve test seçime girmedi). "
+              else "Karnede havuz seçimi yok; sıra gösterilmez. ") +
+             "Aynı bilgiyi veren göstergeler tek küme oyu kullanır; tek başına bilgi taşımayanlar elenir.",
              color = Nx.Soluk, fontSize = 11.5.sp)
     }
 }
@@ -259,17 +268,32 @@ private fun KurallarKarti(x: JSONObject) {
 }
 
 private fun LazyListScope.gostergeKartlari(x: JSONObject, grup: String?) {
-    val kartlar = x.optJSONArray("kartlar").nesneler()
-    item(key = "ih_kart_bas") { BolumBasligi("Gösterge kartları", "${kartlar.size} gösterge · laboratuvar sonucu, küme ve ağırlık", Nx.Gok) }
+    // eğitim sırası olanlar önce (1 = en iyi); yön oyu vermeyenler (ADX, ATR, emir defteri) sonda
+    val kartlar = x.optJSONArray("kartlar").nesneler().sortedBy { it.tam("sira") ?: Int.MAX_VALUE }
+    val secimVar = kartlar.any { it.has("havuzda") && !it.isNull("havuzda") }
+    val icte = kartlar.count { it.optBoolean("havuzda") }
+    item(key = "ih_kart_bas") {
+        BolumBasligi("Gösterge kartları", if (secimVar) "${kartlar.size} gösterge · $icte havuzda · eğitim sırasına göre"
+                     else "${kartlar.size} gösterge · laboratuvar sonucu, küme ve ağırlık", Nx.Gok)
+    }
     if (kartlar.isEmpty()) { item(key = "ih_kart0") { Text("—", color = Nx.Soluk) }; return }
     item(key = "ih_aile") {
         val aileler = kartlar.map { it.str("aile") }.distinct()
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            V6Cip("Tümü", Nx.Gok, dolu = HavuzFiltre.aile == "") { HavuzFiltre.aile = "" }
-            aileler.forEach { a -> V6Cip(AILE_KISA[a] ?: a, Nx.Gok, dolu = HavuzFiltre.aile == a) { HavuzFiltre.aile = a } }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (secimVar) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                V6Cip("Hepsi", Nx.Nane, dolu = HavuzFiltre.secim == "") { HavuzFiltre.secim = "" }
+                V6Cip("Havuzda ($icte)", Nx.Nane, dolu = HavuzFiltre.secim == "ic") { HavuzFiltre.secim = "ic" }
+                V6Cip("Havuz dışı (${kartlar.count { it.has("havuzda") && !it.isNull("havuzda") && !it.optBoolean("havuzda") }})", Nx.Nane,
+                      dolu = HavuzFiltre.secim == "dis") { HavuzFiltre.secim = "dis" }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                V6Cip("Tümü", Nx.Gok, dolu = HavuzFiltre.aile == "") { HavuzFiltre.aile = "" }
+                aileler.forEach { a -> V6Cip(AILE_KISA[a] ?: a, Nx.Gok, dolu = HavuzFiltre.aile == a) { HavuzFiltre.aile = a } }
+            }
         }
     }
-    val suz = kartlar.filter { HavuzFiltre.aile == "" || it.str("aile") == HavuzFiltre.aile }
+    val suz = kartlar.filter { (HavuzFiltre.aile == "" || it.str("aile") == HavuzFiltre.aile) &&
+        when (HavuzFiltre.secim) { "ic" -> it.optBoolean("havuzda"); "dis" -> it.has("havuzda") && !it.isNull("havuzda") && !it.optBoolean("havuzda"); else -> true } }
     val goster = if (HavuzFiltre.hepsi || HavuzFiltre.aile != "") suz else suz.take(10)
     goster.forEach { k -> item(key = "ih_k_${k.str("kod")}") { GostergeKarti(k, grup) } }
     if (goster.size < suz.size) item(key = "ih_k_hepsi") {
@@ -286,13 +310,24 @@ private fun GostergeKarti(k: JSONObject, grup: String?) {
             Text(k.str("ad").ifEmpty { k.str("kod") }, color = Nx.Metin, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                  overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(6.dp))
-            HavuzEtiket(when (rol) { "yon" -> "Yön oyu"; "kalite" -> "Kalite"; "canli" -> "Yalnız canlı"; else -> rol }, if (rol == "yon") Nx.Gok else Nx.Soluk)
+            val sira = k.tam("sira")
+            when {
+                rol == "yon" && k.has("havuzda") && !k.isNull("havuzda") ->
+                    if (k.optBoolean("havuzda")) HavuzEtiket("Havuzda · #${sira ?: "—"}", Nx.Nane, dolu = true)
+                    else HavuzEtiket("Havuz dışı · #${sira ?: "—"}", Nx.Soluk)
+                else -> HavuzEtiket(when (rol) { "yon" -> "Yön oyu"; "kalite" -> "Kalite"; "canli" -> "Yalnız canlı"; else -> rol }, if (rol == "yon") Nx.Gok else Nx.Soluk)
+            }
         }
         Text("${AILE_KISA[k.str("aile")] ?: k.str("aile_ad")} · ${k.str("veri")} · ${k.str("kaynak")}", color = Nx.Soluk, fontSize = 11.sp, maxLines = 1,
              overflow = TextOverflow.Ellipsis)
         Text("Oy kuralı: ${k.str("oy_kurali").ifEmpty { "—" }}", color = Nx.Metin, fontSize = 12.sp, lineHeight = 15.sp)
         Text("Yeniden çizim: ${k.str("yeniden_cizim").ifEmpty { "—" }}", color = Nx.Soluk, fontSize = 11.sp)
-        if (lab.isEmpty()) Text(if (rol == "yon") "Laboratuvar sonucu yok." else "Yön oyu vermez; laboratuvarda oylanmaz.", color = Nx.Soluk, fontSize = 11.5.sp)
+        k.dbl("puan")?.let { Text("Eğitim sırası #${k.tam("sira") ?: "—"} · bilgi puanı ${String.format(V6_TR, "%.1f", it)} / 100", color = Nx.Soluk, fontSize = 11.sp) }
+        if (lab.isEmpty()) Text(when {
+            rol != "yon" -> "Yön oyu vermez; laboratuvarda oylanmaz."
+            k.has("havuzda") && !k.isNull("havuzda") && !k.optBoolean("havuzda") -> "Havuza girmedi (eğitim sırası ilk 100'ün dışında); modelde kullanılmaz."
+            else -> "Laboratuvar sonucu yok."
+        }, color = Nx.Soluk, fontSize = 11.5.sp)
         lab.forEach { r ->
             val el = r.optBoolean("elendi")
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x66080F24)).padding(horizontal = 8.dp, vertical = 6.dp),
@@ -325,7 +360,7 @@ private fun GostergeKarti(k: JSONObject, grup: String?) {
 @Composable
 fun HavuzKisayolu(ac: () -> Unit) {
     CamKart(vurgu = Nx.Gok, vurgu2 = Nx.Lila) {
-        KartBasligi(Ik.KATMAN, "İndikatör Havuzu", "Tüm göstergeler tek havuzda · her kararda en az 10 gösterge", Nx.Gok)
+        KartBasligi(Ik.KATMAN, "İndikatör Havuzu", "En iyi 100 gösterge tek havuzda · her kararda en az 10 gösterge", Nx.Gok)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             V6Cip("Scalping", Grup.SCALP.r1, tikla = ac); V6Cip("BTC · gölge", Grup.BTC.r1, tikla = ac); V6Cip("Hyperliquid · gölge", Grup.HL.r1, tikla = ac)
         }

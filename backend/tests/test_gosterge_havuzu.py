@@ -35,9 +35,12 @@ def karne_dict(grup="scalping", tf=60, durum="golge", **k):
 
 class Havuz(unittest.TestCase):
     def test_her_gostergenin_oy_kurali_ve_karti_var(self):
-        self.assertEqual({k for k, *_ in GOSTERGELER}, set(GH.OY))
-        self.assertEqual(len(GH.kartlar()), len(GOSTERGELER))
-        self.assertEqual(len(GH.YON_SIRA), len(GOSTERGELER) - 3)            # ADX, ATR kalite; OBI yalnız canlı
+        self.assertEqual({k for k, *_ in GH.ADAYLAR}, set(GH.OY))
+        self.assertTrue({k for k, *_ in GOSTERGELER} <= set(GH.OY))
+        self.assertEqual(len(GH.ADAYLAR), len(GOSTERGELER) + 77)            # 8.0.1: 77 standart gösterge eklendi
+        self.assertEqual(len(GH.kartlar()), len(GH.ADAYLAR))
+        self.assertEqual(len(GH.YON_SIRA), len(GH.ADAYLAR) - 3)             # ADX, ATR kalite; OBI yalnız canlı → 121 aday
+        self.assertGreater(len(GH.YON_SIRA), GH.HAVUZ_BOYU)
         self.assertNotIn("obi", GH.YON_SIRA)
         roller = {k["kod"]: k["rol"] for k in GH.kartlar()}
         self.assertEqual(roller["adx"], "kalite"); self.assertEqual(roller["obi"], "canli"); self.assertEqual(roller["rsi"], "yon")
@@ -225,7 +228,8 @@ class Ekran(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             e = havuz_ekran.ekran(NOW, karne={}, havuz_db=os.path.join(d, "yok.db"), scalp_db=os.path.join(d, "yok2.db"))
         self.assertFalse(e["karne_var"]); self.assertEqual(e["gruplar"], [])
-        self.assertEqual(len(e["kartlar"]), len(GOSTERGELER)); self.assertTrue(all(k["lab"] == [] for k in e["kartlar"]))
+        self.assertEqual(len(e["kartlar"]), len(GH.ADAYLAR)); self.assertTrue(all(k["lab"] == [] for k in e["kartlar"]))
+        self.assertTrue(all(k["havuzda"] is None and k["sira"] is None for k in e["kartlar"]))   # seçim yok → uydurma sıra yok
         self.assertIsNone(e["canli"]["scalping"]); self.assertFalse(e["canli"]["servis_var"])
         self.assertEqual(e["en_az_gosterge"], 10)
 

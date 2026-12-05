@@ -311,7 +311,7 @@ fun App() {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (ekran in ALT_EKRAN) item(key = "alt_bas") {
-                    SayfaBasligi(ALT_EKRAN[ekran]!!, when (ekran) { "takip" -> "Analiz ve takip durumu"; "uye" -> "Giriş, güvenlik ve bağlantılar"; "hazir" -> "Gerçek paraya geçiş ölçütleri"; "hl" -> "Trader Laboratuvarı · DNA, gölge yarış, sosyal nabız"; "hlana" -> "Trader Laboratuvarı · paper kopya"; "btc" -> "Rejim motoru · paper"; "ihavuz" -> "8.0 · ortak gösterge havuzu · Scalping, BTC, Hyperliquid"; "sistem" -> "Servisler, sürüm ve canlı tutarlılık"; "ayarlar" -> "Bildirimler, kilit, görünüm, sunucu"; else -> "NEXORA" }, geri = { ekran = ust(ekran) })
+                    SayfaBasligi(ALT_EKRAN[ekran]!!, when (ekran) { "takip" -> "Analiz ve takip durumu"; "uye" -> "Giriş, güvenlik ve bağlantılar"; "hazir" -> "Gerçek paraya geçiş ölçütleri"; "hl" -> "Trader Laboratuvarı · DNA, gölge yarış, sosyal nabız"; "hlana" -> "Trader Laboratuvarı · paper kopya"; "btc" -> "Rejim motoru · paper"; "ihavuz" -> "8.0.1 · en iyi 100 gösterge · Scalping, BTC, Hyperliquid"; "sistem" -> "Servisler, sürüm ve canlı tutarlılık"; "ayarlar" -> "Bildirimler, kilit, görünüm, sunucu"; else -> "NEXORA" }, geri = { ekran = ust(ekran) })
                 }
                 val bagliDegil = !v.bagli && v.guncelleme == 0.0
                 if (v.hata.isNotEmpty() && !(bagliDegil && ekran == "ana") && ekran != "baglanti") item(key = "hata") {

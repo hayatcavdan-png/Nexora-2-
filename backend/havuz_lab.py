@@ -2,7 +2,8 @@
 
   python3 havuz_lab.py uret <mum_klasoru> <cikti> [coin ...]   1 dk arşivden 1 / 3 / 5 / 15 dk havuz oyları (Scalping + Hyperliquid)
   python3 havuz_lab.py btc <kline_klasoru> <cikti>               BTCUSDT 4 saatlik ve günlük mumlardan havuz oyları (BTC)
-  python3 havuz_lab.py egit <cikti> <karne.json> <rapor.md>      eleme, kümeler, ağırlıklar, doğrulama, test → karne
+  python3 havuz_lab.py egit <cikti> <karne.json> <rapor.md>      havuz seçimi (ilk 100), eleme, kümeler, ağırlıklar, doğrulama,
+                                                                  test → karne
 
 Veri: Binance herkese açık arşivi (data.binance.vision). Scalping / Hyperliquid: 20 coin, USDT-M vadeli, 1 dk, 365 gün.
 BTC: BTCUSDT spot 4 saat ve günlük, 2017-08 → 2026-11.
@@ -10,6 +11,12 @@ BTC: BTCUSDT spot 4 saat ve günlük, 2017-08 → 2026-11.
 Karar anı T = mumun kapanışı. Giriş = T'de başlayan ilk 1 dk mumun AÇILIŞI (BTC'de bir sonraki mumun açılışı); çıkış = vadenin son
 1 dk mumunun KAPANIŞI (BTC'de bir sonraki mumun kapanışı). Göstergeler canlı motorla AYNI sınıftan (scalp_gosterge.Gostergeler) ve
 yalnızca kapanmış mumla; oylar canlıyla AYNI fonksiyondan (gosterge_havuzu.oylar). Geleceği görme yoktur.
+
+Havuz seçimi (8.0.1, sahip isteği "Havuzda en iyi 100 indikatör olsun"; YALNIZ EĞİTİM verisi):
+  0. 121 aday yön oyunun her biri, her hücrenin eğitim döneminde tek başına sınanır (iki yönlü binom z). Hücre içinde |z| ile
+     yüzdelik sıra (0–100) verilir; canlıda verisi olmayan gösterge o grupta 0 alır. Puan = grup ortalamalarının ortalaması
+     (Scalping, Hyperliquid, BTC eşit ağırlık). En yüksek puanlı HAVUZ_BOYU = 100 gösterge havuza girer. Doğrulama ve test
+     dönemleri seçime GİRMEZ; aşağıdaki adımlar yalnız seçilen 100 gösterge üzerinden yürür ve örneklem dışında sınanır.
 
 Yöntem (her grup × vade hücresi için; değerler sınamadan ÖNCE sabitlendi):
   1. Eleme (yalnız eğitim): tek başına bilgi taşımayan gösterge (iki yönlü p ≥ 0,01) elenir.
@@ -28,11 +35,13 @@ from multiprocessing import Pool
 import numpy as np
 
 from nexora import gosterge_havuzu as H
-from nexora.scalp_gosterge import GOSTERGE_AD, Gostergeler
+from nexora.gosterge_havuzu import GOSTERGE_AD
+from nexora.scalp_gosterge import Gostergeler
 from nexora.scalp_lab import binom_p, holm, wilson
 from nexora.scalp_mum import Birlestirici
 
 K = len(H.YON_SIRA)
+EKSIK = 2                                        # oy dizisinde "veri yok" (yükleme sırasında sayılır, sonra 0 yapılır)
 TF_1DK = (60, 180, 300, 900)
 VADE = {60: 60, 180: 180, 300: 300, 900: 3600, 14400: 14400, 86400: 86400}
 ODEME = 0.85
@@ -92,7 +101,7 @@ def uret(yol, cikti):
             if xi >= n or int(t_arr[ei]) != T or int(t_arr[xi]) != T + VADE[tf] - 60: continue
             ov = H.oylar(g)
             a = A[tf]; giris, vade = float(o_arr[ei]), float(c_arr[xi])
-            a["t"].append(T); a["v"].extend(ov[k] or 0 for k in H.YON_SIRA)
+            a["t"].append(T); a["v"].extend(EKSIK if ov[k] is None else ov[k] for k in H.YON_SIRA)
             a["ok"].append(sum(1 for x in ov.values() if x is not None)); a["tam"].append(tam and not (tf == 60 and bosluk))
             a["y"].append((vade > giris) - (vade < giris)); a["ret"].append(vade / giris - 1)
     for tf in TF_1DK:
@@ -126,7 +135,7 @@ def btc(klasor, cikti):
             s = g.ekle(m[i])
             if m[i + 1][0] != m[i][0] + tf: continue                        # eksik mum: bu karar ölçülemez
             ov = H.oylar(s); giris, vade = m[i + 1][1], m[i + 1][4]
-            a["t"].append(m[i][0] + tf); a["v"].extend(ov[k] or 0 for k in H.YON_SIRA)
+            a["t"].append(m[i][0] + tf); a["v"].extend(EKSIK if ov[k] is None else ov[k] for k in H.YON_SIRA)
             a["ok"].append(sum(1 for x in ov.values() if x is not None)); a["tam"].append(i == 0 or m[i][0] == m[i - 1][0] + tf)
             a["y"].append((vade > giris) - (vade < giris)); a["ret"].append(vade / giris - 1)
         _kaydet(os.path.join(cikti, f"BTC_{tf}.npz"), **a)
@@ -136,18 +145,25 @@ def btc(klasor, cikti):
 
 
 # ====================================================================== 2. eğitim, doğrulama, test
-def yukle(klasor, grup, tf):
+def yukle(klasor, grup, tf, havuz=None):
+    """Hücrenin oy dizileri. ok = okunan gösterge sayısı: havuz verilirse YALNIZ havuzdaki göstergeler sayılır (canlı
+    HavuzModeli.karar ile aynı kural); en az EN_AZ_GOSTERGE okunmayan karar dışarıda kalır. Eksik oy sayıldıktan sonra 0 olur."""
     dosyalar = sorted(f for f in os.listdir(klasor) if f.endswith(f"_{tf}.npz"))     # BTC grubu: yalnız BTC_14400 / BTC_86400
+    sut = None if havuz is None else np.array([H.YON_I[k] for k in havuz])
     parca = []
     for i, f in enumerate(dosyalar):
-        d = np.load(os.path.join(klasor, f)); p = {k: d[k] for k in ("t", "v", "ok", "tam", "y", "ret")}
+        d = np.load(os.path.join(klasor, f)); p = {k: d[k] for k in ("t", "v", "tam", "y", "ret")}
+        V = p["v"]; ok = ((V if sut is None else V[:, sut]) != EKSIK).sum(axis=1, dtype=np.int16)
+        V[V == EKSIK] = 0
+        m = p["tam"] & (ok >= H.EN_AZ_GOSTERGE)
+        if grup == "hl": m &= (p["t"] % 3600 == 0)                           # vadeler çakışmasın: saat başı kararlar
+        p["ok"] = ok
+        p = {k: v[m] for k, v in p.items()}
         p["coin"] = np.full(len(p["t"]), i, np.int16); parca.append(p)
     a = {k: np.concatenate([p[k] for p in parca]) for k in parca[0]}
+    del parca
     sira = np.lexsort((a["coin"], a["t"]))
-    a = {k: v[sira] for k, v in a.items()}
-    m = a["tam"] & (a["ok"] >= H.EN_AZ_GOSTERGE)
-    if grup == "hl": m &= (a["t"] % 3600 == 0)                               # vadeler çakışmasın: saat başı kararlar
-    return {k: v[m] for k, v in a.items()}
+    return {k: v[sira] for k, v in a.items()}
 
 
 def maskeler(t, bolme):
@@ -195,19 +211,20 @@ def _gecti(olcut, o):
     return o["n"] >= EN_AZ_TEST and (o["ci_alt"] > 100 * BASABAS if olcut == "ikili" else o["alt"] > 0)
 
 
-def tek_gosterge(V, y):
+def tek_gosterge(V, y, kodlar=None):
     """Her gösterge tek başına (yalnız eğitim): oy yönünün vadedeki gerçek yönü tutturma oranı; iki yönlü binom (normal
     yaklaşım). Bütün gruplarda aynı test: %50'den anlamlı (p < ELEME_P) farklı değilse bilgi taşımıyor sayılır ve elenir.
     Oran %50'nin altındaysa gösterge TERS bilgi taşır (ağırlığı eksi çıkar)."""
     out = []
-    for j, k in enumerate(H.YON_SIRA):
-        yon = V[:, j].astype(np.int8)
+    VT = np.ascontiguousarray(V.T)                   # sütun erişimi hızlı olsun (satır başına 121 bayt)
+    for k in (kodlar or H.YON_SIRA):
+        yon = VT[H.YON_I[k]]
         if not (yon != 0).any():
             out.append(dict(kod=k, n=0, deger=None, p=1.0, elendi=True, neden="verisi yok (ör. emir defteri yalnız canlı)")); continue
         s = (yon != 0) & (y != 0); n = int(s.sum()); kk = int((yon[s] == y[s]).sum()); oran = kk / n if n else 0.5
         z = (kk - n / 2) / math.sqrt(n / 4) if n else 0.0; p = math.erfc(abs(z) / math.sqrt(2)); deger = round(100 * oran, 3)
         el = p >= ELEME_P
-        out.append(dict(kod=k, n=n, deger=deger, p=p, elendi=el, neden="bilgi taşımıyor (eğitimde anlamsız)" if el else None))
+        out.append(dict(kod=k, n=n, deger=deger, p=p, _z=z, elendi=el, neden="bilgi taşımıyor (eğitimde anlamsız)" if el else None))
     return out
 
 
@@ -254,12 +271,59 @@ def _ay(t):
     g = time.gmtime(int(t)); return f"{g.tm_year}-{g.tm_mon:02d}"
 
 
-def hucre(klasor, grup, tf):
+def _yuzdelik(x):
+    """0–100 yüzdelik sıra (eşitlerde ortalama sıra); en büyük değer 100."""
+    x = np.asarray(x, np.float64); sira = np.argsort(np.argsort(x, kind="stable"), kind="stable").astype(np.float64)
+    for v in np.unique(x):
+        m = x == v; sira[m] = sira[m].mean()
+    return 100 * sira / max(1, len(x) - 1)
+
+
+def havuz_secimi(hucre_z, boyut=None):
+    """İlk 100 (YALNIZ EĞİTİM). hucre_z: {grup: {tf: {kod: z}}} (eğitim döneminde tek başına sınama). Hücre içinde |z| yüzdelik
+    sırası; canlıda verisi olmayan gösterge o grupta 0. Puan = grup ortalamalarının ortalaması. Dönüş: (seçilen kodlar sıralı,
+    sıralama satırları). Eşitlikte YON_SIRA sırası (önce mevcut göstergeler) — sonuç belirlenimci."""
+    boyut = boyut or H.HAVUZ_BOYU
+    kod = list(H.YON_SIRA); gp = {}
+    for grup, tfler in hucre_z.items():
+        ps = []
+        for tf, z in tfler.items():
+            ab = [0.0 if k in CANLI_YOK.get(grup, ()) else abs(z.get(k) or 0.0) for k in kod]
+            ps.append(_yuzdelik(ab))
+        gp[grup] = np.mean(ps, axis=0)
+    puan = np.mean([gp[g] for g in gp], axis=0)
+    sira = sorted(range(len(kod)), key=lambda i: (-puan[i], i))
+    secilen = [kod[i] for i in sira[:boyut]]
+    satir = [dict(kod=kod[i], sira=r + 1, puan=round(float(puan[i]), 2), havuzda=r < boyut,
+                  grup={g: round(float(gp[g][i]), 1) for g in gp}) for r, i in enumerate(sira)]
+    return secilen, satir
+
+
+def secim_yap(klasor):
+    """Bütün hücrelerde eğitim döneminde 121 adayın tek başına z değeri → havuz_secimi. Doğrulama / test satırı OKUNMAZ."""
+    hz, donem = {}, {}
+    for grup, G in GRUPLAR.items():
+        for tf in G["tfler"]:
+            bas = time.time(); a = yukle(klasor, grup, tf)
+            e, _, _ = maskeler(a["t"], G["bolme"])
+            tek = tek_gosterge(a["v"][e], a["y"][e])
+            hz.setdefault(grup, {})[tf] = {r["kod"]: r.get("_z", 0.0) for r in tek}
+            donem.setdefault(grup, [_gun(a["t"][e].min()), _gun(a["t"][e].max())])
+            print(f"seçim {grup} {tf}: eğitim {int(e.sum())} satır · {time.time() - bas:.0f} sn", flush=True)
+            del a
+    secilen, satir = havuz_secimi(hz)
+    return dict(yontem=f"{len(H.YON_SIRA)} aday; her hücrenin YALNIZ EĞİTİM döneminde tek başına iki yönlü binom |z| → hücre içi "
+                       f"yüzdelik sıra; grup ortalamalarının ortalaması; en yüksek {H.HAVUZ_BOYU} havuzda. Doğrulama ve test "
+                       "seçime girmez.", aday_sayisi=len(H.YON_SIRA), havuz_boyu=H.HAVUZ_BOYU, donem=donem,
+                secilen=secilen, siralama=satir)
+
+
+def hucre(klasor, grup, tf, havuz=None):
     G = GRUPLAR[grup]; olcut = G["olcut"]; mal = MALIYET_PCT.get(grup, 0.0)
-    a = yukle(klasor, grup, tf)
+    a = yukle(klasor, grup, tf, havuz)
     e, d, s = maskeler(a["t"], G["bolme"])
     V, y, ret = a["v"], a["y"], a["ret"]
-    tek = tek_gosterge(V[e], y[e])
+    tek = tek_gosterge(V[e], y[e], havuz)
     for r in tek:                                    # canlıda verisi olmayan gösterge modele girmez (laboratuvar–canlı eşitliği)
         if r["kod"] in CANLI_YOK.get(grup, ()):
             r["elendi"], r["neden"] = True, "canlı veride yok (Hyperliquid mumunda alıcı / satıcı taker hacmi yok)"
@@ -304,7 +368,7 @@ def hucre(klasor, grup, tf):
         r["p"] = float(f"{r['p']:.3g}")
     return dict(tf=tf, vade_sn=VADE[tf], olcut=olcut, maliyet_pct=mal,
                 model=dict(kumeler=[dict(ad=k["ad"], uyeler=k["uyeler"]) for k in kume_satir], agirlik=agirlik,
-                           sabit=round(float(w[0]), 5), esik=esik),
+                           sabit=round(float(w[0]), 5), esik=esik, **({"havuz": list(havuz)} if havuz else {})),
                 kumeler=kume_satir, gostergeler=tek, egitim=egitim, dogrulama=dogrulama, test=test, aylik=aylik,
                 okunan_ort=round(float(a["ok"][s].mean()), 1) if s.any() else None, okunan_min=int(a["ok"][s].min()) if s.any() else None,
                 donem=dict(egitim=[_gun(a["t"][e].min()), _gun(a["t"][e].max())], dogrulama=[_gun(a["t"][d].min()), _gun(a["t"][d].max())],
@@ -323,10 +387,12 @@ def _temiz(x):
 
 
 def egit(klasor, karne_yolu, rapor_yolu):
+    secim = secim_yap(klasor)                        # 0. havuz: ilk 100 (yalnız eğitim)
+    havuz = secim["secilen"]
     hucreler = []
     for grup, G in GRUPLAR.items():
         for tf in G["tfler"]:
-            bas = time.time(); h = hucre(klasor, grup, tf); h["grup"] = grup; hucreler.append(h)
+            bas = time.time(); h = hucre(klasor, grup, tf, havuz); h["grup"] = grup; hucreler.append(h)
             print(f"{grup} {tf}: {h.get('durum') or ''} {time.time() - bas:.0f} sn", flush=True)
     # doğrulama: tek yönlü p, bütün hücreler üzerinden Holm
     aday = [h for h in hucreler if "dogrulama" in h]
@@ -345,7 +411,8 @@ def egit(klasor, karne_yolu, rapor_yolu):
         else:
             h["durum"], h["neden"] = "elendi", ("doğrulamada başa baş altında (örneklem dışında kâr etmedi)" if h["olcut"] == "ikili"
                                                else "doğrulamada maliyet sonrası eksi (örneklem dışında tutmadı)")
-    karne = dict(surum="8.0", uretim=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), en_az_gosterge=H.EN_AZ_GOSTERGE,
+    karne = dict(surum="8.0.1", uretim=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), en_az_gosterge=H.EN_AZ_GOSTERGE,
+                 secim=secim,
                  yontem=dict(eleme_p=ELEME_P, kume_korelasyon=KUME_KOR, esik_secenek=list(ESIK_SECENEK), en_az_test=EN_AZ_TEST,
                              aylik_oran=AY_ORAN, basabas_pct=round(100 * BASABAS, 2), maliyet_pct=MALIYET_PCT),
                  gruplar={g: dict(ad=G["ad"], olcut=G["olcut"], aciklama=G["aciklama"],
@@ -361,10 +428,25 @@ def _vade_ad(sn):
 
 def rapor(k):
     durum_ad = dict(onay="ONAY", golge="gölge", elendi="elendi")
-    L = [f"# 8.0 İndikatör Havuzu laboratuvar raporu", "",
-         f"Üretim: {k['uretim']} · Havuzda 47 gösterge (44 yön oyu; ADX ve ATR kalite, emir defteri yalnız canlı) · "
-         f"karar için en az {k['en_az_gosterge']} gösterge okunur · aynı bilgiyi veren göstergeler tek küme oyu kullanır.", "",
+    sec = k.get("secim") or {}
+    L = [f"# {k.get('surum', '8.0')} İndikatör Havuzu laboratuvar raporu", "",
+         f"Üretim: {k['uretim']} · {sec.get('aday_sayisi', len(H.YON_SIRA))} aday yön oyundan en iyi {sec.get('havuz_boyu', H.HAVUZ_BOYU)} "
+         f"gösterge havuzda (ADX ve ATR kalite, emir defteri yalnız canlı; bunlar yön oyu vermez) · karar için havuzdaki göstergelerden "
+         f"en az {k['en_az_gosterge']} tanesi okunur · aynı bilgiyi veren göstergeler tek küme oyu kullanır.", "",
          "Değerler `havuz_lab.py` çıktısıdır (Binance herkese açık arşivi). Kâr garantisi değildir; geçmiş sonuç geleceği göstermez.", ""]
+    if sec.get("siralama"):
+        L += ["## Havuz seçimi: en iyi 100 (yalnız eğitim verisi)", "", sec["yontem"], "",
+              "Eğitim dönemleri: " + " · ".join(f"{k['gruplar'][g]['ad']} {d[0]} → {d[1]}" for g, d in sec["donem"].items()), "",
+              "Puan 0–100: hücre içi bilgi sırası (yüzdelik); 100 = o hücrede tek başına en güçlü (doğru ya da ters yönde) bilgi. "
+              "Seçim yalnız sıralamadır; havuza giren bir göstergenin bütün hücrelerde modele girdiği anlamına gelmez (hücre içi eleme "
+              "ve kümeler aşağıda).", "",
+              "| Sıra | Gösterge | Aile | Puan | Scalping | Hyperliquid | BTC | Havuzda |", "|---|---|---|---|---|---|---|---|"]
+        aile = {kd: a_ for kd, _, a_, *_ in H.ADAYLAR}
+        for r in sec["siralama"]:
+            g = r.get("grup") or {}
+            L.append(f"| {r['sira']} | {GOSTERGE_AD[r['kod']]} | {H.AILELER[aile[r['kod']]]} | {r['puan']:.1f} | {g.get('scalping', '—')} | "
+                     f"{g.get('hl', '—')} | {g.get('btc', '—')} | {'evet' if r['havuzda'] else 'hayır'} |")
+        L.append("")
     for g, G in k["gruplar"].items():
         L += [f"## {G['ad']}", "", G["aciklama"], "",
               "| Mum → vade | Durum | Küme | Eşik | Eğitim | Doğrulama (Holm p) | Test | Test alt sınır | Aylar | Okunan gösterge (ort / en az) |",

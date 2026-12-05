@@ -3,7 +3,7 @@ karne ya da ölçüm yoksa ilgili alan boş döner ve uygulama "—" / "Veri al�
 import os, sqlite3, time
 
 from nexora import gosterge_havuzu as GH, havuz_golge as HG
-from nexora.scalp_gosterge import GOSTERGE_AD
+from nexora.gosterge_havuzu import GOSTERGE_AD
 
 DURUM_AD = dict(onay="Onaylı", golge="Gölgede ölçülüyor", elendi="Elendi")
 
@@ -63,18 +63,24 @@ def ekran(now=None, karne=None, havuz_db=None, scalp_db=None):
                                                          elendi=bool(r.get("elendi")), neden=r.get("neden"), kume=r.get("kume"),
                                                          agirlik=r.get("agirlik")))
     kart = []
-    for k in GH.kartlar():
+    for k in GH.kartlar(karne):
         L = lab.get(k["kod"]) or []
         kart.append(dict(k, lab=L, kullanilan_hucre=sum(1 for x in L if not x["elendi"] and x["kume"]), elenen_hucre=sum(1 for x in L if x["elendi"])))
     golge = HG.ozet(havuz_db, now)
     sayac = {d: sum(1 for G in gruplar for h in G["hucreler"] if h["durum"] == d) for d in DURUM_AD}
-    return dict(surum="8.0", mod="PAPER", karne_var=bool(karne), karne_uretim=(karne or {}).get("uretim"),
+    secilen, _ = GH.secim(karne)
+    sec = (karne or {}).get("secim") or {}
+    return dict(surum="8.0.1", mod="PAPER", karne_var=bool(karne), karne_uretim=(karne or {}).get("uretim"),
                 en_az_gosterge=GH.EN_AZ_GOSTERGE, gosterge_sayisi=len(kart), yon_oyu=len(GH.YON_SIRA), hucre_sayac=sayac,
+                havuz_boyu=GH.HAVUZ_BOYU, aday_sayisi=len(GH.YON_SIRA), secilen_sayisi=None if secilen is None else len(secilen),
+                secim=dict(yontem=sec.get("yontem"), donem=sec.get("donem")) if secilen else None,
                 kartlar=kart, gruplar=gruplar,
                 canli=dict(scalping=scalp_canli(scalp_db), btc=golge.get("btc"), hl=golge.get("hl"), servis_var=golge.get("var"),
                            nabiz=golge.get("nabiz"), veri_yasi_sn=golge.get("veri_yasi_sn"), son_hata=golge.get("son_hata")),
                 kurallar=[
-                    f"Her kararda en az {GH.EN_AZ_GOSTERGE} göstergenin verisi okunur; daha azsa karar verilmez.",
+                    f"Havuz: {len(GH.YON_SIRA)} aday gösterge yalnız EĞİTİM verisiyle sıralanır; en iyi {GH.HAVUZ_BOYU} tanesi havuza "
+                    "girer. Doğrulama ve test dönemleri seçime girmez; seçimden sonra sınanır.",
+                    f"Her kararda havuzdaki göstergelerden en az {GH.EN_AZ_GOSTERGE} tanesinin verisi okunur; daha azsa karar verilmez.",
                     "Aynı bilgiyi veren göstergeler (eğitim verisinde oy korelasyonu ≥ 0,6) tek küme oyu kullanır; bağımsız teyit gibi sayılmaz.",
                     "Tek başına bilgi taşımayan gösterge elenir. Küme ağırlıkları ve eşik yalnız eğitim verisiyle belirlenir; eksi ağırlık ters yön demektir.",
                     "Onay: doğrulamada Holm düzeltmeli anlamlılık + dokunulmamış testte alt sınır eşiği + test aylarının en az %60'ı olumlu.",
