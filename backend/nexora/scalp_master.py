@@ -195,8 +195,14 @@ class CevrimiciModel:
 
 # ---------------------------------------------------------------- hesap ve işlemler
 class Master:
-    def __init__(self, db, saat=time.time, karne=None, havuz_karne=None):
+    def __init__(self, db, saat=time.time, karne=None, havuz_karne=None, portfoy=None):
         self.db, self.saat = db, saat
+        # AUDIT-09: v8 ortak atomik portföy kapısı (HL / BTC / Scalping tek kapı). Verilmezse V8_PORTFOY_DB ortamından açılır;
+        # ikisi de yoksa None (eski 7.x davranışı; v8 aktif izni zaten manuel onay + kanıt ister).
+        if portfoy is None and os.getenv("V8_PORTFOY_DB"):
+            from nexora.v8.portfoy import PortfoyKapisi
+            portfoy = PortfoyKapisi(os.getenv("V8_PORTFOY_DB"), deger=float(os.getenv("V8_PORTFOY_DEGER", BASLANGIC)), saat=saat)
+        self.portfoy = portfoy
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SEMA); self.db.executescript(SEMA_V8)
         if "model_hash" not in {r[1] for r in self.db.execute("PRAGMA table_info(sm_islem)")}:
@@ -355,7 +361,21 @@ class Master:
                 ok, tutar, neden = self.risk.kontrol(f["coin"], f["yon"], d, now)
                 if not ok:
                     f["risk_neden"] = neden; continue
-                acilan.append(self._islem_yaz("aktif", f, tutar, now))
+                pf_anahtar = None
+                if self.portfoy is not None:                          # ortak kapı: atomik rezervasyon (yarış / mükerrer / günlük limit)
+                    pf_anahtar = f"sc:{f['coin']}:{f['tf']}:{f['strateji']}:{now}"
+                    izin, pneden = self.portfoy.rezerve(pf_anahtar, "scalping", f["coin"], f["yon"], tutar,
+                                                        param_hash=self._kimlik(f["strateji"], f["tf"])[0])
+                    if not izin:
+                        f["risk_neden"] = f"portföy kapısı: {pneden}"; continue
+                try:
+                    iid = self._islem_yaz("aktif", f, tutar, now)
+                except Exception:
+                    if pf_anahtar: self.portfoy.geri_al(pf_anahtar, "işlem yazılamadı")
+                    raise
+                if pf_anahtar:
+                    self.portfoy.onayla(pf_anahtar); self._yaz(f"pf:{iid}", pf_anahtar)
+                acilan.append(iid)
                 self._yaz("nakit", self._al("nakit") - tutar)
         self._radar_yaz(firsat, now)
         self.db.commit()
@@ -438,13 +458,19 @@ class Master:
         else: d, kz, iade = "kaybetti", -tutar, 0.0
         self.db.execute("UPDATE sm_islem SET durum=?, cikis_ts=?, cikis_px=?, kz=? WHERE id=?", (d, son[0], px, kz, r["id"]))
         r["durum"] = d; self._ozet(r, d, kz)
-        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + iade)
+        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + iade); self._pf_kapat(r["id"], kz)
         return 1
+
+    def _pf_kapat(self, iid, kz):
+        """Ortak portföy kapısında pozisyonu kapat (günlük zarar sayacı ve açık risk güncellenir)."""
+        if self.portfoy is None: return
+        a = self._al(f"pf:{iid}")
+        if a: self.portfoy.kapat(a, kz)
 
     def _gecersiz(self, r, neden, now):
         self.db.execute("UPDATE sm_islem SET durum='gecersiz', cikis_ts=?, kz=0, sonuc_neden=? WHERE id=?", (now, neden, r["id"]))
         r["durum"] = "gecersiz"; self._ozet(r, "gecersiz", 0.0)
-        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + r["tutar"])
+        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + r["tutar"]); self._pf_kapat(r["id"], 0.0)
         return 1
 
     def _ozet(self, r, durum, kz):

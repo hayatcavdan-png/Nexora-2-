@@ -189,6 +189,11 @@ class Paper:
         if "qty_raw" not in cols:            # eski şemadan güvenli geçiş
             self.db.execute("ALTER TABLE positions ADD COLUMN qty_raw TEXT")
             self.db.execute("ALTER TABLE positions ADD COLUMN decimals INTEGER")
+        if "alis_ucreti" not in {r[1] for r in self.db.execute("PRAGMA table_info(positions)")}:
+            # NEW-BTC-PNL (ileriye dönük): yeni açılan pozisyonun alış ücreti tutulur; eski pozisyonda NULL (geçmiş yazılmaz)
+            self.db.execute("ALTER TABLE positions ADD COLUMN alis_ucreti REAL")
+        if "pnl_ucret_dahil" not in {r[1] for r in self.db.execute("PRAGMA table_info(trades)")}:
+            self.db.execute("ALTER TABLE trades ADD COLUMN pnl_ucret_dahil INTEGER")     # NULL: eski kural (alış ücreti hariç)
         izc = {r[1] for r in self.db.execute("PRAGMA table_info(pos_iz)")}
         if "event_id" not in izc:
             self.db.execute("ALTER TABLE pos_iz ADD COLUMN event_id TEXT")
@@ -537,8 +542,9 @@ class Paper:
                     return self._log(event_id, wallet, token, "buy", 0, 0, 0, 0, "REDDEDİLDİ", "yetersiz nakit")
                 qty = int(qty_raw) / 10 ** decimals; price = size_usd / qty
                 self._set("cash", self.cash() - size_usd - fee); self._set(f"ek:{token}", 1)
-                self.db.execute("""UPDATE positions SET qty=qty+?, cost=cost+?, last_price=?, qty_raw=? WHERE token=?""",
-                                (qty, size_usd, price, str(int(pos["qty_raw"] or 0) + int(qty_raw)), token))
+                self.db.execute("""UPDATE positions SET qty=qty+?, cost=cost+?, last_price=?, qty_raw=?,
+                                   alis_ucreti=CASE WHEN alis_ucreti IS NULL THEN NULL ELSE alis_ucreti+? END WHERE token=?""",
+                                (qty, size_usd, price, str(int(pos["qty_raw"] or 0) + int(qty_raw)), fee, token))
                 self.db.execute("UPDATE pos_iz SET cost=cost+? WHERE token=? AND status='open'", (size_usd, token))
                 return self._log(event_id, wallet, token, "buy", qty, price, fee, 0, "KOPYALANDI", note)
             if pos:
@@ -549,8 +555,8 @@ class Paper:
             qty = int(qty_raw) / 10 ** decimals
             price = size_usd / qty
             self._set("cash", self.cash() - size_usd - fee)
-            self.db.execute("INSERT INTO positions(token,qty,cost,last_price,wallet,qty_raw,decimals) VALUES(?,?,?,?,?,?,?)",
-                            (token, qty, size_usd, price, wallet, str(int(qty_raw)), decimals))
+            self.db.execute("INSERT INTO positions(token,qty,cost,last_price,wallet,qty_raw,decimals,alis_ucreti) VALUES(?,?,?,?,?,?,?,?)",
+                            (token, qty, size_usd, price, wallet, str(int(qty_raw)), decimals, fee))
             cur = self.db.execute("INSERT INTO pos_iz(token,wallet,opened_ts,cost,tam,status,event_id) VALUES(?,?,?,?,1,'open',?)",
                                   (token, wallet, time.time(), size_usd, event_id))
             self._gecis(cur.lastrowid, token, D.ACIK, "alım")
@@ -565,7 +571,8 @@ class Paper:
                 return self._log(event_id, wallet, token, "sell", 0, 0, 0, 0, "REDDEDİLDİ", "sahip olunmayan pozisyon satılamaz")
             fee = CFG["net_fee_usd"]
             net = proceeds_usd - fee
-            pnl = net - pos["cost"]
+            alis_u = pos["alis_ucreti"] if "alis_ucreti" in pos.keys() else None
+            pnl = net - pos["cost"] - (alis_u or 0.0)      # NEW-BTC-PNL: alış ücreti dahil (nakitle tutarlı); eski pozisyonda NULL → eski kural
             price = proceeds_usd / pos["qty"] if pos["qty"] else 0
             self._set("cash", self.cash() + net)
             iz = self._iz(token, pos)
@@ -576,7 +583,10 @@ class Paper:
             pct = pnl / pos["cost"] * 100 if pos["cost"] else 0.0
             self.db.execute("""UPDATE pos_iz SET status='closed', closed_ts=?, pnl=?, min_pct=MIN(COALESCE(min_pct, ?), ?),
                 max_pct=MAX(COALESCE(max_pct, ?), ?) WHERE id=?""", (time.time(), pnl, pct, pct, pct, pct, iz))
-            return self._log(event_id, wallet, token, "sell", pos["qty"], price, fee, pnl, "KOPYALANDI", note)
+            out = self._log(event_id, wallet, token, "sell", pos["qty"], price, fee, pnl, "KOPYALANDI", note)
+            if alis_u is not None:                         # tüketiciler için işaret: bu satırın pnl'i alış ücretini içerir
+                self.db.execute("UPDATE trades SET pnl_ucret_dahil=1 WHERE event_id=?", (event_id,)); self.db.commit()
+            return out
 
     def mark_price(self, token, price):
         """Açık pozisyonu güncel teklif fiyatıyla değerler (gerçekleşmemiş K/Z için) ve zarar kesme ölçümünü günceller."""
