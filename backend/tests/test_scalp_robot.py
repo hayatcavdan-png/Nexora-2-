@@ -1,10 +1,10 @@
 """7.1 Pocket Robot kuralının sanal ölçümü: kademeler (×2,3), dört gösterge oyu, art arda zincir, 7 kayıpta döngü kaybı,
-kasa yetmeyince batma ve yeni tur, berabere tekrarı, 5 döngülük oturum, durdurma, kesinti iadesi, özet, servis turu ve sunucu."""
+kasa yetmeyince batma ve yeni tur, berabere tekrarı, 5 döngülük oturum, durdurma, kesinti iadesi, özet ve arşiv grubu.
+7.3: iki hesap da ARŞİVDE (yeni oturum ve katlama adımı yok). Mekanik testler ARSIV=False ile çalışır; arşiv davranışı ayrıca sınanır."""
 import json, os, shutil, sqlite3, tempfile, unittest
 from unittest import mock
 
 from nexora import operasyon as O, scalp as S, scalp_robot as R
-import scalp_takip as T
 
 NOW = 1_796_126_400.0
 
@@ -28,10 +28,24 @@ class HesapTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(); self.yol = os.path.join(self.d, "s.db")
         self.env = mock.patch.dict(os.environ, {"SCALP": "1"}); self.env.start()
+        self.ars = mock.patch.object(R, "ARSIV", False); self.ars.start()
         self.r = R.Robot(sqlite3.connect(self.yol), saat=lambda: NOW)
 
     def tearDown(self):
-        self.env.stop(); self.r.db.close(); shutil.rmtree(self.d, ignore_errors=True)
+        self.ars.stop(); self.env.stop(); self.r.db.close(); shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_arsiv_katlamaz_oturum_kapanir(self):
+        """7.3: arşivde yeni oturum açılmaz; açık işlem kayıpla bitse de katlama adımı (×2,3) AÇILMAZ, oturum kapanır."""
+        self.r.basla("r60", "BTC", 1, 100.0, NOW)
+        self.ars.stop()
+        try:
+            self.assertTrue(R.ARSIV); self.assertFalse(self.r.basla("r5", "ETH", 1, 10.0, NOW))
+            self.r.adim({"BTC": 99.0}, NOW + 60)                                                 # kayıp
+            self.assertIsNone(self.r.acik_islem("r60")); self.assertIsNone(self.r.oturum("r60"))
+            self.assertEqual([x["tutar"] for x in self.islemler("r60")], [1.0])                  # 2,3 $ adımı yok
+            self.assertEqual(self.r.db.execute("SELECT COUNT(*) FROM sr_islem").fetchone()[0], 1)
+        finally:
+            self.ars.start()
 
     def islemler(self, kod="r5"):
         return self.r.db.execute("SELECT adim, tutar, giris_px, cikis_px, durum, kz, tur FROM sr_islem WHERE hesap=? ORDER BY id", (kod,)).fetchall()
@@ -117,35 +131,14 @@ class HesapTest(unittest.TestCase):
         self.assertEqual(R.ozet(sqlite3.connect(os.path.join(self.d, "bos.db"))), [])
 
 
-class ServisTest(unittest.TestCase):
-    def test_tur_robot_oturum_acar(self):
-        d = tempfile.mkdtemp()
-        try:
-            db = sqlite3.connect(os.path.join(d, "s.db")); s = S.Scalp(db, saat=lambda: NOW); r = R.Robot(db, saat=lambda: NOW)
-            class Sahte:
-                def ortalar(self): return {"BTC": 200.0, "ETH": 10.0, "SOL": 5.0}
-                def info(self, govde):
-                    coin = govde["req"]["coin"]; bas = int((NOW // 60 - 250) * 60)
-                    k = [300 - 0.0004 * i * i for i in range(250)] if coin == "BTC" else [10.0] * 250
-                    return [dict(t=(bas + i * 60) * 1000, c=str(c)) for i, c in enumerate(k)]
-            with mock.patch.dict(os.environ, {"SCALP": "1"}):
-                T.tur(s, Sahte(), NOW + 3, True, r)
-                acik = db.execute("SELECT hesap, coin, yon, tutar FROM sr_islem WHERE durum='acik' ORDER BY hesap").fetchall()
-                self.assertEqual([tuple(x) for x in acik], [("r5", "BTC", -1, 1.0), ("r60", "BTC", -1, 1.0)])
-                self.assertTrue(r.aktif())
-                T.tur(s, Sahte(), NOW + 9, False, r)                                          # r5 vadesi doldu (berabere) → aynı adım
-                self.assertEqual(db.execute("SELECT COUNT(*) FROM sr_islem WHERE hesap='r5'").fetchone()[0], 2)
-            db.close()
-        finally:
-            shutil.rmtree(d, ignore_errors=True)
-
+class ArsivGrupTest(unittest.TestCase):
     def test_grup_scalp_robot_alani(self):
         d = tempfile.mkdtemp(); yol = os.path.join(d, "s.db")
         try:
-            with mock.patch.dict(os.environ, {"SCALP": "1"}):
+            with mock.patch.dict(os.environ, {"SCALP": "1"}), mock.patch.object(R, "ARSIV", False):
                 db = sqlite3.connect(yol); S.Scalp(db, saat=lambda: NOW).nabiz(NOW); R.Robot(db, saat=lambda: NOW).basla("r60", "BTC", 1, 100.0, NOW)
                 db.close()
-                g = O.grup_scalp(yol, NOW + 5)
+                g = O.grup_scalp_71(yol, NOW + 5)
             rb = g["_robot"]
             self.assertEqual([h["kod"] for h in rb["hesaplar"]], ["r5", "r60"]); self.assertEqual(rb["kurallar"]["kademeler"][-1], 148.0)
             self.assertIsNotNone(rb["hesaplar"][1]["oturum"]); self.assertNotIn("_robot", O.disa(g))

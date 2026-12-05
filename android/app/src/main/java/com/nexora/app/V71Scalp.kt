@@ -92,12 +92,14 @@ private fun OranCubugu(oran: Double?, esik: Double?) {
 @Composable
 fun ScalpNotu() {
     CamKart(vurgu = Nx.Kehribar) {
-        KartBasligi(Ik.KALKAN, "Yalnızca sanal ölçüm", "Pocket Option kuralıyla puanlama", Nx.Kehribar)
+        KartBasligi(Ik.KALKAN, "Yalnızca sanal ölçüm", "Sabit vade kuralıyla puanlama · PAPER", Nx.Kehribar)
         Text("Bu grup gerçek para kullanmaz; Pocket Option'a ya da başka bir platforma bağlanmaz, emir göndermez. Fiyatlar Hyperliquid'in " +
-             "gerçek 1 dakikalık mumlarından gelir ve her işlem sabit vadeyle puanlanır: kazanınca ödeme oranı kadar kâr, kaybedince tutarın tamamı gider.",
+             "canlı akışından gelir ve her işlem 1, 3 ya da 5 dk sabit vadeyle puanlanır: kazanınca ödeme oranı kadar kâr, kaybedince tutarın tamamı gider. " +
+             "Hyperliquid fiyatıyla ölçülen sonuç, bir aracı platformun kendi fiyatıyla vereceği sonuçla aynı olmayabilir.",
              color = Nx.Metin, fontSize = 12.5.sp)
-        Text("%85 ödemede başa baş için işlemlerin en az %54'ü kazanmalıdır. Kayıptan sonra tutar büyütülmez (martingale yok); işlem başı varlığın %2'si, " +
-             "en çok 6 açık işlem, günlük %10 zarar sınırı.", color = Nx.Soluk, fontSize = 11.5.sp)
+        Text("%85 ödemede başa baş için işlemlerin en az %54,05'i kazanmalıdır. Kayıptan sonra tutar büyütülmez (martingale yok); işlem başı değerin %0,5'i, " +
+             "en çok 3 açık işlem ve coin başına 1, günlük %3 zarar sınırı (açık riskler dahil), art arda 3 kayıpta 15 dk bekleme. " +
+             "Kârlılık garantisi yoktur: aktif işlem yalnızca backtestte ve canlı gölgede kanıtlanan strateji × vadede açılır.", color = Nx.Soluk, fontSize = 11.5.sp)
     }
 }
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=NEXORA Scalping (PAPER, Pocket Option kurali ile sanal olcum; gercek islem kapali)
+Description=NEXORA Scalping Master Robot 7.3 (PAPER; 1/3/5 dk sanal olcum; gercek islem kapali)
 After=network-online.target
 Wants=network-online.target
 

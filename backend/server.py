@@ -179,7 +179,8 @@ def _grup_tek(kod, now, ayar=None):
                              baslangic=paper.start_cash, nabiz=paper.son_nabiz(), takip=len(panel._read_list("wallets.txt")))
     if kod == "hl": return O.grup_hl(os.getenv("HL_DB", "nexora_hl.db"), now)
     if kod == "btc": return O.grup_btc(os.getenv("BTC_V2_DB", "nexora_btc_v2.db"), now, fiyat=_btc_canli_fiyat())
-    if kod == "scalp": return O.grup_scalp(os.getenv("SCALP_DB", "nexora_scalp.db"), now)   # 7.1: Scalping (PAPER, Pocket Option kuralı)
+    if kod == "scalp":                                  # 7.3: Scalping Master Robot (PAPER); 7.1 kayıtları arşiv olarak detayda
+        return O.grup_scalp(os.getenv("SCALP_MASTER_DB", "nexora_scalp_master.db"), now, os.getenv("SCALP_DB", "nexora_scalp.db"))
     return None
 
 
@@ -312,7 +313,10 @@ def _grup_detay(kod, uye_id=None):
     out["acik_liste"], out["kapanan_liste"] = acik, kapanan
     if kod == "btc": out["gunler"] = g.get("_gunler")
     if kod == "scalp":
-        out["stratejiler"], out["robot"] = g.get("_stratejiler"), g.get("_robot")
+        from nexora import scalp_ekran               # 7.3: Master sekmeleri (scalp) + 7.1 arşivi (arsiv)
+        out.update(scalp_ekran.detay(g, now))
+        arsiv = out.get("arsiv") or {}
+        out["stratejiler"], out["robot"] = arsiv.get("stratejiler"), arsiv.get("robot")   # 7.2 uygulaması uyumluluğu
         from nexora import scalp_havuz               # 7.2: scalper gölge havuzu (yalnızca detayda; genel liste yavaşlamaz)
         out["havuz"] = scalp_havuz.ozet(os.getenv("SCALP_HAVUZ_DB", "nexora_scalp_havuz.db"), now)
     out["kontrol"] = uye_id is None                     # başlat/durdur yalnızca kurucuda
@@ -337,12 +341,15 @@ def _grup_kontrol(kod, durdur):
             try: r = c.execute("SELECT v FROM hlp_durum WHERE k='durduruldu'").fetchone()
             finally: c.close()
             sonuc[k] = bool(r and r[0])
-        elif k == "scalp":
-            yol = os.getenv("SCALP_DB", "nexora_scalp.db")
+        elif k == "scalp":                              # 7.3: Master robot; 7.1 arşivi de durdurulur (zaten işlem açmaz)
+            from nexora import scalp_master
+            yol = os.getenv("SCALP_MASTER_DB", "nexora_scalp_master.db")
             if not os.path.exists(yol): sonuc[k] = None; continue
-            scalp.durdur_yaz(durdur, yol)
+            scalp_master.durdur_yaz(durdur, yol)
+            eski = os.getenv("SCALP_DB", "nexora_scalp.db")
+            if os.path.exists(eski): scalp.durdur_yaz(durdur, eski)
             c = sqlite3.connect(f"file:{yol}?mode=ro", uri=True, timeout=5)
-            try: r = c.execute("SELECT v FROM sc_durum WHERE k='durduruldu'").fetchone()
+            try: r = c.execute("SELECT v FROM sm_durum WHERE k='durduruldu'").fetchone()
             finally: c.close()
             sonuc[k] = bool(r and r[0])
         else:
