@@ -49,6 +49,43 @@ def scalp_canli(yol=None):
             for tf, k, l in sorted(rows)]
 
 
+def v8_egitim_ozeti(klasor=None):
+    """Kapanış görevi 8: Master AI çıktısı (çevrimdışı üretilir; V8_MASTER_KLASOR). Yoksa 'bekliyor' — sunucu eğitim yapmaz.
+    Dönüş: dict(var, kaynak, profiller{id: eğitim durumu, model hash, parametreler, aile, dış blok özeti}, isler[son iş günlüğü])."""
+    import json, os, sqlite3
+    klasor = klasor or os.getenv("V8_MASTER_KLASOR")
+    if not klasor or not os.path.exists(os.path.join(klasor, "master.db")):
+        return dict(var=False, neden="Master AI çıktısı yok (çevrimdışı eğitim çalıştırılmadı / veri engeli); üretimde eğitim yapılmaz")
+    db = sqlite3.connect(f"file:{os.path.join(klasor, 'master.db')}?mode=ro", uri=True)
+    try:
+        isler = [dict(ts=r[0], profil=r[1], adim=r[2], durum=r[3], sure_sn=r[4]) for r in
+                 db.execute("SELECT ts, profil, adim, durum, sure_sn FROM v8_master_is ORDER BY id DESC LIMIT 30")]
+    finally:
+        db.close()
+    prof = {}
+    aj = os.path.join(klasor, "ajan.db")
+    if os.path.exists(aj):
+        k = sqlite3.connect(f"file:{aj}?mode=ro", uri=True)
+        try:
+            for is_, sonuc in k.execute("SELECT is_, sonuc FROM ajan_adim WHERE adim='egitim' AND durum='tamam'"):
+                a = json.loads(sonuc or "{}"); pid = is_.split(":", 1)[-1]
+                prof[pid] = dict(durum=a.get("durum"), neden=a.get("neden"), model_hash=a.get("model_hash"),
+                                 parametre=[dict(kod=x["kod"], p=x["p"]) for x in a.get("secim") or []], aile=len(a.get("aileler") or []),
+                                 deneme=a.get("deneme_toplam"), dis=dict((k2, (a.get("dis") or {}).get(k2)) for k2 in
+                                                                         ("n", "islem", "ort", "kabul_bagimli", "logloss", "ece")),
+                                 gerekce=a.get("gerekce"))
+        finally:
+            k.close()
+    return dict(var=True, kaynak=klasor, profiller=prof, isler=isler,
+                not_="Sentetik FIXTURE veya geliştirme dış bloğu performans kanıtı değildir; aktivasyon manuel onay ister")
+
+
+def _risk_ozeti():
+    from nexora.v8 import risk as R
+    return dict(sinir=R.sozluk(), paper_izni=False, kapi="nexora.v8.portfoy.PortfoyKapisi (atomik; HL/BTC/Scalping tek kapı)",
+                kill_switch_yolu="PortfoyKapisi.kill_switch(acik, kim)")
+
+
 def v8_ozet(karne):
     """8.0.2 ek alanı (Android 27 profil bölümü). Mevcut alanlar değişmez. Hata olursa ekran düşmez, nedeni yazılır."""
     try:
@@ -60,7 +97,8 @@ def v8_ozet(karne):
                                dict(sozlesme_esit=x["urun"]["esit"], eski_model=(x["eski_model"] or {}).get("durum"),
                                     bagimsiz_aile=(x["eski_model"] or {}).get("bagimsiz_aile")) for x in p["profiller"]],
                     sozlesmeler={k: dict(kod=v.kod, durum=v.durum()[0], neden=v.durum()[1], hash=v.hash()) for k, v in SOZ.HEPSI.items()},
-                    kurallar=p["kural"], karne_formul=(karne or {}).get("formul_surum", "8.0.1"), otomatik_paper=False)
+                    kurallar=p["kural"], karne_formul=(karne or {}).get("formul_surum", "8.0.1"), otomatik_paper=False,
+                    egitim=v8_egitim_ozeti(), risk=_risk_ozeti())
     except Exception as e:                                       # pragma: no cover — ekran hiçbir koşulda düşmesin
         return dict(var=False, hata=f"{type(e).__name__}: {str(e)[:120]}")
 

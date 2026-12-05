@@ -138,8 +138,44 @@ private fun ProfilKarti(v8: JSONObject, grup: String?) {
             }
         }
         Text("Karne formülü ${v8.str("karne_formul").ifEmpty { "—" }} · uygulama: $imza", color = imzaRenk, fontSize = 11.sp)
+        EgitimBolumu(v8, ps.map { it.str("id") }.toSet())
     }
 }
+
+/** Kapanış: eğitim / parametre / model durumu / gerçek ajan işleri / risk. Sunucu yalnız çevrimdışı Master AI çıktısını okur;
+ *  çıktı yoksa "bekliyor" gösterilir. Sentetik veya kullanılmış dış blok sonucu performans kanıtı olarak sunulmaz. */
+@Composable
+private fun EgitimBolumu(v8: JSONObject, idler: Set<String>) {
+    val e = v8.optJSONObject("egitim")
+    if (e == null || !e.optBoolean("var")) {
+        Text("Eğitim: bekliyor — ${e?.str("neden") ?: "Master AI çıktısı yok"}", color = Nx.Soluk, fontSize = 11.sp)
+    } else {
+        val pr = e.optJSONObject("profiller")
+        Column(Modifier.horizontalScroll(rememberScrollState())) {
+            for ((id, x) in idler.sorted().mapNotNull { i -> pr?.optJSONObject(i)?.let { i to it } }) {
+                val prm = x.optJSONArray("parametre").nesneler().joinToString(" · ") { p ->
+                    p.str("kod") + " " + (p.optJSONObject("p")?.let { o -> o.keys().asSequence().joinToString(",") { k -> "$k=${o.opt(k)}" } } ?: "") }
+                val dis = x.optJSONObject("dis")
+                Text("$id · ${x.str("durum")} · model ${x.str("model_hash").ifEmpty { "—" }} · aile ${x.tam("aile") ?: 0} · " +
+                     "deneme ${x.tam("deneme") ?: 0} · dış n ${dis?.tam("n") ?: 0} (kabul ${if (dis?.optBoolean("kabul_bagimli") == true) "var" else "yok"})",
+                     color = Nx.Metin, fontSize = 11.sp, maxLines = 1)
+                if (prm.isNotEmpty()) Text("   $prm", color = Nx.Soluk, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                           modifier = Modifier.width(520.dp))
+            }
+        }
+        val isler = e.optJSONArray("isler").nesneler()
+        Text("Ajan işleri (son ${isler.size}): " + isler.take(4).joinToString(" · ") { "${it.str("profil")} ${it.str("durum")}" },
+             color = Nx.Soluk, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    v8.optJSONObject("risk")?.let { r ->
+        val s = r.optJSONObject("sinir")
+        Text("Risk: işlem %${pct(s?.optDouble("islem_pct"))} · grup %${pct(s?.optDouble("grup_pct"))} · toplam %${pct(s?.optDouble("toplam_pct"))}" +
+             " · PAPER izni ${if (r.optBoolean("paper_izni")) "var" else "yok"} · ortak atomik portföy kapısı",
+             color = Nx.Kehribar, fontSize = 11.sp)
+    }
+}
+
+private fun pct(x: Double?): String = if (x == null || x.isNaN()) "—" else String.format(java.util.Locale.ROOT, "%.1f", 100 * x)
 
 @Composable
 private fun HavuzOzeti(x: JSONObject, grup: String?) {
