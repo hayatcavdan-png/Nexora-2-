@@ -45,9 +45,9 @@
 "CCI": 4
 },
 "altyazi": "alınamadı: YouTube altyazı ve oynatıcı verisi oturum açmayı gerektiriyor; oturum açma kontrolü aşılmadı",
-"kaynak": "Yalnızca herkese açık YouTube kanal/video sayfaları ve TradingView gösterge sayfaları (HTML). Pine kodu okunmadı.",
+"kaynak": "Yalnızca herkese açık YouTube kanal/video sayfaları, TradingView gösterge sayfaları (HTML) ve yazarların herkese açık GitHub depoları. TradingView kod servisi oturum açmamış kullanıcıya kaynak vermiyor; aşılmadı.",
 "cikar_catismasi": "Video açıklamalarında aracı kurum ve borsa ortaklık bağlantıları bulunuyor (çıkar çatışması).",
-"uretim": "2026-12-04"
+"uretim": "2026-12-05"
 },
 "gostergeler": [
 {
@@ -101,7 +101,7 @@
 "ad": "Sine-Weighted MA ATR [InvestorUnknown]",
 "kod": "swma_atr",
 "durum": "eklendi",
-"neden": "Açık kaynak. Açıklamadaki örnek kod SWMA'yı kapanışa eşitliyor (sinyal üretmez); amaçlanan formül kullanıldı.",
+"neden": "Açık kaynak. Formül yazarın sayfadaki Pine örneğiyle doğrulandı: ağırlık sin(π(i+1)/n) × kapanış[i]. ATR türü (normal / sinüs ağırlıklı) ve varsayılan periyotlar sayfada yok; normal ATR 14, SWMA 20 kullanıldı.",
 "tv": {
 "baslik": "Sine-Weighted MA ATR [InvestorUnknown]",
 "yazar": "InvestorUnknown",
@@ -167,7 +167,7 @@
 "ad": "Chandelier Exit [everget]",
 "kod": "chandelier",
 "durum": "eklendi",
-"neden": "Açık kaynak (22, 3, kapanışla).",
+"neden": "Açık kaynak (22, 3, kapanışla). Yazarın GitHub deposundaki Pine koduyla satır satır doğrulandı.",
 "tv": {
 "baslik": "Chandelier Exit [everget]",
 "yazar": "everget",
@@ -180,7 +180,7 @@
 "ad": "HalfTrend [everget]",
 "kod": "halftrend",
 "durum": "eklendi",
-"neden": "Açık kaynak (2, 2).",
+"neden": "Açık kaynak (2, 2). Yazarın GitHub deposundaki Pine koduyla satır satır doğrulandı.",
 "tv": {
 "baslik": "HalfTrend [everget]",
 "yazar": "everget",
@@ -206,7 +206,7 @@
 "ad": "Connors RSI",
 "kod": "connors_rsi",
 "durum": "eklendi",
-"neden": "Standart formül (3, 2, 100).",
+"neden": "Standart formül (3, 2, 100). everget'in GitHub deposundaki Pine koduyla (Stochastic Connors RSI içindeki CRSI) doğrulandı.",
 "tv": null
 },
 {

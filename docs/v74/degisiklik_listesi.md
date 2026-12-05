@@ -57,6 +57,6 @@ Sunucu 7.4'e güncellenmeden uygulama Kripton sekmesinde "Sunucu 7.4'e güncelle
 ## 5. Yapılmayanlar (bilerek)
 
 - Ücretli üyelik, VIP / Premium sistem, kapalı kaynak gösterge: kullanılmadı, erişim kısıtı aşılmadı.
-- Pine kaynak kodu: TradingView'ın kod servisine erişim bu oturumda izinli değildi; yalnızca herkese açık gösterge sayfaları (başlık, yazar, açıklama, erişim türü) okundu. Formüller yayımlanmış tanımlardan yazıldı.
+- Pine kaynak kodu: TradingView'ın kod servisi oturum açmamış kullanıcıya kaynak vermiyor; bu kısıt aşılmadı. HalfTrend, Chandelier Exit ve Connors RSI yazarın herkese açık GitHub deposundan, Sine-Weighted MA ATR sayfadaki Pine örneğinden doğrulandı; diğerleri yayımlanmış tanımlardan yazıldı.
 - YouTube altyazıları ve oynatıcı verisi oturum açmayı gerektiriyor; oturum açma kontrolü aşılmadı. Video içeriği başlık, açıklama ve bölüm başlıklarından çıkarıldı.
 - Gerçek emir, borsa anahtarı, gerçek para: yok.

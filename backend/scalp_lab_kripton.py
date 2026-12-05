@@ -266,6 +266,15 @@ def iddia_sar(mum_klasoru, A_tf):
     return out
 
 
+SWMA_NOTU = ("Sine-Weighted MA ATR [InvestorUnknown]: sayfa açıklamasındaki Pine örneği ham metinden okundu. SWMA ağırlıkları "
+             "sin(π·(i+1)/uzunluk), toplamı 1'e normalleştirilir ve close[i] ile toplanır; NEXORA aynı formülü kullanır (klasik SWMA'da "
+             "payda uzunluk+1'dir). Örnek fonksiyon `src` girdisini kullanmayıp her zaman kapanışı alır; varsayılan kaynak kapanış olduğundan "
+             "sonuç değişmez. ATR için normal ATR ya da sinüs ağırlıklı ATR seçilebiliyor; varsayılan seçim ve periyotlar sayfada yok, "
+             "NEXORA normal (Wilder) ATR 14 ve SWMA 20 kullanır. 'Özel zaman dilimi' seçeneği request.security kullanır (canlıda yeniden "
+             "çizer); NEXORA kullanmaz. Düzeltme: 7.4'ün ilk raporundaki 'örnek kod SWMA'yı kapanışa eşitliyor' tespiti yanlıştı; sayfanın "
+             "biçimlendirilmiş metninde [i] italik etiketi sayılıp silindiği için öyle görünüyordu.")
+
+
 def repaint_denetimi(mum_klasoru):
     """Yeniden çizim ve sahte sinyal: 19 coin, 5 dk mumlar (1 dk arşivden birleştirilmiş)."""
     from numpy.lib.stride_tricks import sliding_window_view as kayan
@@ -328,11 +337,7 @@ def repaint_denetimi(mum_klasoru):
                                         ema50="EMA 50 yukarı kesişimi")[k],
                                 gorunen=v[1], kaybolan=v[0], kaybolan_pct=round(100 * v[0] / v[1], 2) if v[1] else None)
                         for k, v in kaybolan.items()}),
-        swma_ornek=dict(aciklama="Sine-Weighted MA ATR açıklamasındaki örnek kodda toplam `ağırlık × close` ile yapılıyor (close[i] değil). "
-                                 "Ağırlıklar toplamı 1 olduğundan SWMA = kapanış, bantlar = kapanış ± ATR × çarpan olur ve "
-                                 "`ta.crossover(close, üst bant)` hiçbir mumda gerçekleşemez (sinyal sayısı 0). NEXORA amaçlanan formülü "
-                                 "(close[i]) kullanır. Yayımlanmış kodun kendisi okunmadığı için hangisinin çalıştığı doğrulanamadı.",
-                        sinyal_ornek_kod=0),
+        swma_ornek=dict(aciklama=SWMA_NOTU, kaynak="TradingView sayfa açıklamasındaki Pine örneği (ham metin)"),
         guvenlik_notu="request.security(...) ile üst zaman dilimi değeri, o mum kapanana kadar canlıda değişir (gerçek zamanlı yeniden "
                       "çizim); lookahead açıkken geçmişte geleceği görür. NEXORA üst zaman dilimi verisi kullanmaz, yalnızca kapanmış "
                       "1 / 3 / 5 dk mumlarla karar verir.")
@@ -408,7 +413,9 @@ def rapor(karne, klasor):
             tv = g.get("tv") or {}
             kay = f"{tv.get('erisim') or '—'} · {tv.get('yazar') or '—'} · {tv.get('tarih') or '—'}" if tv else "—"
             r.append(f"| {g['ad']} | {g['durum']} | {kay} | {g['neden']} |")
-        r += ["", "OPEN-SOURCE: kod herkese açık (bu çalışmada okunmadı; formül yayımlanmış tanımdan yazıldı). Kapalı/ücretli kod kullanılmadı.", ""]
+        r += ["", "OPEN-SOURCE: kod herkese açık. TradingView kod servisi oturum açmamış kullanıcıya kaynak vermediği için kod oradan okunmadı (aşılmadı); "
+              "HalfTrend, Chandelier Exit ve Connors RSI yazarın herkese açık GitHub deposundaki Pine koduyla, Sine-Weighted MA ATR sayfadaki Pine "
+              "örneğiyle doğrulandı. Diğerleri yayımlanmış tanımlardan yazıldı. Kapalı/ücretli kod kullanılmadı.", ""]
     r += ["## Videolardaki stratejiler · sabit vade (dokunulmamış test, 01.09–30.11.2026)", "",
           "| Strateji | Video | Kanalın iddiası | 1 dk | 3 dk | 5 dk | Onay |", "|---|---|---|---|---|---|---|"]
     for s in KRIPTON:

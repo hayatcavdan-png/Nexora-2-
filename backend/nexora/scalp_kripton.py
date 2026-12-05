@@ -257,8 +257,8 @@ class KriptonGostergeleri:
                 yesil = q2[0] - 50 > 3 and q1[0] - 50 > b + s
                 kirmizi = q2[0] - 50 < -3 and q1[0] - 50 < b - s
                 g["qqemod"] = 1 if yesil else -1 if kirmizi else 0
-        # --- Sine-Weighted MA ATR: açıklamadaki AMAÇLANAN formül (kaynak[i] ağırlıklı). Yayımlanmış örnekte `close` sabit
-        #     kullanıldığı için SWMA = kapanış oluyordu; bu fark raporda belirtilir.
+        # --- Sine-Weighted MA ATR [InvestorUnknown]: ağırlık sin(π(i+1)/n) (normalleştirilmiş) × kapanış[i] — yazarın sayfadaki
+        #     Pine örneğiyle aynı. ATR: normal (Wilder) ATR; yazarın sinüs ağırlıklı ATR seçeneği ve varsayılanları sayfada yok.
         self.sw_c.append(c)
         atr = self.sw_atr.ekle(tr)
         g["swma_sinyal"] = None

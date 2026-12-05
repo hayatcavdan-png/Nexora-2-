@@ -15,16 +15,16 @@ Kanalda 1079 video; herkese açık sayfalardan 774 video kataloglandı, 628 vide
 | Squeeze Momentum [LazyBear] | eklendi | OPEN-SOURCE · s0ar · 2018-04-04 | Yayımlanmış formül; türevleri açık kaynak. |
 | QQE | eklendi | — | Standart formül (RSI 14, 5, 4,238). |
 | QQE MOD [Mihkel00] | eklendi | OPEN-SOURCE · kestutisdigital · 2026-10-09 | Varsayılan ayarlar; orijinal sayfa aramada çıkmadı, türevleri açık kaynak. |
-| Sine-Weighted MA ATR [InvestorUnknown] | eklendi | OPEN-SOURCE · InvestorUnknown · 2024-10-13 | Açık kaynak. Açıklamadaki örnek kod SWMA'yı kapanışa eşitliyor (sinyal üretmez); amaçlanan formül kullanıldı. |
+| Sine-Weighted MA ATR [InvestorUnknown] | eklendi | OPEN-SOURCE · InvestorUnknown · 2024-10-13 | Açık kaynak. Formül yazarın sayfadaki Pine örneğiyle doğrulandı: ağırlık sin(π(i+1)/n) × kapanış[i]. ATR türü (normal / sinüs ağırlıklı) ve varsayılan periyotlar sayfada yok; normal ATR 14, SWMA 20 kullanıldı. |
 | SSL Channel [ErwinBeckers] | eklendi | — | Yayımlanmış formül (10). |
 | SSL Hybrid [Mihkel00] | eklendi | OPEN-SOURCE · Mihkel00 · 2019-12-19 | Açık kaynak; SSL1 (HMA 60) temel çizgisi kullanıldı. |
 | Range Filter Buy and Sell 5min [guikroth] | eklendi | OPEN-SOURCE · PHVNTOM_TRADER · 2022-12-21 | Açık kaynak (asıl yazar kaldırdı, aynı kodla yeniden yayımlandı). (100, 3) |
 | Twin Range Filter [colinmck] | eklendi | OPEN-SOURCE · Mr-MT369 · 2025-07-28 | Yayımlanmış formül (27 × 1,6 · 55 × 2); türevleri açık kaynak. |
 | Trend Strength Index | eklendi | — | Kapanış ile zaman korelasyonu (14). Videodaki sürüm belirsiz; birden çok açık kaynak sürümü var. |
-| Chandelier Exit [everget] | eklendi | OPEN-SOURCE · everget · 2019-03-06 | Açık kaynak (22, 3, kapanışla). |
-| HalfTrend [everget] | eklendi | OPEN-SOURCE · everget · 2021-01-24 | Açık kaynak (2, 2). |
+| Chandelier Exit [everget] | eklendi | OPEN-SOURCE · everget · 2019-03-06 | Açık kaynak (22, 3, kapanışla). Yazarın GitHub deposundaki Pine koduyla satır satır doğrulandı. |
+| HalfTrend [everget] | eklendi | OPEN-SOURCE · everget · 2021-01-24 | Açık kaynak (2, 2). Yazarın GitHub deposundaki Pine koduyla satır satır doğrulandı. |
 | Zero Lag MACD Enhanced [albert.callisto] | eklendi | OPEN-SOURCE · albert.callisto · 2016-11-20 | Açık kaynak (12, 26, 9). |
-| Connors RSI | eklendi | — | Standart formül (3, 2, 100). |
+| Connors RSI | eklendi | — | Standart formül (3, 2, 100). everget'in GitHub deposundaki Pine koduyla (Stochastic Connors RSI içindeki CRSI) doğrulandı. |
 | EMA 100 | eklendi | — | Standart. |
 | RSI 7 (çift RSI) | eklendi | — | Standart; ikinci RSI 14 ile kesişim. |
 | EMA 50 / EMA 200 | mevcut | — | 7.3 kütüphanesinde vardı. |
@@ -81,7 +81,7 @@ Kanalda 1079 video; herkese açık sayfalardan 774 video kataloglandı, 628 vide
 | Johnny's Trend Lines / Auto Trendline | elendi | OPEN-SOURCE · JonathanLeyva · 2024-05-15 | Pivot tabanlı trend çizgisi; sonradan çizilir. |
 | RSI Boom Hunter Pro, TraderXO MACD, Psignal, AAFLI, BUYSELL, Makemoney, bt x | bulunamadı | — | Herkese açık TradingView aramasında bu adlarla gösterge bulunamadı (kapalı, kaldırılmış ya da adı farklı olabilir). |
 
-OPEN-SOURCE: kod herkese açık (bu çalışmada okunmadı; formül yayımlanmış tanımdan yazıldı). Kapalı/ücretli kod kullanılmadı.
+OPEN-SOURCE: kod herkese açık. TradingView kod servisi oturum açmamış kullanıcıya kaynak vermediği için kod oradan okunmadı (aşılmadı); HalfTrend, Chandelier Exit ve Connors RSI yazarın herkese açık GitHub deposundaki Pine koduyla, Sine-Weighted MA ATR sayfadaki Pine örneğiyle doğrulandı. Diğerleri yayımlanmış tanımlardan yazıldı. Kapalı/ücretli kod kullanılmadı.
 
 ## Videolardaki stratejiler · sabit vade (dokunulmamış test, 01.09–30.11.2026)
 
@@ -291,7 +291,7 @@ Videoda: "100 işlemde 83 başarılı / 17 başarısız" (kâr al / zarar kes il
 - Dip-tepe (pivot 5/5), 5 dk: grafikte pivot mumuna çizilen sinyal sonraki mumda %81,55 (208718), canlıda ancak 5 mum sonra görülebilen aynı sinyal %49,50 (207033).
 - Heikin Ashi renk dönüşü, 5 dk: HA fiyatıyla dolum %78,63, gerçek fiyatla %49,49 (474770 sinyal).
 - Mum kapanmadan görünüp kapanışta kaybolan sinyaller: Heikin Ashi renk dönüşü %23,5 (141326 / 602412); SMA(yüksek, 10) yukarı kesişimi (SSL yön koşulu) %39,1 (83458 / 213645); EMA 50 yukarı kesişimi %36,3 (42321 / 116587).
-- Sine-Weighted MA ATR açıklamasındaki örnek kodda toplam `ağırlık × close` ile yapılıyor (close[i] değil). Ağırlıklar toplamı 1 olduğundan SWMA = kapanış, bantlar = kapanış ± ATR × çarpan olur ve `ta.crossover(close, üst bant)` hiçbir mumda gerçekleşemez (sinyal sayısı 0). NEXORA amaçlanan formülü (close[i]) kullanır. Yayımlanmış kodun kendisi okunmadığı için hangisinin çalıştığı doğrulanamadı.
+- Sine-Weighted MA ATR [InvestorUnknown]: sayfa açıklamasındaki Pine örneği ham metinden okundu. SWMA ağırlıkları sin(π·(i+1)/uzunluk), toplamı 1'e normalleştirilir ve close[i] ile toplanır; NEXORA aynı formülü kullanır (klasik SWMA'da payda uzunluk+1'dir). Örnek fonksiyon `src` girdisini kullanmayıp her zaman kapanışı alır; varsayılan kaynak kapanış olduğundan sonuç değişmez. ATR için normal ATR ya da sinüs ağırlıklı ATR seçilebiliyor; varsayılan seçim ve periyotlar sayfada yok, NEXORA normal (Wilder) ATR 14 ve SWMA 20 kullanır. 'Özel zaman dilimi' seçeneği request.security kullanır (canlıda yeniden çizer); NEXORA kullanmaz. Düzeltme: 7.4'ün ilk raporundaki 'örnek kod SWMA'yı kapanışa eşitliyor' tespiti yanlıştı; sayfanın biçimlendirilmiş metninde [i] italik etiketi sayılıp silindiği için öyle görünüyordu.
 - request.security(...) ile üst zaman dilimi değeri, o mum kapanana kadar canlıda değişir (gerçek zamanlı yeniden çizim); lookahead açıkken geçmişte geleceği görür. NEXORA üst zaman dilimi verisi kullanmaz, yalnızca kapanmış 1 / 3 / 5 dk mumlarla karar verir.
 - Open Close Cross Strategy R5 (3owzcIuylu4 videosundaki göstergelerden): yazarı herkese açık sayfasında ayrı bir "NoRepaint" sürümü yayımlayıp geriye dönük sonucun o kadar iyi olmayacağını belirtiyor. NEXORA bu göstergeyi kullanmaz.
 
