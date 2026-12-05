@@ -35,6 +35,18 @@ ADAYLAR = tuple((k, ad, aile, veri, canli, "Kripton Gezegeni (7.4)" if k in _KRI
                 for k, ad, aile, veri, canli in GOSTERGELER) + \
           tuple((k, ad, aile, veri, False, f"Standart gösterge (8.0.1) · {kaynak}") for k, ad, aile, veri, kaynak, _ in EK_GOSTERGELER)
 GOSTERGE_AD = {k: ad for k, ad, *_ in ADAYLAR}
+AILE = {k: aile for k, _, aile, *_ in ADAYLAR}
+EN_AZ_AILE = 10                      # kapanış (P1-COVERAGE): ≥ 10 BAĞIMSIZ bilgi ailesi; dolu küme sayısı bunun yerine geçmez
+
+
+def kapi_kurali(girdi, dolu, n_kume, aile):
+    """Lab ile canlının ORTAK karar kapısı (int ya da numpy dizisi kabul eder; aynı kural, aynı sabitler).
+    girdi: modele gerçekten giren ve verisi olan gösterge sayısı; dolu: verisi olan küme; aile: verisi olan bağımsız aile."""
+    return (girdi >= EN_AZ_GOSTERGE) & (dolu >= min(n_kume, EN_AZ_KUME)) & (aile >= EN_AZ_AILE)
+
+
+def model_aileleri(kumeler):
+    return sorted({AILE.get(k) for uy in kumeler for k in uy if AILE.get(k)})
 KARNE_YOLU = os.path.join(os.path.dirname(os.path.abspath(__file__)), "veri", "havuz_karne.json")
 
 
@@ -202,6 +214,8 @@ class HavuzModeli:
         self.b = float(d.get("sabit", 0.0))
         self.esik = float(d["esik"])
         self.havuz = frozenset(d.get("havuz") or ()) or None      # 8.0.1: okunan sayımı yalnız havuzdaki 100 gösterge üzerinden
+        self.aileler = model_aileleri(self.kumeler)
+        self.aile_yeterli = len(self.aileler) >= EN_AZ_AILE        # model düzeyi kabul ön şartı (v2'de zorunlu)
         assert len(self.w) == len(self.kumeler)
 
     def kume_oylari(self, v):
@@ -229,13 +243,15 @@ class HavuzModeli:
         girdi = [k for k in okunan if k in uye]                    # P1-COVERAGE: modele GERÇEKTEN giren, verisi olan göstergeler
         x = self.kume_oylari(v)
         dolu = sum(1 for xi in x if xi is not None)
-        if self.kural == "v2" and (len(girdi) < EN_AZ_GOSTERGE or dolu < min(len(x), EN_AZ_KUME)):
-            return None                                            # ABSTAIN: okuma sayısı seçili havuzdan değil model girdisinden
+        aile = len({AILE.get(k) for k in girdi if AILE.get(k)})
+        if self.kural == "v2" and not kapi_kurali(len(girdi), dolu, len(x), aile):
+            return None                                            # ABSTAIN: model girdisi + dolu küme + ≥10 bağımsız aile (lab ile aynı kural)
         p = _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x) if xi is not None))
         d = p - 0.5                                    # yön için sıfırdan kesin ayrılma + eşik (oylar boşsa p = 0,5 → yön yok)
         yon = 1 if d > 0 and d >= self.esik else -1 if d < 0 and -d >= self.esik else 0
         katki = sorted(((self.w[i] * x[i], self.kume_ad[i]) for i in range(len(x)) if x[i]), key=lambda z: -abs(z[0]))
-        return dict(yon=yon, p=round(p, 4), okunan=len(okunan), model_girdi=len(girdi), kume_dolu=dolu, model_hash=self.hash,
+        return dict(yon=yon, p=round(p, 4), okunan=len(okunan), model_girdi=len(girdi), kume_dolu=dolu, bagimsiz_aile=aile,
+                    model_hash=self.hash,
                     skor_olasilik_degil=True, oylar={k: v[k] for k in okunan},
                     katki=[dict(kume=a, katki=round(c, 4)) for c, a in katki[:6]],
                     kullanilan=tuple(k for k in okunan if any(k in uy for uy in self.kumeler)))
@@ -254,7 +270,9 @@ def modeller(karne, grup, hepsi=False):
     out = {}
     for h in ((karne or {}).get("gruplar", {}).get(grup) or {}).get("hucreler", []):
         if (hepsi or h.get("durum") in ("golge", "onay")) and h.get("model"):
-            out[int(h["tf"])] = HavuzModeli(h["model"])
+            m = HavuzModeli(h["model"])
+            if m.kural == "v2" and not m.aile_yeterli and not hepsi: continue   # < 10 bağımsız aile: araştırma, gölgeye girmez
+            out[int(h["tf"])] = m
     return out
 
 

@@ -66,7 +66,9 @@ SEMA_V8 = """
 CREATE TABLE IF NOT EXISTS sm_kanit(model_hash TEXT, sozlesme TEXT, tf INTEGER, kazandi INTEGER DEFAULT 0, kaybetti INTEGER DEFAULT 0,
   berabere INTEGER DEFAULT 0, gecersiz INTEGER DEFAULT 0, ilk_ts REAL, son_ts REAL, PRIMARY KEY(model_hash, sozlesme, tf));
 """
-V8_KAPI = os.getenv("SCALP_V8_KAPI", "1") != "0"       # aktif izin için v8 kanıtı (model hash + sözleşme + manuel onay)
+# Kapanış: SCALP_V8_KAPI=0 artık v8 korumasını ATLATMAZ (eski geçiş yolu kapatıldı). Değişken yalnız uyarı için okunur.
+V8_KAPI = True
+V8_KAPI_ORTAM = os.getenv("SCALP_V8_KAPI", "1")      # "0" verilse de kapı açık kalır; durum ekranında uyarı olarak gösterilir
 
 
 def basabas(tf):
@@ -285,13 +287,12 @@ class Master:
         k, n = self.golge_istat(strateji, tf)
         if n < max(1, CANLI_TEYIT_N): return False, f"canlı gölge teyidi bekleniyor ({n}/{CANLI_TEYIT_N})"
         if k / n < basabas(tf): return False, "canlı gölgede başa başın altında"
-        if V8_KAPI: return self._v8_izin(strateji, tf, h)
-        return True, None
+        return self._v8_izin(strateji, tf, h)                       # bypass yok (SCALP_V8_KAPI=0 dahil)
 
     def _kimlik(self, strateji, tf):
         """Gölge işlem satırının model kimliği: (model_hash, gölge sözleşme hash'i) — yalnız İndikatör Havuzu modeli için."""
         if strateji != HAVUZ or tf not in self.havuz: return None, None
-        return self.havuz[tf].hash, SOZ.GOLGE_SOZLESMESI["scalping"].hash()
+        return self.havuz[tf].hash, SOZ.sc_golge(ODEME[tf]).hash()   # P1-VERSION: gerçek ödeme oranı gölge kimliğine bağlı
 
     def v8_kanit(self, model_hash, sozlesme, tf):
         r = self.db.execute("SELECT kazandi, kaybetti FROM sm_kanit WHERE model_hash=? AND sozlesme=? AND tf=?",
@@ -305,7 +306,7 @@ class Master:
         if not mh: return False, "8.0.1 karne hücresi: model hash / ürün sözleşmesi yok → v8 kanıtı değil (manuel v8 onayı gerekir)"
         if strateji != HAVUZ or tf not in self.havuz: return False, "v8 kanıt kaydı yalnız İndikatör Havuzu modeli için tutulur"
         if self.havuz[tf].hash != mh: return False, "karnedeki model hash'i ile yüklü model farklı"
-        golge = SOZ.GOLGE_SOZLESMESI["scalping"]
+        golge = SOZ.sc_golge(ODEME[tf])                              # etkin ödeme oranıyla hash (oran değişirse kanıt sıfırdan)
         if (h.get("model") or {}).get("sozlesme") != golge.hash():
             return False, f"lab ve gölge ürün sözleşmesi farklı ({SOZ.LAB_SOZLESMESI['scalping'].kod} ≠ {golge.kod}): gölge teyit sayılmaz"
         k, n = self.v8_kanit(mh, golge.hash(), tf)

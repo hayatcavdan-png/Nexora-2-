@@ -49,11 +49,14 @@ class Golge(unittest.TestCase):
         self.assertEqual([(x[0], x[1], x[2]) for x in r], [(1, None, None)])
         HG.db_ac(yol).close()                                                   # ikinci açılış idempotent
 
-    def test_v2_model_802_gostergeyle_okunur(self):
+    def test_v2_model_10_aile_yoksa_golgeye_girmez(self):
+        """Kapanış P1-COVERAGE: < 10 bağımsız aile içeren v2 model araştırmada kalır; gölge kararı üretilmez."""
+        from nexora import gosterge_havuzu as GH
         karne = karne_dict("btc", self.tf); karne["gruplar"]["btc"]["hucreler"][0]["model"].update(kural="v2", formul_surum="8.0.2")
+        self.assertEqual(GH.modeller(karne, "btc"), {})
         db = HG.db_ac(":memory:")
         self._tur(db, self.seri, self.now, karne)
-        self.assertEqual({r[0] for r in db.execute("SELECT formul FROM hv_btc")}, {"8.0.2"})
+        self.assertEqual({r[0] for r in db.execute("SELECT formul FROM hv_btc")}, {None})
 
 
 if __name__ == "__main__":

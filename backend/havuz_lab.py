@@ -360,6 +360,26 @@ def lojistik(X, y, l2=10.0, tekrar=12):
     return w
 
 
+def kapi_maskesi(V, kumeler, aile_zorunlu=None):
+    """P1-COVERAGE/ARTIFACT: canlı HavuzModeli.karar (v2) ile AYNI kapı — gosterge_havuzu.kapi_kurali. V'de EKSIK = veri yok.
+    Satır başına: modele giren ve verisi olan gösterge, dolu küme, verisi olan bağımsız aile sayısı."""
+    uye = sorted({k for uy in kumeler for k in uy})
+    if not uye: return np.zeros(len(V), bool)
+    var = V[:, [H.YON_I[k] for k in uye]] != EKSIK
+    girdi = var.sum(axis=1)
+    dolu = np.zeros(len(V), np.int16)
+    for uy in kumeler:
+        dolu += (V[:, [H.YON_I[k] for k in uy]] != EKSIK).any(axis=1)
+    aileler = sorted({H.AILE[k] for k in uye})
+    aile = np.zeros(len(V), np.int16)
+    for a in aileler:
+        aile += var[:, [i for i, k in enumerate(uye) if H.AILE[k] == a]].any(axis=1)
+    if aile_zorunlu is None: aile_zorunlu = len(aileler) >= H.EN_AZ_AILE
+    if not aile_zorunlu:                             # model zaten < 10 aile: canlıya/gölgeye YÜKLENMEZ (modeller()); lab yalnız
+        aile = np.full(len(V), H.EN_AZ_AILE, np.int16)   # araştırma ölçümü için aile terimi dışında aynı kapıyı uygular
+    return np.asarray(H.kapi_kurali(girdi, dolu, len(kumeler), aile), bool)
+
+
 def yonler(w, X, esik):
     p = 1 / (1 + np.exp(-np.clip(w[0] + X.astype(np.float64) @ w[1:], -30, 30)))
     d = p - 0.5                                      # canlı HavuzModeli.karar ile aynı kural
@@ -500,12 +520,25 @@ def _bagimli(olcut, o, t):
     return dict({k: (round(v, 6) if isinstance(v, float) else v) for k, v in ci.items()}, gecti=ok, neden=neden, zaman=len(u))
 
 
+def _taban(olcut, y, ret, mal, coin, T, adim, d, s):
+    """Temel politikalar (işlemsizlik / hep uzun / eğitimdeki çoğunluk yönü) aynı ölçütle — model bunları geçmeli."""
+    out = {}
+    for m, ad in ((d, "dogrulama"), (s, "test")):
+        n = int(m.sum()); sifir = np.zeros(n, np.int8); bir = np.ones(n, np.int8)
+        o0 = olc(olcut, sifir, y[m], ret[m], mal, coin[m], T[m], adim); o1 = olc(olcut, bir, y[m], ret[m], mal, coin[m], T[m], adim)
+        k = "ev" if olcut == "ikili" else "ort"
+        out[ad] = dict(islemsiz=o0.get(k), hep_uzun=o1.get(k))
+    return out
+
+
 def hucre(klasor, grup, tf, havuz=None):
     G = GRUPLAR[grup]; olcut = G["olcut"]; mal = MALIYET_PCT.get(grup, 0.0)
     a = yukle(klasor, grup, tf, havuz, eksik_koru=(KURAL == "v2"))
     e, d, s = maskeler(a["t"], G["bolme"], VADE[tf])
     kapali = _kapali_donemler() if KURAL == "v2" else []
-    if kapali: e &= _acik_maske(a["t"], kapali, grup)   # kullanılmış dış dönemler eğitime/optimizasyona GİRMEZ
+    if kapali:                                       # kullanılmış dış dönemler eğitime/optimizasyona GİRMEZ: karar anı VE etiketin
+        e &= _acik_maske(a["t"], kapali, grup)       # bilindiği an (label_available_at = T + vade + 60 sn) kapalı dönem dışında
+        e &= _acik_maske(a["t"] + VADE[tf] + 60, kapali, grup)
     dis_kullanildi = bool(kapali) and not (_acik_maske(a["t"][d | s], kapali, grup)).all()
     adim = 3600 if grup == "hl" else tf
     V, y, ret, T = a["v"], a["y"], a["ret"], a["t"]
@@ -520,6 +553,7 @@ def hucre(klasor, grup, tf, havuz=None):
     if not kumeler:
         return dict(tf=tf, vade_sn=VADE[tf], durum="elendi", neden="eğitimde bilgi taşıyan gösterge yok", gostergeler=tek, okunan_ort=None)
     X = kume_matrisi(V, kumeler)
+    KM = kapi_maskesi(V, kumeler) if KURAL == "v2" else np.ones(len(V), bool)   # lab = canlı kapı (ABSTAIN satırı işlem değil)
     en_az = 500 if olcut == "ikili" else 200
 
     def _w(ix):
@@ -532,9 +566,17 @@ def hucre(klasor, grup, tf, havuz=None):
     if KURAL == "v2":                                # P1-OVERFIT: eşik iç kronolojik katların katdışı ortancasıyla seçilir
         puan = {es: [] for es in ESIK_SECENEK}; kat = 0
         for tr, va in _ic_katlar(T[egi], IC_KAT, VADE[tf], AMBARGO if G["bolme"] == "kisa" else 0):
-            kat += 1; wk = _w(egi[tr]); vi = egi[va]
+            kat += 1; ti = egi[tr]; vi = egi[va]
+            # P1-OVERFIT: eleme + kümeleme + ağırlık HER iç katın kendi eğitiminde yeniden yapılır (katdışı satır seçime girmez)
+            tk = tek_gosterge(V[ti], y[ti], havuz)
+            bk = {r["kod"]: abs(r["deger"] - 50) if r["deger"] is not None else 0 for r in tk}
+            kk = kumele(V0[ti], [r["kod"] for r in tk if not r["elendi"] and r["kod"] not in CANLI_YOK.get(grup, ())], bk)
+            if not kk: continue
+            Xk = kume_matrisi(V, kk); KMk = kapi_maskesi(V, kk)
+            jj = ti[y[ti] != 0]
+            wk = lojistik(Xk[jj], (y[jj] > 0).astype(np.float64)); wk = np.array([KAL.nicemle(x) for x in wk])
             for es in ESIK_SECENEK:
-                yon, _ = yonler(wk, X[vi], es)
+                yon, _ = yonler(wk, Xk[vi], es); yon = np.where(KMk[vi], yon, 0).astype(np.int8)
                 o = olc(olcut, yon, y[vi], ret[vi], mal, a["coin"][vi], T[vi], adim)
                 if o["n"] >= max(50, en_az // (IC_KAT + 1)): puan[es].append(o["ci_alt"] if olcut == "ikili" else o["alt"])
         aday = {es: sorted(p)[len(p) // 2] for es, p in puan.items() if kat and len(p) == kat}
@@ -556,6 +598,7 @@ def hucre(klasor, grup, tf, havuz=None):
         esik = en_iyi[1]
     yon_t, p_t = yonler(w, X, esik)
     v2 = KURAL == "v2"
+    if v2: yon_t = np.where(KM, yon_t, 0).astype(np.int8)            # ortak kapı: lab kararı = canlı karar
     egitim, dogrulama, test = (olc(olcut, yon_t[m], y[m], ret[m], mal, a["coin"][m], *((T[m], adim) if v2 else (None, None)))
                                for m in (e, d, s))
     aylik = []
@@ -580,7 +623,7 @@ def hucre(klasor, grup, tf, havuz=None):
     if v2:
         model.update(kural=KURAL, formul_surum=FORMUL, sozlesme=SOZ.LAB_SOZLESMESI[grup].hash())
         geri = json.loads(json.dumps(model))                         # P1-ARTIFACT: serileştir → geri yükle → aynı kararlar
-        wg = np.array([geri["sabit"]] + geri["agirlik"]); yg, _ = yonler(wg, X[s], geri["esik"])
+        wg = np.array([geri["sabit"]] + geri["agirlik"]); yg, _ = yonler(wg, X[s], geri["esik"]); yg = np.where(KM[s], yg, 0)
         pm = d & (y != 0)                                            # P1-EV: skor ≠ olasılık; doğrulamada kalibrasyon
         pp, yv = p_t[pm].astype(float).tolist(), (y[pm] > 0).astype(int).tolist()
         q = float(np.mean(yv)) if yv else 0.5
@@ -590,7 +633,11 @@ def hucre(klasor, grup, tf, havuz=None):
                   kalibrasyon=dict(brier=KAL.brier(pp, yv), log_loss=KAL.log_loss(pp, yv), ece=ece,
                                    brier_taban=KAL.brier([q] * len(yv), yv), olasilik_iddiasi=False),
                   bagimli=dict(dogrulama=_bagimli(olcut, dogrulama, T[d]), test=_bagimli(olcut, test, T[s])),
-                  dis_donem_kullanildi=dis_kullanildi, ic_kat=IC_KAT, kapali_donem=len(kapali))
+                  dis_donem_kullanildi=dis_kullanildi, ic_kat=IC_KAT, kapali_donem=len(kapali),
+                  kapi=dict(abstain_test=int((~KM[s]).sum()), aile=H.model_aileleri(kumeler), en_az_aile=H.EN_AZ_AILE,
+                            aile_yeterli=len(H.model_aileleri(kumeler)) >= H.EN_AZ_AILE,
+                            not_="aile yetersizse ölçüm yalnız araştırma kapısıyla (aile terimi hariç); model gölgeye yüklenmez"),
+                  taban=_taban(olcut, y, ret, mal, a["coin"], T, adim, d, s))
     return dict(tf=tf, vade_sn=VADE[tf], olcut=olcut, maliyet_pct=mal, model=model, v8=v8,
                 kumeler=kume_satir, gostergeler=tek, egitim=egitim, dogrulama=dogrulama, test=test, aylik=aylik,
                 okunan_ort=round(float(a["ok"][s].mean()), 1) if s.any() else None, okunan_min=int(a["ok"][s].min()) if s.any() else None,
@@ -620,7 +667,11 @@ def egit(klasor, karne_yolu, rapor_yolu):
     # doğrulama: tek yönlü p, bütün hücreler üzerinden Holm
     aday = [h for h in hucreler if "dogrulama" in h]
     aile_m = sum(len(G["tfler"]) for G in GRUPLAR.values())          # önceden kayıtlı aile boyu (hücre sayısı)
-    pler = [h["dogrulama"]["p_basabas" if h["olcut"] == "ikili" else "p"] for h in aday]
+    def _p(h):                                                       # P0-4: v2'de Holm girdisi BLOK bootstrap p (klasik p değil)
+        b = ((h.get("v8") or {}).get("bagimli") or {}).get("dogrulama") or {}
+        if KURAL == "v2": return 1.0 if b.get("p_tek") is None else max(float(b["p_tek"]), 1.0 / max(1, b.get("B") or 1000))
+        return h["dogrulama"]["p_basabas" if h["olcut"] == "ikili" else "p"]
+    pler = [_p(h) for h in aday]
     ph = (IST.holm(pler, m=aile_m) if KURAL == "v2" else holm(pler)) if aday else []
     for h, p in zip(aday, ph):
         h["dogrulama"]["p_holm"] = p
@@ -629,6 +680,10 @@ def egit(klasor, karne_yolu, rapor_yolu):
         v8 = h.get("v8")
         if v8 and v8.get("dis_donem_kullanildi"):                     # P1-OVERFIT: daha önce kullanılmış dış dönem → kabul yok
             h["durum"], h["neden"] = "karantina", "doğrulama/test dönemi daha önce kullanılmış (tarih defteri); yeni temiz dış dönem gerekir"
+            continue
+        if v8 and not v8["kapi"]["aile_yeterli"]:                    # P1-COVERAGE: < 10 bağımsız aile → onay/gölge yok
+            h["durum"], h["neden"] = "arastirma", (f"model yalnız {len(v8['kapi']['aile'])} bağımsız aile içeriyor "
+                                                   f"(en az {H.EN_AZ_AILE}); şart düşürülmedi")
             continue
         if v8 and v8["artefakt"]["farkli"]:
             h["durum"], h["neden"] = "karantina", "serileştirilmiş model aynı kararları üretmiyor (artefakt paritesi)"
