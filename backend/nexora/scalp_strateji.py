@@ -44,6 +44,11 @@ for _k, _d in KR.KRIPTON_STRATEJILER.items():
 # Ters yön hipotezleri: backtestte momentum türü uzmanlar 1–5 dk vadede başa başın çok altında kaldı (kısa vadede ortalamaya dönüş).
 # Ters yön test verisi görüldükten sonra tanımlandığı için backtestle onaylanamaz; canlıda YALNIZCA gölge hesapta yeni veriyle ölçülür.
 TERS = ("trend", "momentum", "kirilim", "hacim")
+# 8.0 İndikatör Havuzu: karnede modeli olan vadelerde bütün göstergeleri okuyup küme oylarıyla karar verir (gosterge_havuzu).
+HAVUZ = "havuz"
+STRATEJI_AD[HAVUZ] = "İndikatör Havuzu"
+STRATEJI_ACIKLAMA[HAVUZ] = ("Havuzdaki 44 göstergenin yön oyu okunur (en az 10); aynı bilgiyi veren göstergeler tek küme oyu kullanır; "
+                            "küme ağırlıkları ve eşik laboratuvarda eğitim verisiyle belirlenir (havuz_lab.py)")
 
 
 def strateji_ad(s):
@@ -253,7 +258,20 @@ def yz(model, x):
     return None
 
 
-def degerlendir(g, o, model=None, kombolar=(), av=None):
+def havuz_sinyali(model, g):
+    """İndikatör Havuzu kararı → Sinyal (yön verilmediyse ya da 10'dan az gösterge okunduysa None). Güç: modelin olasılık
+    payı (|p − 0,5| × 2); kazanma olasılığı DEĞİLDİR (o, karnenin örneklem dışı oranıdır)."""
+    if model is None: return None
+    k = model.karar(g)
+    if not k or not k["yon"]: return None
+    yon = k["yon"]
+    katki = ", ".join(f"{x['kume']} {x['katki']:+.2f}" for x in k["katki"][:3])
+    return Sinyal(yon, round(min(1.0, abs(k["p"] - 0.5) * 2), 3),
+                  f"İndikatör Havuzu: {k['okunan']} gösterge okundu, {len(model.kumeler)} küme oyu; model olasılığı %{100 * k['p']:.1f} "
+                  f"→ {'YUKARI' if yon > 0 else 'AŞAĞI'} (en büyük katkı: {katki})", k["kullanilan"])
+
+
+def degerlendir(g, o, model=None, kombolar=(), av=None, havuz=None):
     """Bütün uzmanlar: {strateji: Sinyal | None}, bileşenler, AI özellik vektörü ve atomlar.
     kombolar: bu vade için laboratuvarda seçilmiş atom kombinasyonları ("kk:..." kodları); yalnızca gölgede ölçülür, karnede onay
     almadan aktif işlem açmaz (Master.aktif_izin)."""
@@ -267,4 +285,5 @@ def degerlendir(g, o, model=None, kombolar=(), av=None):
     for kod in kombolar:
         olay, suz = KR.kombo_coz(kod)
         oylar[kod] = _kombo_sinyal(av, olay, suz, "Kombinasyon")
+    if havuz is not None: oylar[HAVUZ] = havuz_sinyali(havuz, g)        # 8.0: yalnızca karnede modeli olan vadelerde
     return oylar, b, x, av

@@ -1,0 +1,90 @@
+"""8.0 İndikatör Havuzu ekranı (/havuz, yalnız kurucu). Karne (havuz_lab.py) + canlı gölge ölçümleri. Örnek veri YOK:
+karne ya da ölçüm yoksa ilgili alan boş döner ve uygulama "—" / "Veri alınamadı" gösterir."""
+import os, sqlite3, time
+
+from nexora import gosterge_havuzu as GH, havuz_golge as HG
+from nexora.gosterge_havuzu import GOSTERGE_AD
+
+DURUM_AD = dict(onay="Onaylı", golge="Gölgede ölçülüyor", elendi="Elendi")
+
+
+def _vade_ad(sn):
+    sn = int(sn)
+    return f"{sn // 60} dk" if sn < 3600 else f"{sn // 3600} saat" if sn < 86400 else f"{sn // 86400} gün"
+
+
+def _ozet_olcum(o, olcut):
+    if not o: return None
+    if olcut == "ikili":
+        return dict(n=o.get("n"), oran=o.get("oran"), ci_alt=o.get("ci_alt"), ev=o.get("ev"))
+    return dict(n=o.get("n"), donem=o.get("donem"), ort=o.get("ort"), alt=o.get("alt"), isabet=o.get("isabet"), degisim=o.get("degisim"))
+
+
+def _hucre(h):
+    olcut = h.get("olcut")
+    return dict(tf=h["tf"], vade_sn=h["vade_sn"], ad=f"{_vade_ad(h['tf'])} mum → {_vade_ad(h['vade_sn'])}", durum=h.get("durum"),
+                durum_ad=DURUM_AD.get(h.get("durum"), h.get("durum")), neden=h.get("neden"), olcut=olcut,
+                esik=(h.get("model") or {}).get("esik"), okunan_ort=h.get("okunan_ort"), okunan_min=h.get("okunan_min"),
+                aylik_olumlu=h.get("aylik_olumlu"), donem=h.get("donem"),
+                kumeler=[dict(ad=k["ad"], agirlik=k["agirlik"], uyeler=[GOSTERGE_AD.get(u, u) for u in k["uyeler"]])
+                         for k in sorted(h.get("kumeler") or [], key=lambda x: -abs(x["agirlik"]))],
+                elenen=sum(1 for r in h.get("gostergeler") or [] if r.get("elendi")),
+                egitim=_ozet_olcum(h.get("egitim"), olcut), dogrulama=dict(_ozet_olcum(h.get("dogrulama"), olcut) or {},
+                                                                            p_holm=(h.get("dogrulama") or {}).get("p_holm")) if h.get("dogrulama") else None,
+                test=_ozet_olcum(h.get("test"), olcut))
+
+
+def scalp_canli(yol=None):
+    """Scalping'de 'havuz' stratejisinin canlı gölge sonuçları (Master'ın özet sayaçları; ayrıntı tablosu taranmaz)."""
+    yol = yol or os.getenv("SCALP_MASTER_DB", "nexora_scalp_master.db")
+    if not os.path.exists(yol): return None
+    db = sqlite3.connect(f"file:{yol}?mode=ro", uri=True, timeout=10)
+    try:
+        rows = db.execute("SELECT tf, kazandi, kaybetti FROM sm_ozet WHERE hesap='golge' AND strateji='havuz'").fetchall()
+    except sqlite3.Error:
+        return None
+    finally:
+        db.close()
+    return [dict(tf=tf, ad=_vade_ad(tf), kazandi=k, kaybetti=l, n=k + l, oran=round(100 * k / (k + l), 2) if k + l else None)
+            for tf, k, l in sorted(rows)]
+
+
+def ekran(now=None, karne=None, havuz_db=None, scalp_db=None):
+    now = now or time.time()
+    karne = GH.karne_yukle() if karne is None else karne
+    gruplar = []
+    lab = {}                                          # gösterge → [{grup, vade, isabet, elendi, küme, ağırlık}]
+    for kod, G in ((karne or {}).get("gruplar") or {}).items():
+        hs = G.get("hucreler") or []
+        gruplar.append(dict(kod=kod, ad=G.get("ad"), aciklama=G.get("aciklama"), olcut=G.get("olcut"), hucreler=[_hucre(h) for h in hs]))
+        for h in hs:
+            for r in h.get("gostergeler") or []:
+                lab.setdefault(r["kod"], []).append(dict(grup=G.get("ad"), grup_kod=kod, hucre_durum=h.get("durum"), vade=_vade_ad(h["tf"]), isabet=r.get("deger"), n=r.get("n"),
+                                                         elendi=bool(r.get("elendi")), neden=r.get("neden"), kume=r.get("kume"),
+                                                         agirlik=r.get("agirlik")))
+    kart = []
+    for k in GH.kartlar(karne):
+        L = lab.get(k["kod"]) or []
+        kart.append(dict(k, lab=L, kullanilan_hucre=sum(1 for x in L if not x["elendi"] and x["kume"]), elenen_hucre=sum(1 for x in L if x["elendi"])))
+    golge = HG.ozet(havuz_db, now)
+    sayac = {d: sum(1 for G in gruplar for h in G["hucreler"] if h["durum"] == d) for d in DURUM_AD}
+    secilen, _ = GH.secim(karne)
+    sec = (karne or {}).get("secim") or {}
+    return dict(surum="8.0.1", mod="PAPER", karne_var=bool(karne), karne_uretim=(karne or {}).get("uretim"),
+                en_az_gosterge=GH.EN_AZ_GOSTERGE, gosterge_sayisi=len(kart), yon_oyu=len(GH.YON_SIRA), hucre_sayac=sayac,
+                havuz_boyu=GH.HAVUZ_BOYU, aday_sayisi=len(GH.YON_SIRA), secilen_sayisi=None if secilen is None else len(secilen),
+                secim=dict(yontem=sec.get("yontem"), donem=sec.get("donem")) if secilen else None,
+                kartlar=kart, gruplar=gruplar,
+                canli=dict(scalping=scalp_canli(scalp_db), btc=golge.get("btc"), hl=golge.get("hl"), servis_var=golge.get("var"),
+                           nabiz=golge.get("nabiz"), veri_yasi_sn=golge.get("veri_yasi_sn"), son_hata=golge.get("son_hata")),
+                kurallar=[
+                    f"Havuz: {len(GH.YON_SIRA)} aday gösterge yalnız EĞİTİM verisiyle sıralanır; en iyi {GH.HAVUZ_BOYU} tanesi havuza "
+                    "girer. Eğitimde oyu aynı olan iki gösterge (kopya) tek sayılır. Doğrulama ve test dönemleri seçime girmez; "
+                    "seçimden sonra sınanır.",
+                    f"Her kararda havuzdaki göstergelerden en az {GH.EN_AZ_GOSTERGE} tanesinin verisi okunur; daha azsa karar verilmez.",
+                    "Aynı bilgiyi veren göstergeler (eğitim verisinde oy korelasyonu ≥ 0,6) tek küme oyu kullanır; bağımsız teyit gibi sayılmaz.",
+                    "Tek başına bilgi taşımayan gösterge elenir. Küme ağırlıkları ve eşik yalnız eğitim verisiyle belirlenir; eksi ağırlık ters yön demektir.",
+                    "Onay: doğrulamada Holm düzeltmeli anlamlılık + dokunulmamış testte alt sınır eşiği + test aylarının en az %60'ı olumlu.",
+                    "Scalping: onaylı hücre ve canlı gölgede ≥ 100 işlemlik teyit olmadan aktif PAPER işlem açılmaz.",
+                    "BTC ve Hyperliquid: havuz yalnızca gölgede ölçülür (laboratuvarda elenen hücre de canlıda ölçülmeye devam eder); "
+                    "o grupların motor kararları değişmez. Gerçek para yok."])

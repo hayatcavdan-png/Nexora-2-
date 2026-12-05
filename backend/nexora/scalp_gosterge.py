@@ -13,6 +13,7 @@ Kurallar:
 import bisect, math
 from collections import deque
 
+from nexora.havuz_ek import EkGostergeler
 from nexora.scalp_kripton import KRIPTON_GOSTERGELER, KRIPTON_OZET, KriptonGostergeleri
 
 AILELER = dict(
@@ -158,6 +159,7 @@ class Gostergeler:
         self.once = None
         self.g = None
         self.kr = KriptonGostergeleri()
+        self.ek = EkGostergeler()
 
     # ------------------------------------------------------------------ ana güncelleme
     def ekle(self, mum, obi=None):
@@ -358,6 +360,7 @@ class Gostergeler:
                 self.piv_tepe.append(orta); g["yeni_tepe"] = True
         g["piv_dip"] = tuple(self.piv_dip); g["piv_tepe"] = tuple(self.piv_tepe)
         self.kr.ekle(mum, g)                                   # 7.4 Kripton göstergeleri (aynı kapanmış mum, geleceği görmez)
+        self.ek.ekle(mum, g)                                   # 8.0.1 havuz ek göstergeleri (77; x_ önekli; aynı kural)
         self.onceki_c, self.onceki_h, self.onceki_l = c, h, l
         self.once, self.g = once, g
         return g

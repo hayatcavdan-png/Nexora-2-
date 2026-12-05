@@ -44,7 +44,7 @@ private val ANA_SEKMELER = setOf("ana", "cuzdanlar", "islemler", "profil")
 private val YONETICI = setOf("yonetici", "karne", "kesfet", "portfoy", "bot", "sistem", "hl", "rapor", "yol", "hazir", "takip")
 private val ALT_EKRAN = mapOf("baglanti" to "Bağlantı Testi", "rapor" to "Günlük Rapor", "yol" to "Yol Haritası", "takip" to "Takip Edilen Cüzdanlar", "uye" to "Hesabım", "hazir" to "Hazırlık Karnesi",
                                     "hl" to "Hyperliquid Takibi", "hlana" to "Hyperliquid", "sistem" to "Sistem Sağlığı", "ayarlar" to "Ayarlar",
-                                    "btc" to "BTC Motoru")
+                                    "btc" to "BTC Motoru", "ihavuz" to "İndikatör Havuzu")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -232,7 +232,7 @@ fun App() {
         }
     }
     // 7.0 Aurora: tek arayüz; kurucunun yönetim ekranları "Yönetim" (panel) altında
-    val yonetimAlt = setOf("bot", "kesfet", "sistem", "uyeler", "yol", "raporlar", "karne", "portfoy", "hazir", "takip", "hl", "hlana", "btc", "rapor", "yonetici")
+    val yonetimAlt = setOf("bot", "kesfet", "sistem", "uyeler", "yol", "raporlar", "karne", "portfoy", "hazir", "takip", "hl", "hlana", "btc", "rapor", "yonetici", "ihavuz")
     fun ust(e: String) = when {
         e.startsWith("grup_") -> "gruplar"
         v.kurucu && e in yonetimAlt -> "panel"
@@ -249,6 +249,9 @@ fun App() {
     val asistanD = rememberUc(url, key, "/asistan", 300_000, v.bagli && (uyeAnaEkran || ekran == "ai"))
     val uyelerD = rememberUc(url, key, "/uyeler", 60_000, v.bagli && v.kurucu && ekran == "uyeler")
     val hlAdayD = rememberUc(url, key, "/hl/aday", 60_000, v.bagli && v.kurucu && ekran == "grup_hl")      // 6.0.1
+    // 8.0 İndikatör Havuzu: tam ekran ya da Scalping / BTC / Hyperliquid grup sekmesi açıkken (yalnız kurucu)
+    val havuzD = rememberUc(url, key, "/havuz", 60_000, v.bagli && v.kurucu &&
+                            (ekran == "ihavuz" || (ekran in setOf("grup_scalp", "grup_btc", "grup_hl") && grupSekme == "ihavuz")))
     var hlKomut by remember { mutableStateOf<HlKomut?>(null) }
     fun hlKadroKomut(k: HlKomut) = scope.launch {
         val r = komutGonder(url, key, "/hl/kadro", JSONObject().put("wallet", k.wallet).put("kopya", k.kopya))
@@ -308,7 +311,7 @@ fun App() {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (ekran in ALT_EKRAN) item(key = "alt_bas") {
-                    SayfaBasligi(ALT_EKRAN[ekran]!!, when (ekran) { "takip" -> "Analiz ve takip durumu"; "uye" -> "Giriş, güvenlik ve bağlantılar"; "hazir" -> "Gerçek paraya geçiş ölçütleri"; "hl" -> "Trader Laboratuvarı · DNA, gölge yarış, sosyal nabız"; "hlana" -> "Trader Laboratuvarı · paper kopya"; "btc" -> "Rejim motoru · paper"; "sistem" -> "Servisler, sürüm ve canlı tutarlılık"; "ayarlar" -> "Bildirimler, kilit, görünüm, sunucu"; else -> "NEXORA" }, geri = { ekran = ust(ekran) })
+                    SayfaBasligi(ALT_EKRAN[ekran]!!, when (ekran) { "takip" -> "Analiz ve takip durumu"; "uye" -> "Giriş, güvenlik ve bağlantılar"; "hazir" -> "Gerçek paraya geçiş ölçütleri"; "hl" -> "Trader Laboratuvarı · DNA, gölge yarış, sosyal nabız"; "hlana" -> "Trader Laboratuvarı · paper kopya"; "btc" -> "Rejim motoru · paper"; "ihavuz" -> "8.0.1 · en iyi 100 gösterge · Scalping, BTC, Hyperliquid"; "sistem" -> "Servisler, sürüm ve canlı tutarlılık"; "ayarlar" -> "Bildirimler, kilit, görünüm, sunucu"; else -> "NEXORA" }, geri = { ekran = ust(ekran) })
                 }
                 val bagliDegil = !v.bagli && v.guncelleme == 0.0
                 if (v.hata.isNotEmpty() && !(bagliDegil && ekran == "ana") && ekran != "baglanti") item(key = "hata") {
@@ -343,7 +346,8 @@ fun App() {
                         val g = Grup.bul(ekran.removePrefix("grup_")) ?: Grup.SOL
                         val sekme = if (grupSekmeleri(g, v.kurucu).any { it.first == grupSekme }) grupSekme else "genel"
                         grupDetayAurora(g, grupD, v.kurucu, sekme, { grupSekme = it }, { ekran = "gruplar" }, { bekleyen = it },
-                            if (g == Grup.HL && v.kurucu) ({ item(key = "gd_hl_aday") { HlAdayKarti(hlAdayD) { hlKomut = it } } }) else null) {
+                            if (g == Grup.HL && v.kurucu) ({ item(key = "gd_hl_aday") { HlAdayKarti(hlAdayD) { hlKomut = it } } }) else null,
+                            havuz = if (v.kurucu) havuzD else null, havuzAc = { ekran = "ihavuz" }) {
                             when (g) {
                                 Grup.SOL -> item(key = "gd_sol_ek") {
                                     NeonDugme(if (v.kurucu) "Risk ve bot ayarları ›" else "Bot ve hesap ayarları ›", Nx.Lila, Modifier.fillMaxWidth(), Ik.DISLI) {
@@ -374,6 +378,7 @@ fun App() {
                     "islemler" -> uyeIslemler(v, islemFiltre) { islemFiltre = it }
                     "profil" -> uyeProfil(v, url, key) { ekran = it }
                     "btc" -> if (v.kurucu) item(key = "btc") { BtcDetayEkrani(url, key) } else item(key = "btc_yok") { BilgiKutusu("BTC motoru yalnızca kurucuya açık.") }
+                    "ihavuz" -> if (v.kurucu) indikatorHavuzu(havuzD) else item(key = "ih_uye") { BilgiKutusu(KURUCU_NOTU) }    // 8.0
                     "uye" -> item(key = "uye") { UyeEkrani(url, key, sp, v.kurucu) { cekYenile() } }
                     "ayarlar" -> {
                         item(key = "ayarlar") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

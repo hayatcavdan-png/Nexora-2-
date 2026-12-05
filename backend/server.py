@@ -77,7 +77,7 @@ KEY = os.getenv("NEXORA_API_KEY", "").strip()
 # Telefonda yalnızca bu cihazdan erişilir. Sunucuda (N13) özel ağ adresi verilir: NEXORA_HOST=100.x.y.z
 # 22.11: yenileme yavaşlığı. Tüm işlem geçmişini okuyan raporlar (her redle büyüyen tablo) her çekişte baştan hesaplanıyordu.
 # Bunlar kısa süre önbellekte tutulur; portföy, işlemler, durum ve bildirimler önbelleksizdir (anlık).
-ONBELLEK_SN = {"/rapor": 60, "/kanit": 60, "/hazirlik": 60, "/defter": 30, "/tutarlilik": 60,
+ONBELLEK_SN = {"/havuz": 60, "/rapor": 60, "/kanit": 60, "/hazirlik": 60, "/defter": 30, "/tutarlilik": 60,
                "/sistem": 15, "/hl": 30, "/strateji": 30, "/yonlendirici": 30, "/ekosistemler": 60, "/gecmis": 30, "/asamalar": 60,
                }
 _ONB, _ONB_KILIT = {}, __import__("threading").Lock()
@@ -601,6 +601,9 @@ class H(BaseHTTPRequestHandler):
         if parts.path == "/grup":                                             # 6.0: işlem grubu detayı (solana | hl | btc)
             d = _grup_detay((parse_qs(parts.query).get("kod") or [""])[0])
             self._send(200 if d else 404, d or {"hata": "bilinmeyen grup"}); return
+        if parts.path == "/havuz":                                            # 8.0 İndikatör Havuzu (Scalping, BTC, HL; yalnız kurucu)
+            from nexora import havuz_ekran
+            self._send(200, havuz_ekran.ekran(time.time())); return
         if parts.path == "/borsa":                          # Platform 2 (borsa) paper portföyü
             from nexora import borsa_liste
             yol = os.getenv("BORSA_DB", "nexora_borsa.db")
