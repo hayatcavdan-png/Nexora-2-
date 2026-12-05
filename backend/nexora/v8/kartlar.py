@@ -23,6 +23,20 @@ VARYANT = dict(
     hafta_acilis=("hafta başı görülmese de (8.0.1)", "yalnız UTC hafta başı görüldüyse"),
     dpo=("TradingView ortalanmamış (tv_noncentered)", "değişmedi: ortalanmış klasik DPO geleceği kullanır, canlıda kullanılamaz"),
 )
+CANLI_YOK = dict(scalping={"cvd"}, hl={"cvd"})    # canlı Scalping / HL mumları Hyperliquid işlem akışından: taker alış hacmi yok
+LISANS_STANDART = ("NEXORA özgün Python uygulaması; formül yazarın/StockCharts/TradingView yerleşik belgesinde yayımlanmış tanım "
+                   "(kod kopyalanmadı)")
+LISANS_KRIPTON = ("7.4 Kripton seti: topluluk göstergesi tanımlarından uyarlanmış olabilir; özgün betik lisansı (çoğu TradingView "
+                  "topluluk betiği MPL-2.0) bu depoda DOĞRULANMADI → ticari kullanım öncesi hukuki kontrol")
+
+
+def parametreler(ad):
+    """Kart adındaki parantezden sayısal parametreler: 'Klinger (34, 55, 13)' → [34, 55, 13]."""
+    import re
+    m = re.search(r"\(([^)]*)\)", ad or "")
+    return [float(x) if "." in x else int(x) for x in re.findall(r"\d+(?:\.\d+)?", m.group(1))] if m else []
+
+
 DUZ_NOT = "8.0.2: düz (değişmeyen) pencerede bütün yön oyları 0 — sayısal gürültü sahte yön üretmez (P1-FLAT)"
 
 
@@ -54,7 +68,14 @@ def kartlar(karne=None, olc=True):
     out = []
     for kod, k in tem.items():
         v = VARYANT.get(kod)
-        out.append(dict(k, kart_surum="v8-kart-1",
+        kripton = "Kripton" in (k.get("kaynak") or "")
+        from nexora.v8 import durum as DUR
+        out.append(dict(k, kart_surum="v8-kart-2", tip=k["rol"], parametre=parametreler(k.get("ad")),
+                        lisans=LISANS_KRIPTON if kripton else LISANS_STANDART,
+                        lisans_durumu="UNVERIFIED" if kripton else "ozgun_uygulama",
+                        formul_metni=(v[1] if v else k.get("oy_kurali")),
+                        veri_uygunlugu={g: kod not in CANLI_YOK.get(g, ()) for g in ("scalping", "hl", "btc")},
+                        restart_hazir_mum=DUR.gerek(kod), restart_oturum_sn=(DUR.OTURUM_SN or {}).get(kod),
                         formul=dict(varsayilan=FORMUL_ESKI, yeni=FORMUL_YENI, degisti=bool(v) and kod != "dpo",
                                     eski_tanim=v[0] if v else None, yeni_tanim=v[1] if v else None),
                         isinma_mum={FORMUL_ESKI: i1.get(kod), FORMUL_YENI: i2.get(kod)},

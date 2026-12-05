@@ -58,7 +58,7 @@ ESIK_SECENEK = (0.0, 0.0025, 0.005, 0.01, 0.02, 0.03, 0.05, 0.08)
 KUME_KOR = 0.6
 ELEME_P = 0.01
 KOPYA_ORAN = 0.995                               # iki adayın oyu (en az biri yön verdiğinde) bütün hücrelerde ≥ %99,5 aynıysa kopya
-CANLI_YOK = dict(scalping={"cvd"}, hl={"cvd"})    # canlı Scalping / HL mumları Hyperliquid işlem akışından: taker alış hacmi yok
+from nexora.v8.kartlar import CANLI_YOK                      # canlı Scalping / HL: taker alış hacmi yok (kartlarla tek kaynak)
 EN_AZ_TEST = 200
 AY_ORAN = 0.6
 # ---- 8.0.2 (NEXORA 8 denetim kapıları) ---------------------------------------------------------------------------------------
