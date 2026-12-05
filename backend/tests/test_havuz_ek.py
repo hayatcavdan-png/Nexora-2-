@@ -247,8 +247,13 @@ class Kurallar(unittest.TestCase):
 
     def test_kart_secim_bilgisi_karneden(self):
         secilen = list(GH.YON_SIRA[:GH.HAVUZ_BOYU])
-        karne = dict(secim=dict(secilen=secilen, siralama=[dict(kod=k, sira=i + 1, puan=50.0) for i, k in enumerate(GH.YON_SIRA)]))
+        sira = [dict(kod=k, sira=i + 1, puan=50.0) for i, k in enumerate(GH.YON_SIRA)]
+        sira[-1]["kopya"] = GH.YON_SIRA[0]
+        karne = dict(secim=dict(secilen=secilen, siralama=sira, kopyalar=[dict(a=GH.YON_SIRA[0], b=GH.YON_SIRA[-1], ayni_pct=99.9)]))
         kart = {k["kod"]: k for k in GH.kartlar(karne)}
+        son = kart[GH.YON_SIRA[-1]]
+        self.assertEqual((son["kopya"], son["kopya_ad"], son["kopya_pct"]), (GH.YON_SIRA[0], GH.GOSTERGE_AD[GH.YON_SIRA[0]], 99.9))
+        self.assertIsNone(kart[GH.YON_SIRA[1]]["kopya"])
         self.assertEqual(sum(1 for k in kart.values() if k["havuzda"]), GH.HAVUZ_BOYU)
         self.assertFalse(kart[GH.YON_SIRA[-1]]["havuzda"]); self.assertIsNone(kart["adx"]["havuzda"])   # kalite oy vermez
         self.assertEqual(kart[GH.YON_SIRA[0]]["sira"], 1)
@@ -271,6 +276,25 @@ class Secim(unittest.TestCase):
         # işaret önemsiz: ters bilgi de bilgidir
         hz2 = {g: {tf: {k: -z for k, z in d.items()} for tf, d in t.items()} for g, t in hz.items()}
         self.assertEqual(L.havuz_secimi(hz2)[0], sec)
+
+    def test_kopya_aday_havuzda_iki_kez_sayilmaz(self):
+        import havuz_lab as L
+        kod = list(GH.YON_SIRA)
+        hz = {g: {tf: {k: float(len(kod) - i) for i, k in enumerate(kod)} for tf in G["tfler"]} for g, G in L.GRUPLAR.items()}
+        sec, satir = L.havuz_secimi(hz, kopya=[(kod[0], kod[1])])
+        self.assertIn(kod[0], sec); self.assertNotIn(kod[1], sec)                     # yalnız sırası yüksek olan
+        self.assertEqual(len(sec), GH.HAVUZ_BOYU); self.assertIn(kod[GH.HAVUZ_BOYU], sec)   # yerine bir sonraki aday girer
+        r1 = next(x for x in satir if x["kod"] == kod[1]); self.assertEqual(r1["kopya"], kod[0]); self.assertFalse(r1["havuzda"])
+
+    def test_kopya_olcumu_yalniz_yon_verilen_satirlarda(self):
+        import havuz_lab as L
+        rng = np.random.default_rng(0); n = 5000; K = len(GH.YON_SIRA)
+        V = rng.integers(-1, 2, size=(n, K)).astype(np.int8)
+        V[:, 1] = V[:, 0]                                                         # birebir aynı
+        V[:, 2] = 0; V[:, 3] = 0; V[:50, 2] = 1; V[:50, 3] = -1                  # çoğu zaman ikisi de 0 ama yön verince ters
+        o = L.kopya_ciftleri(V)
+        self.assertEqual(o[(0, 1)], 1.0); self.assertEqual(o[(2, 3)], 0.0); self.assertLess(o[(0, 4)], 0.6)
+        self.assertEqual(L.kopya_ciftleri(V, {(0, 1): 0.9})[(0, 1)], 0.9)         # hücreler arasında en küçüğü
 
     def test_dogrulama_ve_test_verisi_secimi_degistirmez(self):
         """Eğitim dönemi aynı, doğrulama / test dönemindeki oylar ve sonuçlar tamamen değişse de seçim aynı kalır."""

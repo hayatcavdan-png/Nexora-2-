@@ -79,7 +79,8 @@ def ekran(now=None, karne=None, havuz_db=None, scalp_db=None):
                            nabiz=golge.get("nabiz"), veri_yasi_sn=golge.get("veri_yasi_sn"), son_hata=golge.get("son_hata")),
                 kurallar=[
                     f"Havuz: {len(GH.YON_SIRA)} aday gösterge yalnız EĞİTİM verisiyle sıralanır; en iyi {GH.HAVUZ_BOYU} tanesi havuza "
-                    "girer. Doğrulama ve test dönemleri seçime girmez; seçimden sonra sınanır.",
+                    "girer. Eğitimde oyu aynı olan iki gösterge (kopya) tek sayılır. Doğrulama ve test dönemleri seçime girmez; "
+                    "seçimden sonra sınanır.",
                     f"Her kararda havuzdaki göstergelerden en az {GH.EN_AZ_GOSTERGE} tanesinin verisi okunur; daha azsa karar verilmez.",
                     "Aynı bilgiyi veren göstergeler (eğitim verisinde oy korelasyonu ≥ 0,6) tek küme oyu kullanır; bağımsız teyit gibi sayılmaz.",
                     "Tek başına bilgi taşımayan gösterge elenir. Küme ağırlıkları ve eşik yalnız eğitim verisiyle belirlenir; eksi ağırlık ters yön demektir.",

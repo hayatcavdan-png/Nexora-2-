@@ -314,6 +314,7 @@ private fun GostergeKarti(k: JSONObject, grup: String?) {
             when {
                 rol == "yon" && k.has("havuzda") && !k.isNull("havuzda") ->
                     if (k.optBoolean("havuzda")) HavuzEtiket("Havuzda · #${sira ?: "—"}", Nx.Nane, dolu = true)
+                    else if (k.str("kopya").isNotEmpty()) HavuzEtiket("Kopya · #${sira ?: "—"}", Nx.Kehribar)
                     else HavuzEtiket("Havuz dışı · #${sira ?: "—"}", Nx.Soluk)
                 else -> HavuzEtiket(when (rol) { "yon" -> "Yön oyu"; "kalite" -> "Kalite"; "canli" -> "Yalnız canlı"; else -> rol }, if (rol == "yon") Nx.Gok else Nx.Soluk)
             }
@@ -325,6 +326,8 @@ private fun GostergeKarti(k: JSONObject, grup: String?) {
         k.dbl("puan")?.let { Text("Eğitim sırası #${k.tam("sira") ?: "—"} · bilgi puanı ${String.format(V6_TR, "%.1f", it)} / 100", color = Nx.Soluk, fontSize = 11.sp) }
         if (lab.isEmpty()) Text(when {
             rol != "yon" -> "Yön oyu vermez; laboratuvarda oylanmaz."
+            k.str("kopya").isNotEmpty() -> "Havuza girmedi: eğitimde ${k.str("kopya_ad").ifEmpty { k.str("kopya") }} ile oyu " +
+                (k.dbl("kopya_pct")?.let { "%" + String.format(V6_TR, "%.1f", it) + " " } ?: "") + "aynı (kopya); havuzda o var."
             k.has("havuzda") && !k.isNull("havuzda") && !k.optBoolean("havuzda") -> "Havuza girmedi (eğitim sırası ilk 100'ün dışında); modelde kullanılmaz."
             else -> "Laboratuvar sonucu yok."
         }, color = Nx.Soluk, fontSize = 11.5.sp)

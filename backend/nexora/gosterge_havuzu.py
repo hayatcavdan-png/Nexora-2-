@@ -140,15 +140,20 @@ def secim(karne):
 
 def kartlar(karne=None):
     """Her adayın kartı (ekran ve rapor için). Değerler kod tanımından ve karneden gelir; örnek veri yoktur.
-    havuzda: True / False (karnede seçim yoksa None); sira: eğitim verisindeki bilgi sırası (1 = en iyi)."""
+    havuzda: True / False (karnede seçim yoksa None); sira: eğitim verisindeki bilgi sırası (1 = en iyi); kopya: oyu eğitimde
+    aynı çıktığı için yerine havuza giren göstergenin kodu (kopya_pct: aynı oy yüzdesi)."""
     secilen, sira = secim(karne)
+    ayni = {}
+    for x in ((karne or {}).get("secim") or {}).get("kopyalar") or []:
+        ayni[(x["a"], x["b"])] = ayni[(x["b"], x["a"])] = x.get("ayni_pct")
     out = []
     for k, ad, aile, veri, canli, kaynak in ADAYLAR:
         rol, kural, _ = OY[k]
         r = sira.get(k) or {}
         out.append(dict(kod=k, ad=ad, aile=aile, aile_ad=AILELER[aile], veri=veri, rol=rol, oy_kurali=kural, kaynak=kaynak,
                         yeniden_cizim=_TEYITLI.get(k, "yok (yalnız kapanmış mum)"), canli_yalniz=bool(canli),
-                        havuzda=None if secilen is None or rol != "yon" else k in secilen, sira=r.get("sira"), puan=r.get("puan")))
+                        havuzda=None if secilen is None or rol != "yon" else k in secilen, sira=r.get("sira"), puan=r.get("puan"),
+                        kopya=r.get("kopya"), kopya_ad=GOSTERGE_AD.get(r.get("kopya")), kopya_pct=ayni.get((k, r.get("kopya")))))
     return out
 
 

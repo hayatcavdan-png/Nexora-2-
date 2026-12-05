@@ -15,8 +15,10 @@ yalnızca kapanmış mumla; oylar canlıyla AYNI fonksiyondan (gosterge_havuzu.o
 Havuz seçimi (8.0.1, sahip isteği "Havuzda en iyi 100 indikatör olsun"; YALNIZ EĞİTİM verisi):
   0. 121 aday yön oyunun her biri, her hücrenin eğitim döneminde tek başına sınanır (iki yönlü binom z). Hücre içinde |z| ile
      yüzdelik sıra (0–100) verilir; canlıda verisi olmayan gösterge o grupta 0 alır. Puan = grup ortalamalarının ortalaması
-     (Scalping, Hyperliquid, BTC eşit ağırlık). En yüksek puanlı HAVUZ_BOYU = 100 gösterge havuza girer. Doğrulama ve test
-     dönemleri seçime GİRMEZ; aşağıdaki adımlar yalnız seçilen 100 gösterge üzerinden yürür ve örneklem dışında sınanır.
+     (Scalping, Hyperliquid, BTC eşit ağırlık). En yüksek puanlı HAVUZ_BOYU = 100 gösterge havuza girer. KOPYA kuralı: eğitim
+     verisinde oyu bütün hücrelerde ≥ %99,5 aynı olan iki aday (ör. ROC ile CMO, Keltner ortası ile EMA 20) tek gösterge sayılır;
+     yalnız sırası yüksek olan havuza girer. Doğrulama ve test dönemleri seçime GİRMEZ; aşağıdaki adımlar yalnız seçilen 100
+     gösterge üzerinden yürür ve örneklem dışında sınanır.
 
 Yöntem (her grup × vade hücresi için; değerler sınamadan ÖNCE sabitlendi):
   1. Eleme (yalnız eğitim): tek başına bilgi taşımayan gösterge (iki yönlü p ≥ 0,01) elenir.
@@ -50,6 +52,7 @@ MALIYET_PCT = dict(hl=0.13, btc=0.20)            # gidiş-dönüş: HL 2 × %0,0
 ESIK_SECENEK = (0.0, 0.0025, 0.005, 0.01, 0.02, 0.03, 0.05, 0.08)
 KUME_KOR = 0.6
 ELEME_P = 0.01
+KOPYA_ORAN = 0.995                               # iki adayın oyu (en az biri yön verdiğinde) bütün hücrelerde ≥ %99,5 aynıysa kopya
 CANLI_YOK = dict(scalping={"cvd"}, hl={"cvd"})    # canlı Scalping / HL mumları Hyperliquid işlem akışından: taker alış hacmi yok
 EN_AZ_TEST = 200
 AY_ORAN = 0.6
@@ -279,10 +282,25 @@ def _yuzdelik(x):
     return 100 * sira / max(1, len(x) - 1)
 
 
-def havuz_secimi(hucre_z, boyut=None):
+def kopya_ciftleri(V, onceki=None, n=200_000):
+    """{(i, j): oran} — i < j sütunları için, en az birinin yön verdiği satırlarda oyların aynı olma oranı (eğitim örneklemi).
+    onceki verilirse her çift için en KÜÇÜK oran tutulur (kopya sayılmak için bütün hücrelerde aynı olmalı)."""
+    X = V[np.linspace(0, len(V) - 1, min(len(V), n)).astype(np.int64)]
+    XT = np.ascontiguousarray(X.T); nz = XT != 0
+    out = {} if onceki is None else dict(onceki)
+    for i in range(K):
+        es = (XT == XT[i]) & (nz | nz[i]); pay = (nz | nz[i]).sum(axis=1)
+        oran = np.where(pay > 0, es.sum(axis=1) / np.maximum(pay, 1), 1.0)
+        for j in range(i + 1, K):
+            out[(i, j)] = min(out.get((i, j), 1.0), float(oran[j]))
+    return out
+
+
+def havuz_secimi(hucre_z, boyut=None, kopya=None):
     """İlk 100 (YALNIZ EĞİTİM). hucre_z: {grup: {tf: {kod: z}}} (eğitim döneminde tek başına sınama). Hücre içinde |z| yüzdelik
-    sırası; canlıda verisi olmayan gösterge o grupta 0. Puan = grup ortalamalarının ortalaması. Dönüş: (seçilen kodlar sıralı,
-    sıralama satırları). Eşitlikte YON_SIRA sırası (önce mevcut göstergeler) — sonuç belirlenimci."""
+    sırası; canlıda verisi olmayan gösterge o grupta 0. Puan = grup ortalamalarının ortalaması. kopya: {(kod_a, kod_b)} — oyu
+    aynı iki adaydan yalnız sırası yüksek olan alınır. Dönüş: (seçilen kodlar sıralı, sıralama satırları). Eşitlikte YON_SIRA
+    sırası (önce mevcut göstergeler) — sonuç belirlenimci."""
     boyut = boyut or H.HAVUZ_BOYU
     kod = list(H.YON_SIRA); gp = {}
     for grup, tfler in hucre_z.items():
@@ -293,28 +311,39 @@ def havuz_secimi(hucre_z, boyut=None):
         gp[grup] = np.mean(ps, axis=0)
     puan = np.mean([gp[g] for g in gp], axis=0)
     sira = sorted(range(len(kod)), key=lambda i: (-puan[i], i))
-    secilen = [kod[i] for i in sira[:boyut]]
-    satir = [dict(kod=kod[i], sira=r + 1, puan=round(float(puan[i]), 2), havuzda=r < boyut,
-                  grup={g: round(float(gp[g][i]), 1) for g in gp}) for r, i in enumerate(sira)]
+    es = {}
+    for a, b in (kopya or ()): es.setdefault(a, set()).add(b); es.setdefault(b, set()).add(a)
+    secilen, satir = [], []
+    for r, i in enumerate(sira):
+        k = kod[i]; ayni = next((x for x in secilen if x in es.get(k, ())), None)
+        al = ayni is None and len(secilen) < boyut
+        if al: secilen.append(k)
+        satir.append(dict(kod=k, sira=r + 1, puan=round(float(puan[i]), 2), havuzda=al, kopya=ayni,
+                          grup={g: round(float(gp[g][i]), 1) for g in gp}))
     return secilen, satir
 
 
 def secim_yap(klasor):
     """Bütün hücrelerde eğitim döneminde 121 adayın tek başına z değeri → havuz_secimi. Doğrulama / test satırı OKUNMAZ."""
-    hz, donem = {}, {}
+    hz, donem, ayni = {}, {}, None
     for grup, G in GRUPLAR.items():
         for tf in G["tfler"]:
             bas = time.time(); a = yukle(klasor, grup, tf)
             e, _, _ = maskeler(a["t"], G["bolme"])
             tek = tek_gosterge(a["v"][e], a["y"][e])
+            ayni = kopya_ciftleri(a["v"][e], ayni)
             hz.setdefault(grup, {})[tf] = {r["kod"]: r.get("_z", 0.0) for r in tek}
             donem.setdefault(grup, [_gun(a["t"][e].min()), _gun(a["t"][e].max())])
             print(f"seçim {grup} {tf}: eğitim {int(e.sum())} satır · {time.time() - bas:.0f} sn", flush=True)
             del a
-    secilen, satir = havuz_secimi(hz)
+    kopya = [(H.YON_SIRA[i], H.YON_SIRA[j]) for (i, j), o in sorted((ayni or {}).items()) if o >= KOPYA_ORAN]
+    secilen, satir = havuz_secimi(hz, kopya=kopya)
+    oran = {(H.YON_SIRA[i], H.YON_SIRA[j]): o for (i, j), o in (ayni or {}).items()}
     return dict(yontem=f"{len(H.YON_SIRA)} aday; her hücrenin YALNIZ EĞİTİM döneminde tek başına iki yönlü binom |z| → hücre içi "
-                       f"yüzdelik sıra; grup ortalamalarının ortalaması; en yüksek {H.HAVUZ_BOYU} havuzda. Doğrulama ve test "
-                       "seçime girmez.", aday_sayisi=len(H.YON_SIRA), havuz_boyu=H.HAVUZ_BOYU, donem=donem,
+                       f"yüzdelik sıra; grup ortalamalarının ortalaması; oyu bütün hücrelerde ≥ %{100 * KOPYA_ORAN:g} aynı olan "
+                       f"adaylardan yalnız sırası yüksek olan; en yüksek {H.HAVUZ_BOYU} havuzda. Doğrulama ve test seçime girmez.",
+                aday_sayisi=len(H.YON_SIRA), havuz_boyu=H.HAVUZ_BOYU, kopya_oran=KOPYA_ORAN, donem=donem,
+                kopyalar=[dict(a=a, b=b, ayni_pct=round(100 * oran[(a, b)], 2)) for a, b in kopya],
                 secilen=secilen, siralama=satir)
 
 
@@ -441,11 +470,14 @@ def rapor(k):
               "Seçim yalnız sıralamadır; havuza giren bir göstergenin bütün hücrelerde modele girdiği anlamına gelmez (hücre içi eleme "
               "ve kümeler aşağıda).", "",
               "| Sıra | Gösterge | Aile | Puan | Scalping | Hyperliquid | BTC | Havuzda |", "|---|---|---|---|---|---|---|---|"]
+        if sec.get("kopyalar"):
+            L[-2:-2] = ["Kopya çiftleri (eğitimde oyu bütün hücrelerde aynı; yalnız sırası yüksek olan havuzda): " +
+                        "; ".join(f"{GOSTERGE_AD[x['a']]} = {GOSTERGE_AD[x['b']]} (%{x['ayni_pct']})" for x in sec["kopyalar"]), ""]
         aile = {kd: a_ for kd, _, a_, *_ in H.ADAYLAR}
         for r in sec["siralama"]:
             g = r.get("grup") or {}
             L.append(f"| {r['sira']} | {GOSTERGE_AD[r['kod']]} | {H.AILELER[aile[r['kod']]]} | {r['puan']:.1f} | {g.get('scalping', '—')} | "
-                     f"{g.get('hl', '—')} | {g.get('btc', '—')} | {'evet' if r['havuzda'] else 'hayır'} |")
+                     f"{g.get('hl', '—')} | {g.get('btc', '—')} | {'evet' if r['havuzda'] else ('hayır (kopya: ' + GOSTERGE_AD[r['kopya']] + ')') if r.get('kopya') else 'hayır'} |")
         L.append("")
     for g, G in k["gruplar"].items():
         L += [f"## {G['ad']}", "", G["aciklama"], "",
