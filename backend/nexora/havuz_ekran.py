@@ -5,7 +5,7 @@ import os, sqlite3, time
 from nexora import gosterge_havuzu as GH, havuz_golge as HG
 from nexora.gosterge_havuzu import GOSTERGE_AD
 
-DURUM_AD = dict(onay="Onaylı", golge="Gölgede ölçülüyor", elendi="Elendi")
+DURUM_AD = dict(onay="Onaylı", golge="Gölgede ölçülüyor", elendi="Elendi", karantina="Karantina (kullanılmış dış dönem)")
 
 
 def _vade_ad(sn):

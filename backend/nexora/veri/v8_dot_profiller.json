@@ -1,0 +1,491 @@
+{
+ "meta": {
+  "kaynak": "NEXORA_8_DOT_RESEARCH V06 profiles/*.json (özet; ham veri yok)",
+  "sha256_manifest": "02_DOT_RESEARCH/SHA256SUMS.txt"
+ },
+ "profiller": {
+  "BTC_001": {
+   "bar_minutes": 1,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": null,
+   "type": "blocked; no usable native instrument training source"
+  },
+  "BTC_003": {
+   "bar_minutes": 3,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": null,
+   "type": "blocked; no usable native instrument training source"
+  },
+  "BTC_005": {
+   "bar_minutes": 5,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": null,
+   "type": "blocked; no usable native instrument training source"
+  },
+  "BTC_015": {
+   "bar_minutes": 15,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": null,
+   "type": "blocked; no usable native instrument training source"
+  },
+  "BTC_030": {
+   "bar_minutes": 30,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": null,
+   "type": "blocked; no usable native instrument training source"
+  },
+  "BTC_060": {
+   "bar_minutes": 60,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": null,
+   "type": "blocked; no usable native instrument training source"
+  },
+  "BTC_120": {
+   "bar_minutes": 120,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": null,
+   "type": "blocked; no usable native instrument training source"
+  },
+  "BTC_180": {
+   "bar_minutes": 180,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": null,
+   "type": "blocked; no usable native instrument training source"
+  },
+  "BTC_240": {
+   "bar_minutes": 240,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": null,
+   "type": "blocked; no usable native instrument training source"
+  },
+  "HL_001": {
+   "bar_minutes": 1,
+   "decision_cadence_minutes": 3,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": [
+    "DOT_ETH_1M"
+   ],
+   "forecast_horizon_bars": 3,
+   "forecast_horizon_minutes": 3,
+   "hazirlik": {
+    "ETH": {
+     "development": {
+      "binary": 35157,
+      "scheduled": 35999
+     },
+     "outer_a": {
+      "binary": 6518,
+      "scheduled": 6719
+     },
+     "outer_b": {
+      "binary": 5128,
+      "scheduled": 5279
+     }
+    }
+   },
+   "long_timeframe_research": null,
+   "type": "forecast-only, native perp, calendar UTC"
+  },
+  "HL_003": {
+   "bar_minutes": 3,
+   "decision_cadence_minutes": 9,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": [
+    "DOT_ETH_3M"
+   ],
+   "forecast_horizon_bars": 3,
+   "forecast_horizon_minutes": 9,
+   "hazirlik": {
+    "ETH": {
+     "development": {
+      "binary": 11766,
+      "scheduled": 11999
+     },
+     "outer_a": {
+      "binary": 2188,
+      "scheduled": 2239
+     },
+     "outer_b": {
+      "binary": 1707,
+      "scheduled": 1759
+     }
+    }
+   },
+   "long_timeframe_research": null,
+   "type": "forecast-only, native perp, calendar UTC"
+  },
+  "HL_005": {
+   "bar_minutes": 5,
+   "decision_cadence_minutes": 15,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": [],
+   "forecast_horizon_bars": 3,
+   "forecast_horizon_minutes": 15,
+   "hazirlik": {
+    "ETH": {
+     "development": {
+      "binary": 7040,
+      "scheduled": 7199
+     },
+     "outer_a": {
+      "binary": 1313,
+      "scheduled": 1343
+     },
+     "outer_b": {
+      "binary": 1006,
+      "scheduled": 1055
+     }
+    }
+   },
+   "long_timeframe_research": null,
+   "type": "forecast-only, native perp, calendar UTC"
+  },
+  "HL_015": {
+   "bar_minutes": 15,
+   "decision_cadence_minutes": 45,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": [
+    "DOT_ETH_15M",
+    "DOT_SOL_15M"
+   ],
+   "forecast_horizon_bars": 3,
+   "forecast_horizon_minutes": 45,
+   "hazirlik": {
+    "ETH": {
+     "development": {
+      "binary": 2294,
+      "scheduled": 2399
+     },
+     "outer_a": {
+      "binary": 426,
+      "scheduled": 447
+     },
+     "outer_b": {
+      "binary": 318,
+      "scheduled": 351
+     }
+    },
+    "SOL": {
+     "development": {
+      "binary": 2162,
+      "scheduled": 2399
+     },
+     "outer_a": {
+      "binary": 426,
+      "scheduled": 447
+     },
+     "outer_b": {
+      "binary": 320,
+      "scheduled": 351
+     }
+    }
+   },
+   "long_timeframe_research": null,
+   "type": "forecast-only, native perp, calendar UTC"
+  },
+  "HL_030": {
+   "bar_minutes": 30,
+   "decision_cadence_minutes": 90,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": [
+    "DOT_ETH_30M"
+   ],
+   "forecast_horizon_bars": 3,
+   "forecast_horizon_minutes": 90,
+   "hazirlik": {
+    "ETH": {
+     "development": {
+      "binary": 1102,
+      "scheduled": 1199
+     },
+     "outer_a": {
+      "binary": 201,
+      "scheduled": 223
+     },
+     "outer_b": {
+      "binary": 142,
+      "scheduled": 175
+     }
+    }
+   },
+   "long_timeframe_research": null,
+   "type": "forecast-only, native perp, calendar UTC"
+  },
+  "HL_060": {
+   "bar_minutes": 60,
+   "decision_cadence_minutes": 60,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": [],
+   "forecast_horizon_bars": 1,
+   "forecast_horizon_minutes": 60,
+   "hazirlik": {
+    "ETH": {
+     "development": {
+      "binary": 1532,
+      "scheduled": 1799
+     },
+     "outer_a": {
+      "binary": 271,
+      "scheduled": 335
+     },
+     "outer_b": {
+      "binary": 167,
+      "scheduled": 263
+     }
+    }
+   },
+   "long_timeframe_research": null,
+   "type": "forecast-only, native perp, calendar UTC"
+  },
+  "HL_120": {
+   "bar_minutes": 120,
+   "decision_cadence_minutes": 120,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": [],
+   "forecast_horizon_bars": 1,
+   "forecast_horizon_minutes": 120,
+   "hazirlik": {
+    "ETH": {
+     "development": {
+      "binary": 641,
+      "scheduled": 899
+     },
+     "outer_a": {
+      "binary": 115,
+      "scheduled": 167
+     },
+     "outer_b": {
+      "binary": 44,
+      "scheduled": 131
+     }
+    }
+   },
+   "long_timeframe_research": null,
+   "type": "forecast-only, native perp, calendar UTC"
+  },
+  "HL_180": {
+   "bar_minutes": 180,
+   "decision_cadence_minutes": 180,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": [],
+   "forecast_horizon_bars": 1,
+   "forecast_horizon_minutes": 180,
+   "hazirlik": {
+    "ETH": {
+     "development": {
+      "binary": 346,
+      "scheduled": 599
+     },
+     "outer_a": {
+      "binary": 67,
+      "scheduled": 111
+     },
+     "outer_b": {
+      "binary": 12,
+      "scheduled": 87
+     }
+    }
+   },
+   "long_timeframe_research": null,
+   "type": "forecast-only, native perp, calendar UTC"
+  },
+  "HL_240": {
+   "bar_minutes": 240,
+   "btc_gate": "No second blind BTC block established; only readiness, no scoring/training of model. No V04/V05 outer labels used.",
+   "decision_cadence_minutes": 240,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": [
+    "DOT_ETH_240M_SUPPLEMENT",
+    "DOT_SOL_240M_SUPPLEMENT"
+   ],
+   "forecast_horizon_bars": 1,
+   "forecast_horizon_minutes": 240,
+   "hazirlik": {
+    "BTC_perp": {
+     "development": {
+      "binary": 381,
+      "scheduled": 449
+     },
+     "outer_a": {
+      "binary": 68,
+      "scheduled": 83
+     }
+    },
+    "ETH": {
+     "development": {
+      "binary": 379,
+      "scheduled": 449
+     },
+     "outer_a": {
+      "binary": 69,
+      "scheduled": 83
+     },
+     "outer_b": {
+      "binary": 45,
+      "scheduled": 65
+     }
+    },
+    "SOL": {
+     "development": {
+      "binary": 329,
+      "scheduled": 449
+     },
+     "outer_a": {
+      "binary": 69,
+      "scheduled": 83
+     },
+     "outer_b": {
+      "binary": 44,
+      "scheduled": 65
+     }
+    }
+   },
+   "long_timeframe_research": null,
+   "type": "forecast-only, native perp, calendar UTC"
+  },
+  "SC_001": {
+   "bar_minutes": 1,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": "15+ minute HTF context and separate forecasting are independent designs, not a verified expiry.",
+   "type": "blocked; no usable native instrument training source"
+  },
+  "SC_003": {
+   "bar_minutes": 3,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": "15+ minute HTF context and separate forecasting are independent designs, not a verified expiry.",
+   "type": "blocked; no usable native instrument training source"
+  },
+  "SC_005": {
+   "bar_minutes": 5,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": "15+ minute HTF context and separate forecasting are independent designs, not a verified expiry.",
+   "type": "blocked; no usable native instrument training source"
+  },
+  "SC_015": {
+   "bar_minutes": 15,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": "15+ minute HTF context and separate forecasting are independent designs, not a verified expiry.",
+   "type": "blocked; no usable native instrument training source"
+  },
+  "SC_030": {
+   "bar_minutes": 30,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": "15+ minute HTF context and separate forecasting are independent designs, not a verified expiry.",
+   "type": "blocked; no usable native instrument training source"
+  },
+  "SC_060": {
+   "bar_minutes": 60,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": "15+ minute HTF context and separate forecasting are independent designs, not a verified expiry.",
+   "type": "blocked; no usable native instrument training source"
+  },
+  "SC_120": {
+   "bar_minutes": 120,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": "15+ minute HTF context and separate forecasting are independent designs, not a verified expiry.",
+   "type": "blocked; no usable native instrument training source"
+  },
+  "SC_180": {
+   "bar_minutes": 180,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": "15+ minute HTF context and separate forecasting are independent designs, not a verified expiry.",
+   "type": "blocked; no usable native instrument training source"
+  },
+  "SC_240": {
+   "bar_minutes": 240,
+   "decision_cadence_minutes": null,
+   "execution_expiry_minutes": null,
+   "fitted_and_reported": null,
+   "forecast_horizon_bars": null,
+   "forecast_horizon_minutes": null,
+   "hazirlik": {},
+   "long_timeframe_research": "15+ minute HTF context and separate forecasting are independent designs, not a verified expiry.",
+   "type": "blocked; no usable native instrument training source"
+  }
+ }
+}

@@ -58,6 +58,7 @@ GOSTERGE_AILE = {k: f for k, _, f, *_ in GOSTERGELER}
 VP_N, VP_KUTU = 120, 24
 ATR_YUZDELIK_N = 500
 VWAP_EN_AZ_SN = 15 * 60
+DUZ_PENCERE = 50                    # v2: son 50 mumda hiç fiyat hareketi yoksa (düz seri) yön oyu verilmez
 
 
 def _isaret(x):
@@ -112,7 +113,9 @@ def _wma(d):
 class Gostergeler:
     """Tek bir seri (coin × zaman dilimi) için artımlı gösterge durumu."""
 
-    def __init__(self):
+    def __init__(self, surum="8.0.1"):
+        self.surum = surum; self.v2 = surum >= "8.0.2"         # 8.0.2 varyantları yalnız v2 karnesinde; 8.0.1 birebir korunur
+        self.duz = deque(maxlen=DUZ_PENCERE); self.vw_son_t = None; self.vw_bosluk = False; self.vw_tf = None
         self.say = 0
         self.e = {n: _EMA(n) for n in (5, 8, 9, 13, 21, 50, 200)}
         self.kapanis = deque(maxlen=60)
@@ -158,8 +161,8 @@ class Gostergeler:
         self.piv = deque(maxlen=5); self.piv_dip = deque(maxlen=2); self.piv_tepe = deque(maxlen=2)
         self.once = None
         self.g = None
-        self.kr = KriptonGostergeleri()
-        self.ek = EkGostergeler()
+        self.kr = KriptonGostergeleri(surum)
+        self.ek = EkGostergeler(surum)
 
     # ------------------------------------------------------------------ ana güncelleme
     def ekle(self, mum, obi=None):
@@ -298,14 +301,20 @@ class Gostergeler:
                 g["atr_yuzdelik"] = bisect.bisect_left(self.atrp_sirali, x) / (len(self.atrp_sirali) - 1 or 1)
         # VWAP (UTC gün oturumu) ve bant uzaklığı
         gun = t // 86400
+        if self.v2 and self.vw_son_t is not None and t > self.vw_son_t:
+            d_ = t - self.vw_son_t; self.vw_tf = d_ if self.vw_tf is None else min(self.vw_tf, d_)
+            if gun == self.vw_gun and d_ != self.vw_tf: self.vw_bosluk = True
+        self.vw_son_t = t
         if gun != self.vw_gun:
             self.vw_gun, self.vw_pv, self.vw_v, self.vw_p2v, self.vw_bas = gun, 0.0, 0.0, 0.0, t
+            self.vw_bosluk = False
         self.vw_pv += tp * v; self.vw_v += v; self.vw_p2v += tp * tp * v
         g["vwap"] = g["vwap_z"] = None
         if self.vw_v > 0:
             vw = self.vw_pv / self.vw_v; g["vwap"] = vw
             var = max(0.0, self.vw_p2v / self.vw_v - vw * vw); sd = math.sqrt(var)
             if t - self.vw_bas >= VWAP_EN_AZ_SN and sd > 0: g["vwap_z"] = (c - vw) / sd
+            if self.v2 and (self.vw_bas % 86400 != 0 or self.vw_bosluk): g["vwap"] = g["vwap_z"] = None   # v2: oturum tam değil
         # OBV, MFI (14), CMF (20), RVOL (20)
         if self.onceki_c is not None: self.obv += v if c > self.onceki_c else -v if c < self.onceki_c else 0.0
         oe = self.obv_e.ekle(self.obv)
@@ -361,6 +370,9 @@ class Gostergeler:
         g["piv_dip"] = tuple(self.piv_dip); g["piv_tepe"] = tuple(self.piv_tepe)
         self.kr.ekle(mum, g)                                   # 7.4 Kripton göstergeleri (aynı kapanmış mum, geleceği görmez)
         self.ek.ekle(mum, g)                                   # 8.0.1 havuz ek göstergeleri (77; x_ önekli; aynı kural)
+        if self.v2:                                            # P1-FLAT: düz pencerede yön durumları (Supertrend, PSAR, …) bilgi taşımaz
+            self.duz.append(h == l and (self.onceki_c is None or c == self.onceki_c))
+            g["_v2_duz"] = len(self.duz) == DUZ_PENCERE and all(self.duz)
         self.onceki_c, self.onceki_h, self.onceki_l = c, h, l
         self.once, self.g = once, g
         return g

@@ -1,0 +1,18 @@
+{"interval_convention":"UTC start inclusive, end exclusive; market and asset are distinct; for V06 physically black out all prior V04/V05 outer dates from optimization across assets. Feature warm-up on scoring side only, no labels entering training.",
+ "prior":[
+  {"stage":"V02","asset":"BTC perp","use":"older fixed threshold replays, not used for V06 BTC second outer; older timing files retained"},
+  {"stage":"V04","asset":"BTC perp","use":"development","interval":["2026-10-01","2026-10-26"]},
+  {"stage":"V04","asset":"BTC perp","use":"outer_no_optimize","interval":["2026-10-26","2026-11-06"]},
+  {"stage":"V05","asset":"BTC perp","use":"development","interval":["2026-04-01","2026-08-01"],"note":"2026-04-01..14 not downloaded in original frozen pilot; 2026-04-15 observed; 2026-04-16 also originally missing."},
+  {"stage":"V05","asset":"BTC perp","use":"outer_no_optimize","interval":["2026-08-01","2026-09-01"]},
+  {"stage":"V05","asset":"BTC perp","use":"development","interval":["2025-11-18","2026-02-01"]},
+  {"stage":"V05","asset":"BTC perp","use":"outer_no_optimize_including_sample_gate_failure","interval":["2026-02-01","2026-04-01"]},
+  {"stage":"V05","asset":"BTC perp","use":"outer_no_optimize_including_sample_gate_failure","interval":["2026-09-01","2026-10-01"]}],
+ "v06":{
+  "development":["2025-11-18","2026-02-01"],
+  "main_outer_a":["2026-04-01","2026-04-15"],
+  "main_outer_b":["2026-11-07","2026-11-18"],
+  "240_supplement_outer_a":["2026-04-01","2026-04-15"],
+  "240_supplement_outer_b":["2026-06-01","2026-07-01"],
+  "note":"June was development for V05 BTC, not an ETH/SOL prior training or outer window. ETH/SOL 240 April reused after November eligibility failure. No independent duplicate April confirmation. BTC second clean holdout not established, no scores.",
+  "next":"Keep all evaluated V06 outer windows and 240 original rejected intervals out of new optimization; reserve truly new product/asset cohort and calendar dates."}}

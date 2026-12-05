@@ -41,6 +41,9 @@ from nexora.gosterge_havuzu import GOSTERGE_AD
 from nexora.scalp_gosterge import Gostergeler
 from nexora.scalp_lab import binom_p, holm, wilson
 from nexora.scalp_mum import Birlestirici
+from nexora.v8 import FORMUL_YENI, istatistik as IST, kalibrasyon as KAL, manifest as MAN, sozlesme as SOZ
+from nexora.v8 import dogrulama as DOG
+from nexora.v8.zaman import ISINMA_MUM
 
 K = len(H.YON_SIRA)
 EKSIK = 2                                        # oy dizisinde "veri yok" (yükleme sırasında sayılır, sonra 0 yapılır)
@@ -56,6 +59,14 @@ KOPYA_ORAN = 0.995                               # iki adayın oyu (en az biri y
 CANLI_YOK = dict(scalping={"cvd"}, hl={"cvd"})    # canlı Scalping / HL mumları Hyperliquid işlem akışından: taker alış hacmi yok
 EN_AZ_TEST = 200
 AY_ORAN = 0.6
+# ---- 8.0.2 (NEXORA 8 denetim kapıları) ---------------------------------------------------------------------------------------
+FORMUL = os.getenv("HAVUZ_FORMUL", FORMUL_YENI)  # yeni karne 8.0.2 formül + v2 kural; 8.0.1 yalnız geçmiş yeniden üretim için
+KURAL = "v2" if FORMUL >= "8.0.2" else "v1"
+VERI_SURUM = os.getenv("HAVUZ_VERI_SURUM", "binance-public-archive-v1")
+TF_GRUP = {60: "scalping", 180: "scalping", 300: "scalping", 900: "hl", 14400: "btc", 86400: "btc"}
+IC_KAT = 3                                       # eşik seçimi: iç kronolojik katlar (purge + embargo), dış dönem okunmaz
+EN_AZ_ORTAK = 0.05                               # kopya kararı için en az ortak destek (iki adayın da okuduğu satır payı)
+TARIH_DEFTERI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nexora", "veri", "v8_tarih_defteri.json")
 
 
 def _ts(y, m, d): return calendar.timegm((y, m, d, 0, 0, 0))
@@ -77,9 +88,23 @@ GRUPLAR = dict(
 
 
 # ====================================================================== 1. oy dizileri
-def _kaydet(yol, t, v, ok, tam, y, ret):
-    np.savez(yol, t=np.asarray(t, np.int64), v=np.asarray(v, np.int8).reshape(-1, K), ok=np.asarray(ok, np.int8),
+def _anahtar(yol):
+    """Dosya adından (SEMBOL_tf.npz) P0-3 bileşik anahtar: grup, venue, ürün, sembol, veri/formül sürümü, mum/vade/karar."""
+    ad = os.path.basename(yol)[:-4] if yol.endswith(".npz") else os.path.basename(yol)
+    sembol, tf = ad.rsplit("_", 1); tf = int(tf); grup = TF_GRUP.get(tf)
+    if grup is None: raise ValueError(f"Desteklenmeyen mum: {tf}")
+    sz = SOZ.LAB_SOZLESMESI[grup]
+    return MAN.Anahtar(grup, sz.venue, sz.urun, sembol, VERI_SURUM, FORMUL, tf, VADE[tf], 3600 if grup == "hl" else tf)
+
+
+def _kaydet(yol, t, v, ok, tam, y, ret, anahtar=None):
+    yol = yol if yol.endswith(".npz") else yol + ".npz"
+    if os.path.exists(yol): raise ValueError(f"{os.path.basename(yol)} zaten var: üstüne yazılmaz (yeni klasör / sürüm kullanın)")
+    t = np.asarray(t, np.int64)
+    np.savez(yol, t=t, v=np.asarray(v, np.int8).reshape(-1, K), ok=np.asarray(ok, np.int8),
              tam=np.asarray(tam, np.bool_), y=np.asarray(y, np.int8), ret=np.asarray(ret, np.float32))
+    MAN.kaydet(os.path.dirname(os.path.abspath(yol)), os.path.basename(yol), anahtar or _anahtar(yol), len(t),
+               int(t.min()) if len(t) else None, int(t.max()) if len(t) else None)
 
 
 def _etiket_indeksleri(t_arr, karar, vade):
@@ -105,7 +130,8 @@ def uret(yol, cikti):
     if n == 0 or np.any(t_arr % 60) or np.any(np.diff(t_arr) <= 0):
         raise ValueError("1 dk arşiv zamanları boş, plansız, tekrarlı veya sırasız")
     bir = {tf: Birlestirici(tf // 60) for tf in TF_1DK}
-    gos = {tf: Gostergeler() for tf in TF_1DK}
+    gos = {tf: Gostergeler(FORMUL) for tf in TF_1DK}
+    v2 = FORMUL >= "8.0.2"; son_tf = dict.fromkeys(TF_1DK); ardisik = dict.fromkeys(TF_1DK, 0)
     A = {tf: dict(t=[], v=[], ok=[], tam=[], y=[], ret=[]) for tf in TF_1DK}
     bas = time.time(); son_t = None
     for i in range(n):
@@ -115,6 +141,12 @@ def uret(yol, cikti):
             r = bir[tf].ekle(m)
             if r is None: continue
             mum, tam = r
+            if v2:                                       # P0-1: boşluk / eksik mumda durum sıfırlanır, ISINMA_MUM tam mum beklenir
+                if not tam or (son_tf[tf] is not None and mum[0] != son_tf[tf] + tf):
+                    gos[tf] = Gostergeler(FORMUL); ardisik[tf] = 0
+                son_tf[tf] = mum[0]
+                if not tam: continue
+                ardisik[tf] += 1; tam = ardisik[tf] > ISINMA_MUM
             g = gos[tf].ekle(mum)
             T = mum[0] + tf
             ind = _etiket_indeksleri(t_arr, T, VADE[tf])
@@ -151,13 +183,17 @@ def btc(klasor, cikti):
     out = []
     for tf, ad in ((14400, "4h"), (86400, "1d")):
         m = btc_mumlari(klasor, ad)
-        g = Gostergeler(); a = dict(t=[], v=[], ok=[], tam=[], y=[], ret=[])
+        g = Gostergeler(FORMUL); a = dict(t=[], v=[], ok=[], tam=[], y=[], ret=[]); ardisik = 0
         for i in range(len(m) - 1):
+            if FORMUL >= "8.0.2":                        # P0-1: geçmiş boşlukta durum sıfırlanır + ısınma
+                if i and m[i][0] != m[i - 1][0] + tf: g = Gostergeler(FORMUL); ardisik = 0
+                ardisik += 1
             s = g.ekle(m[i])
             if m[i + 1][0] != m[i][0] + tf: continue                        # eksik mum: bu karar ölçülemez
             ov = H.oylar(s); giris, vade = m[i + 1][1], m[i + 1][4]
             a["t"].append(m[i][0] + tf); a["v"].extend(EKSIK if ov[k] is None else ov[k] for k in H.YON_SIRA)
-            a["ok"].append(sum(1 for x in ov.values() if x is not None)); a["tam"].append(i == 0 or m[i][0] == m[i - 1][0] + tf)
+            a["ok"].append(sum(1 for x in ov.values() if x is not None))
+            a["tam"].append(ardisik > ISINMA_MUM if FORMUL >= "8.0.2" else (i == 0 or m[i][0] == m[i - 1][0] + tf))
             a["y"].append((vade > giris) - (vade < giris)); a["ret"].append(vade / giris - 1)
         _kaydet(os.path.join(cikti, f"BTC_{tf}.npz"), **a)
         out.append(f"BTC {ad}: {len(m)} mum, {len(a['t'])} karar, {time.strftime('%Y-%m-%d', time.gmtime(m[0][0]))} → "
@@ -166,7 +202,7 @@ def btc(klasor, cikti):
 
 
 # ====================================================================== 2. eğitim, doğrulama, test
-def yukle(klasor, grup, tf, havuz=None):
+def yukle(klasor, grup, tf, havuz=None, eksik_koru=False, manifest=True):
     """Hücrenin oy dizileri. ok = okunan gösterge sayısı: havuz verilirse YALNIZ havuzdaki göstergeler sayılır (canlı
     HavuzModeli.karar ile aynı kural); en az EN_AZ_GOSTERGE okunmayan karar dışarıda kalır. Eksik oy sayıldıktan sonra 0 olur."""
     if grup not in GRUPLAR or tf not in GRUPLAR[grup]["tfler"]:
@@ -176,12 +212,13 @@ def yukle(klasor, grup, tf, havuz=None):
         raise ValueError(f"BTC hücresi yalnız BTC_{tf}.npz kabul eder: dosya eksik veya karışık")
     if not dosyalar:
         raise ValueError(f"Veri dosyası yok: {grup}/{tf}")
+    if manifest: MAN.dogrula(klasor, dosyalar, grup, tf)          # P0-3: manifestsiz / karışık / hash'i tutmayan dosya reddedilir
     sut = None if havuz is None else np.array([H.YON_I[k] for k in havuz])
     parca = []
     for i, f in enumerate(dosyalar):
         d = np.load(os.path.join(klasor, f)); p = {k: d[k] for k in ("t", "v", "tam", "y", "ret")}
         V = p["v"]; ok = ((V if sut is None else V[:, sut]) != EKSIK).sum(axis=1, dtype=np.int16)
-        V[V == EKSIK] = 0
+        if not eksik_koru: V[V == EKSIK] = 0                          # eksik_koru: kopya/kapsam için EKSIK (2) ayrı kalır
         m = p["tam"] & (ok >= H.EN_AZ_GOSTERGE)
         if grup == "hl": m &= (p["t"] % 3600 == 0)                           # vadeler çakışmasın: saat başı kararlar
         p["ok"] = ok
@@ -193,9 +230,10 @@ def yukle(klasor, grup, tf, havuz=None):
     return {k: v[sira] for k, v in a.items()}
 
 
-def maskeler(t, bolme):
+def maskeler(t, bolme, vade_sn=0):
+    """Eğitim / doğrulama / test. Sınır boşluğu = max(ambargo, vade): eğitimin son etiketi doğrulama başlamadan biter (purge)."""
     e0, d0, s0, son = BOLME[bolme]
-    amb = AMBARGO if bolme == "kisa" else 0
+    amb = max(AMBARGO if bolme == "kisa" else 0, int(vade_sn))
     return (t >= e0) & (t < d0 - amb), (t >= d0 + amb) & (t < s0 - amb), (t >= s0 + amb) & (t < son)
 
 
@@ -206,7 +244,7 @@ def _getiri_ist(r):
     return dict(n=n, ort=m, alt=m - 1.959964 * se, p=0.5 * math.erfc((m / se) / math.sqrt(2)))
 
 
-def olc(olcut, yon, y, ret, maliyet, coin=None):
+def olc(olcut, yon, y, ret, maliyet, coin=None, t=None, adim=None):
     """Ölçüm. İkili (Scalping): her karar ayrı sabit vadeli işlem; yon 0 olanlar işlem değil.
     Getiri (BTC, Hyperliquid): havuz kararı bir POZİSYON durumudur (+1 uzun, −1 kısa, 0 nakit) ve bir sonraki vade boyunca tutulur;
     maliyet yalnız pozisyon değişince kesilir (taraf başı maliyet / 2). Dönem getirisi = poz × getiri − |Δpoz| × maliyet / 2.
@@ -216,15 +254,20 @@ def olc(olcut, yon, y, ret, maliyet, coin=None):
         kz = (yon[s] == y[s]); ber = (y[s] == 0)
         k, n = int((kz & ~ber).sum()), int((~ber).sum())
         a, u = wilson(k, n)
-        return dict(n=n, berabere=int(ber.sum()), oran=round(100 * k / n, 2) if n else None, ci_alt=round(100 * a, 2), ci_ust=round(100 * u, 2),
+        rr = np.where(s & (y != 0), np.where(yon == y, ODEME, -1.0), 0.0)   # satır başı ikili sonuç (işlemsiz/iade 0)
+        return dict(_r=rr, n=n, berabere=int(ber.sum()), oran=round(100 * k / n, 2) if n else None, ci_alt=round(100 * a, 2), ci_ust=round(100 * u, 2),
                     ev=round((k * ODEME - (n - k)) / n, 4) if n else None, p=binom_p(k, n, 0.5), p_basabas=binom_p(k, n, BASABAS), _k=k)
     coin = np.zeros(len(yon), np.int16) if coin is None else coin
     r = np.empty(len(yon)); degisim = 0
     for c in np.unique(coin):
         ix = np.flatnonzero(coin == c); p = yon[ix].astype(np.float64); dp = np.abs(np.diff(p, prepend=0.0))
+        if t is not None and adim:                   # P1-COST: zaman boşluğunda pozisyon kapanır (çıkış) ve yeniden açılır (giriş)
+            kopuk = np.flatnonzero(np.diff(t[ix]) != adim) + 1
+            dp[kopuk] = np.abs(p[kopuk - 1]) + np.abs(p[kopuk])
+        if len(ix): dp[-1] += abs(p[-1])             # P1-COST: dönem sonunda açık pozisyonun çıkış maliyeti
         r[ix] = p * ret[ix] * 100 - dp * maliyet / 2; degisim += int((dp > 0).sum())
     st = _getiri_ist(r); n = int(s.sum())
-    return dict(n=n, donem=len(r), degisim=degisim, ort=None if st["ort"] is None else round(st["ort"], 5),
+    return dict(_r=r, n=n, donem=len(r), degisim=degisim, ort=None if st["ort"] is None else round(st["ort"], 5),
                 alt=None if st["alt"] is None else round(st["alt"], 5), p=st["p"],
                 isabet=round(100 * float((np.sign(ret[s]) == yon[s]).mean()), 2) if n else None, toplam=round(float(r.sum()), 2))
 
@@ -244,12 +287,18 @@ def tek_gosterge(V, y, kodlar=None):
     Oran %50'nin altındaysa gösterge TERS bilgi taşır (ağırlığı eksi çıkar)."""
     out = []
     VT = np.ascontiguousarray(V.T)                   # sütun erişimi hızlı olsun (satır başına 121 bayt)
+    yz = y[y != 0]; q = float((yz > 0).mean()) if len(yz) else 0.5        # P1-CLASS: dönemin yukarı baz oranı
     for k in (kodlar or H.YON_SIRA):
         yon = VT[H.YON_I[k]]
-        if not (yon != 0).any():
+        if not ((yon != 0) & (yon != EKSIK)).any():
             out.append(dict(kod=k, n=0, deger=None, p=1.0, elendi=True, neden="verisi yok (ör. emir defteri yalnız canlı)")); continue
-        s = (yon != 0) & (y != 0); n = int(s.sum()); kk = int((yon[s] == y[s]).sum()); oran = kk / n if n else 0.5
-        z = (kk - n / 2) / math.sqrt(n / 4) if n else 0.0; p = math.erfc(abs(z) / math.sqrt(2)); deger = round(100 * oran, 3)
+        s = (yon != 0) & (yon != EKSIK) & (y != 0); n = int(s.sum()); kk = int((yon[s] == y[s]).sum()); oran = kk / n if n else 0.5
+        if KURAL == "v2":                            # beklenen isabet koşullu baz orandan: sabit "hep yukarı" oyu z ≈ 0
+            yukari = int((yon[s] > 0).sum()); E = yukari * q + (n - yukari) * (1 - q); Var = n * q * (1 - q)
+            z = (kk - E) / math.sqrt(Var) if n and Var > 0 else 0.0
+        else:
+            z = (kk - n / 2) / math.sqrt(n / 4) if n else 0.0
+        p = math.erfc(abs(z) / math.sqrt(2)); deger = round(100 * oran, 3)
         el = p >= ELEME_P
         out.append(dict(kod=k, n=n, deger=deger, p=p, _z=z, elendi=el, neden="bilgi taşımıyor (eğitimde anlamsız)" if el else None))
     return out
@@ -272,9 +321,16 @@ def kumele(V, kalan, bilgi):
 
 
 def kume_matrisi(V, kumeler):
+    """v1: eksik oy 0 sayılır. v2 (P1-COVERAGE): küme oyu yalnız verisi olan üyelerin ortalaması; hiçbiri yoksa 0 katkı
+    (canlı HavuzModeli v2 ile aynı: eksik küme toplamdan düşer)."""
     X = np.zeros((len(V), len(kumeler)), np.float32)
     for j, uy in enumerate(kumeler):
-        X[:, j] = V[:, [H.YON_I[k] for k in uy]].astype(np.float32).mean(axis=1)
+        U = V[:, [H.YON_I[k] for k in uy]]
+        if KURAL == "v2":
+            var = U != EKSIK; top = np.where(var, U, 0).astype(np.float32).sum(axis=1); say = var.sum(axis=1)
+            X[:, j] = np.where(say > 0, top / np.maximum(say, 1), 0.0)
+        else:
+            X[:, j] = np.where(U == EKSIK, 0, U).astype(np.float32).mean(axis=1)
     return X
 
 
@@ -308,13 +364,20 @@ def _yuzdelik(x):
 
 def kopya_ciftleri(V, onceki=None, n=200_000):
     """{(i, j): oran} — i < j sütunları için, en az birinin yön verdiği satırlarda oyların aynı olma oranı (eğitim örneklemi).
-    onceki verilirse her çift için en KÜÇÜK oran tutulur (kopya sayılmak için bütün hücrelerde aynı olmalı)."""
+    onceki verilirse her çift için en KÜÇÜK oran tutulur (kopya sayılmak için bütün hücrelerde aynı olmalı).
+    P1-COPY (v2): EKSIK (2) nötr değildir — yalnız İKİSİNİN DE okunduğu satırlar; ortak destek < EN_AZ_ORTAK ise kopya kararı
+    verilmez (oran 0). Ters eşdeğer (oylar tam ters) aynı bilgi sayılır: oran = max(aynı, ters)."""
     X = V[np.linspace(0, len(V) - 1, min(len(V), n)).astype(np.int64)]
-    XT = np.ascontiguousarray(X.T); nz = XT != 0
+    XT = np.ascontiguousarray(X.T); var = XT != EKSIK; nz = (XT != 0) & var
     out = {} if onceki is None else dict(onceki)
     for i in range(K):
-        es = (XT == XT[i]) & (nz | nz[i]); pay = (nz | nz[i]).sum(axis=1)
-        oran = np.where(pay > 0, es.sum(axis=1) / np.maximum(pay, 1), 1.0)
+        ortak = var & var[i]; pay_m = (nz | nz[i]) & ortak; pay = pay_m.sum(axis=1)
+        es = ((XT == XT[i]) & pay_m).sum(axis=1); ters = ((XT == -XT[i]) & pay_m).sum(axis=1)
+        if KURAL == "v2":
+            destek = ortak.sum(axis=1) / max(1, X.shape[0])
+            oran = np.where((pay > 0) & (destek >= EN_AZ_ORTAK), np.maximum(es, ters) / np.maximum(pay, 1), 0.0)
+        else:
+            oran = np.where(pay > 0, es / np.maximum(pay, 1), 1.0)
         for j in range(i + 1, K):
             out[(i, j)] = min(out.get((i, j), 1.0), float(oran[j]))
     return out
@@ -350,10 +413,12 @@ def havuz_secimi(hucre_z, boyut=None, kopya=None):
 def secim_yap(klasor):
     """Bütün hücrelerde eğitim döneminde 121 adayın tek başına z değeri → havuz_secimi. Doğrulama / test satırı OKUNMAZ."""
     hz, donem, ayni = {}, {}, None
+    kapali = _kapali_donemler() if KURAL == "v2" else []
     for grup, G in GRUPLAR.items():
         for tf in G["tfler"]:
-            bas = time.time(); a = yukle(klasor, grup, tf)
-            e, _, _ = maskeler(a["t"], G["bolme"])
+            bas = time.time(); a = yukle(klasor, grup, tf, eksik_koru=(KURAL == "v2"))
+            e, _, _ = maskeler(a["t"], G["bolme"], VADE[tf] if KURAL == "v2" else 0)
+            if kapali: e &= _acik_maske(a["t"], kapali, grup)
             tek = tek_gosterge(a["v"][e], a["y"][e])
             ayni = kopya_ciftleri(a["v"][e], ayni)
             hz.setdefault(grup, {})[tf] = {r["kod"]: r.get("_z", 0.0) for r in tek}
@@ -371,47 +436,122 @@ def secim_yap(klasor):
                 secilen=secilen, siralama=satir)
 
 
+def _kapali_donemler():
+    """Optimizasyona KAPALI dış dönemler: Dot V04/V05/V06 dış dönemleri (bütün varlıklarda fiziksel karartma) + 8.0.1 karnesinin
+    doğrulama/test dönemleri (bir kez kullanıldı; yeniden 'dokunulmamış' sayılamaz)."""
+    out = []
+    try:
+        with open(TARIH_DEFTERI, encoding="utf-8") as f: out += DOG.kullanilmis_dis_donemler(json.load(f))
+    except (OSError, ValueError):
+        pass
+    for g, G in ((H.karne_yukle() or {}).get("gruplar") or {}).items():
+        for h in G.get("hucreler") or []:
+            for ad in ("dogrulama", "test"):
+                iv = (h.get("donem") or {}).get(ad)
+                if iv: out.append((f"8.0.1 {g}", DOG._ts(iv[0]), DOG._ts(iv[1]) + 86400, f"{ad} {h.get('tf')}"))
+    return out
+
+
+def _acik_maske(t, kapali, grup=None):
+    """Kapalı dönemlerin dışındaki satırlar. Dot dış dönemleri bütün gruplarda; 8.0.1 karne dönemleri yalnız KENDİ grubunda
+    (ör. 8.0.1 BTC 4 saat testi 2024-07 → 2026-12 Scalping eğitimini kapatmaz; Scalping 8.0.1 doğrulama/testi kapatır)."""
+    m = np.ones(len(t), bool)
+    for varlik, a, b, _ in kapali:
+        if grup is not None and varlik.startswith("8.0.1 ") and varlik != f"8.0.1 {grup}": continue
+        m &= ~((t >= a) & (t < b))
+    return m
+
+
+def _ic_katlar(tt, n_kat, vade_sn, embargo_sn=0):
+    """dogrulama.kronolojik_katlar ile AYNI kural (numpy): ileri yürüyen katlar; eğitim etiketi doğrulama başlamadan biter."""
+    n = len(tt)
+    if n < 2 * n_kat: return
+    sinir = [int(round(i * n / (n_kat + 1))) for i in range(n_kat + 2)]
+    for k in range(1, n_kat + 1):
+        vb, ve = sinir[k], sinir[k + 1]
+        tr = np.flatnonzero(tt[:vb] + vade_sn <= tt[vb] - embargo_sn)
+        if len(tr): yield tr, np.arange(vb, ve)
+
+
+def _bagimli(olcut, o, t):
+    """P0-4: satırları zaman damgasında kesit ortalamasına indirger (coinler bağımsız sayılmaz; işlemsiz dönem 0) ve dairesel blok
+    bootstrap CI + etkin örneklem döndürür."""
+    r = o.get("_r")
+    if r is None or not len(r): return dict(n=0, alt=None, n_etkin=0.0)
+    u, inv = np.unique(t, return_inverse=True)
+    seri = np.bincount(inv, weights=r) / np.bincount(inv)
+    ci = IST.blok_ci(seri.tolist(), B=1000)
+    ok, neden = IST.kabul(ci)
+    return dict({k: (round(v, 6) if isinstance(v, float) else v) for k, v in ci.items()}, gecti=ok, neden=neden, zaman=len(u))
+
+
 def hucre(klasor, grup, tf, havuz=None):
     G = GRUPLAR[grup]; olcut = G["olcut"]; mal = MALIYET_PCT.get(grup, 0.0)
-    a = yukle(klasor, grup, tf, havuz)
-    e, d, s = maskeler(a["t"], G["bolme"])
-    V, y, ret = a["v"], a["y"], a["ret"]
+    a = yukle(klasor, grup, tf, havuz, eksik_koru=(KURAL == "v2"))
+    e, d, s = maskeler(a["t"], G["bolme"], VADE[tf])
+    kapali = _kapali_donemler() if KURAL == "v2" else []
+    if kapali: e &= _acik_maske(a["t"], kapali, grup)   # kullanılmış dış dönemler eğitime/optimizasyona GİRMEZ
+    dis_kullanildi = bool(kapali) and not (_acik_maske(a["t"][d | s], kapali, grup)).all()
+    adim = 3600 if grup == "hl" else tf
+    V, y, ret, T = a["v"], a["y"], a["ret"], a["t"]
+    V0 = np.where(V == EKSIK, 0, V) if KURAL == "v2" else V
     tek = tek_gosterge(V[e], y[e], havuz)
     for r in tek:                                    # canlıda verisi olmayan gösterge modele girmez (laboratuvar–canlı eşitliği)
         if r["kod"] in CANLI_YOK.get(grup, ()):
             r["elendi"], r["neden"] = True, "canlı veride yok (Hyperliquid mumunda alıcı / satıcı taker hacmi yok)"
     bilgi = {r["kod"]: abs(r["deger"] - 50) if r["deger"] is not None else 0 for r in tek}
     kalan = [r["kod"] for r in tek if not r["elendi"]]
-    kumeler = kumele(V[e], kalan, bilgi)
+    kumeler = kumele(V0[e], kalan, bilgi)
     if not kumeler:
         return dict(tf=tf, vade_sn=VADE[tf], durum="elendi", neden="eğitimde bilgi taşıyan gösterge yok", gostergeler=tek, okunan_ort=None)
     X = kume_matrisi(V, kumeler)
-    ey = e & (y != 0)
-    orn = np.flatnonzero(ey)
-    if len(orn) > 2_000_000: orn = orn[np.linspace(0, len(orn) - 1, 2_000_000).astype(np.int64)]
-    w = lojistik(X[orn], (y[orn] > 0).astype(np.float64))
-    # olasılık eşiği: eğitimde en iyi alt sınır (en az 500 işlem)
-    en_iyi = None
-    for es in ESIK_SECENEK:
-        yon, _ = yonler(w, X[e], es)
-        o = olc(olcut, yon, y[e], ret[e], mal, a["coin"][e])
-        if o["n"] < (500 if olcut == "ikili" else 200): continue
-        puan = o["ci_alt"] if olcut == "ikili" else o["alt"]
-        if en_iyi is None or puan > en_iyi[0]: en_iyi = (puan, es, o)
-    if en_iyi is None:
-        return dict(tf=tf, vade_sn=VADE[tf], durum="elendi", neden="eğitimde yeterli sinyal yok", gostergeler=tek, okunan_ort=None)
-    esik = en_iyi[1]
-    yon_t, _ = yonler(w, X, esik)
-    egitim, dogrulama, test = (olc(olcut, yon_t[m], y[m], ret[m], mal, a["coin"][m]) for m in (e, d, s))
+    en_az = 500 if olcut == "ikili" else 200
+
+    def _w(ix):
+        ix = ix[y[ix] != 0]
+        if len(ix) > 2_000_000: ix = ix[np.linspace(0, len(ix) - 1, 2_000_000).astype(np.int64)]
+        w = lojistik(X[ix], (y[ix] > 0).astype(np.float64))
+        return np.array([KAL.nicemle(x) for x in w]) if KURAL == "v2" else w   # P1-ARTIFACT: değerlendirilen = serileştirilen
+
+    egi = np.flatnonzero(e)
+    if KURAL == "v2":                                # P1-OVERFIT: eşik iç kronolojik katların katdışı ortancasıyla seçilir
+        puan = {es: [] for es in ESIK_SECENEK}; kat = 0
+        for tr, va in _ic_katlar(T[egi], IC_KAT, VADE[tf], AMBARGO if G["bolme"] == "kisa" else 0):
+            kat += 1; wk = _w(egi[tr]); vi = egi[va]
+            for es in ESIK_SECENEK:
+                yon, _ = yonler(wk, X[vi], es)
+                o = olc(olcut, yon, y[vi], ret[vi], mal, a["coin"][vi], T[vi], adim)
+                if o["n"] >= max(50, en_az // (IC_KAT + 1)): puan[es].append(o["ci_alt"] if olcut == "ikili" else o["alt"])
+        aday = {es: sorted(p)[len(p) // 2] for es, p in puan.items() if kat and len(p) == kat}
+        if not aday:
+            return dict(tf=tf, vade_sn=VADE[tf], durum="elendi", neden="iç katlarda yeterli sinyal yok", gostergeler=tek, okunan_ort=None)
+        esik = max(aday, key=lambda es: (aday[es], -ESIK_SECENEK.index(es)))
+        w = _w(egi)
+    else:
+        w = _w(egi)
+        en_iyi = None
+        for es in ESIK_SECENEK:
+            yon, _ = yonler(w, X[e], es)
+            o = olc(olcut, yon, y[e], ret[e], mal, a["coin"][e])
+            if o["n"] < en_az: continue
+            pu = o["ci_alt"] if olcut == "ikili" else o["alt"]
+            if en_iyi is None or pu > en_iyi[0]: en_iyi = (pu, es, o)
+        if en_iyi is None:
+            return dict(tf=tf, vade_sn=VADE[tf], durum="elendi", neden="eğitimde yeterli sinyal yok", gostergeler=tek, okunan_ort=None)
+        esik = en_iyi[1]
+    yon_t, p_t = yonler(w, X, esik)
+    v2 = KURAL == "v2"
+    egitim, dogrulama, test = (olc(olcut, yon_t[m], y[m], ret[m], mal, a["coin"][m], *((T[m], adim) if v2 else (None, None)))
+                               for m in (e, d, s))
     aylik = []
-    ts = a["t"][s]; yt, yy, rr, cc = yon_t[s], y[s], ret[s], a["coin"][s]
+    ts = T[s]; yt, yy, rr, cc = yon_t[s], y[s], ret[s], a["coin"][s]
     aylar = np.array([_ay(x) for x in ts])
     for ay in sorted(set(aylar.tolist())):
         m = aylar == ay
-        o = olc(olcut, yt[m], yy[m], rr[m], mal, cc[m])
+        o = olc(olcut, yt[m], yy[m], rr[m], mal, cc[m], *((ts[m], adim) if v2 else (None, None)))
         if o["n"]: aylik.append(dict(ay=ay, n=o["n"], deger=o["oran"] if olcut == "ikili" else o["ort"],
                                      olumlu=(o["oran"] > 100 * BASABAS) if olcut == "ikili" else (o["ort"] > 0)))
-    agirlik = [round(float(x), 5) for x in w[1:]]
+    agirlik = [round(float(x), 5) if not v2 else float(x) for x in w[1:]]
     kume_satir = [dict(ad=GOSTERGE_AD[uy[0]] + (f" + {len(uy) - 1}" if len(uy) > 1 else ""), uyeler=uy, agirlik=agirlik[j])
                   for j, uy in enumerate(kumeler)]
     kume_of = {k: j for j, uy in enumerate(kumeler) for k in uy}
@@ -419,14 +559,29 @@ def hucre(klasor, grup, tf, havuz=None):
         j = kume_of.get(r["kod"])
         r["kume"] = None if j is None else kume_satir[j]["ad"]; r["agirlik"] = None if j is None else agirlik[j]
         r["p"] = float(f"{r['p']:.3g}")
-    return dict(tf=tf, vade_sn=VADE[tf], olcut=olcut, maliyet_pct=mal,
-                model=dict(kumeler=[dict(ad=k["ad"], uyeler=k["uyeler"]) for k in kume_satir], agirlik=agirlik,
-                           sabit=round(float(w[0]), 5), esik=esik, **({"havuz": list(havuz)} if havuz else {})),
+    model = dict(kumeler=[dict(ad=k["ad"], uyeler=k["uyeler"]) for k in kume_satir], agirlik=agirlik,
+                 sabit=round(float(w[0]), 5) if not v2 else float(w[0]), esik=esik, **({"havuz": list(havuz)} if havuz else {}))
+    v8 = None
+    if v2:
+        model.update(kural=KURAL, formul_surum=FORMUL, sozlesme=SOZ.LAB_SOZLESMESI[grup].hash())
+        geri = json.loads(json.dumps(model))                         # P1-ARTIFACT: serileştir → geri yükle → aynı kararlar
+        wg = np.array([geri["sabit"]] + geri["agirlik"]); yg, _ = yonler(wg, X[s], geri["esik"])
+        pm = d & (y != 0)                                            # P1-EV: skor ≠ olasılık; doğrulamada kalibrasyon
+        pp, yv = p_t[pm].astype(float).tolist(), (y[pm] > 0).astype(int).tolist()
+        q = float(np.mean(yv)) if yv else 0.5
+        rows, ece = KAL.guvenilirlik(pp, yv)
+        v8 = dict(model_hash=KAL.model_hash(model), sozlesme=SOZ.LAB_SOZLESMESI[grup].kod,
+                  artefakt=dict(n=int(s.sum()), farkli=int((yg != yon_t[s]).sum())),
+                  kalibrasyon=dict(brier=KAL.brier(pp, yv), log_loss=KAL.log_loss(pp, yv), ece=ece,
+                                   brier_taban=KAL.brier([q] * len(yv), yv), olasilik_iddiasi=False),
+                  bagimli=dict(dogrulama=_bagimli(olcut, dogrulama, T[d]), test=_bagimli(olcut, test, T[s])),
+                  dis_donem_kullanildi=dis_kullanildi, ic_kat=IC_KAT, kapali_donem=len(kapali))
+    return dict(tf=tf, vade_sn=VADE[tf], olcut=olcut, maliyet_pct=mal, model=model, v8=v8,
                 kumeler=kume_satir, gostergeler=tek, egitim=egitim, dogrulama=dogrulama, test=test, aylik=aylik,
                 okunan_ort=round(float(a["ok"][s].mean()), 1) if s.any() else None, okunan_min=int(a["ok"][s].min()) if s.any() else None,
-                donem=dict(egitim=[_gun(a["t"][e].min()), _gun(a["t"][e].max())], dogrulama=[_gun(a["t"][d].min()), _gun(a["t"][d].max())],
-                           test=[_gun(a["t"][s].min()), _gun(a["t"][s].max())]),
-                satir=dict(toplam=int(len(a["t"])), egitim=int(e.sum()), dogrulama=int(d.sum()), test=int(s.sum())))
+                donem=dict(egitim=[_gun(T[e].min()), _gun(T[e].max())], dogrulama=[_gun(T[d].min()), _gun(T[d].max())] if d.any() else None,
+                           test=[_gun(T[s].min()), _gun(T[s].max())] if s.any() else None),
+                satir=dict(toplam=int(len(T)), egitim=int(e.sum()), dogrulama=int(d.sum()), test=int(s.sum())))
 
 
 def _gun(t): return time.strftime("%Y-%m-%d", time.gmtime(int(t)))
@@ -449,22 +604,37 @@ def egit(klasor, karne_yolu, rapor_yolu):
             print(f"{grup} {tf}: {h.get('durum') or ''} {time.time() - bas:.0f} sn", flush=True)
     # doğrulama: tek yönlü p, bütün hücreler üzerinden Holm
     aday = [h for h in hucreler if "dogrulama" in h]
-    ph = holm([h["dogrulama"]["p_basabas" if h["olcut"] == "ikili" else "p"] for h in aday]) if aday else []
+    aile_m = sum(len(G["tfler"]) for G in GRUPLAR.values())          # önceden kayıtlı aile boyu (hücre sayısı)
+    pler = [h["dogrulama"]["p_basabas" if h["olcut"] == "ikili" else "p"] for h in aday]
+    ph = (IST.holm(pler, m=aile_m) if KURAL == "v2" else holm(pler)) if aday else []
     for h, p in zip(aday, ph):
         h["dogrulama"]["p_holm"] = p
         ol = sum(1 for x in h["aylik"] if x["olumlu"]); ay_ok = len(h["aylik"]) >= 3 and ol / len(h["aylik"]) >= AY_ORAN
         h["aylik_olumlu"] = f"{ol} / {len(h['aylik'])}"
-        if p < 0.05 and _gecti(h["olcut"], h["test"]) and ay_ok:
+        v8 = h.get("v8")
+        if v8 and v8.get("dis_donem_kullanildi"):                     # P1-OVERFIT: daha önce kullanılmış dış dönem → kabul yok
+            h["durum"], h["neden"] = "karantina", "doğrulama/test dönemi daha önce kullanılmış (tarih defteri); yeni temiz dış dönem gerekir"
+            continue
+        if v8 and v8["artefakt"]["farkli"]:
+            h["durum"], h["neden"] = "karantina", "serileştirilmiş model aynı kararları üretmiyor (artefakt paritesi)"
+            continue
+        bag_ok = v8 is None or (v8["bagimli"]["test"].get("gecti") and v8["bagimli"]["dogrulama"].get("gecti"))
+        if p < 0.05 and _gecti(h["olcut"], h["test"]) and ay_ok and bag_ok:
             h["durum"], h["neden"] = "onay", "doğrulama (Holm) + dokunulmamış test + aylık kararlılık geçti"
         elif _olumlu(h["olcut"], h["dogrulama"]):
             h["durum"] = "golge"
             h["neden"] = ("doğrulamada maliyet sonrası artı ama " + ("Holm düzeltmeli anlamlılık yok" if p >= 0.05 else
-                          "testte alt sınır eşiği geçmedi" if not _gecti(h["olcut"], h["test"]) else "aylık kararlılık yetersiz") +
+                          "testte alt sınır eşiği geçmedi" if not _gecti(h["olcut"], h["test"]) else
+                          "aylık kararlılık yetersiz" if not ay_ok else "bağımlılık düzeltmeli (blok bootstrap / etkin örneklem) kabul yok") +
                           "; canlıda gölgede ölçülür, aktif işlem açmaz")
         else:
             h["durum"], h["neden"] = "elendi", ("doğrulamada başa baş altında (örneklem dışında kâr etmedi)" if h["olcut"] == "ikili"
                                                else "doğrulamada maliyet sonrası eksi (örneklem dışında tutmadı)")
-    karne = dict(surum="8.0.1", uretim=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), en_az_gosterge=H.EN_AZ_GOSTERGE,
+    karne = dict(surum="8.0.2" if KURAL == "v2" else "8.0.1", formul_surum=FORMUL, kural=KURAL,
+                 uretim=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), en_az_gosterge=H.EN_AZ_GOSTERGE,
+                 v8=dict(manifest=MAN.oku(klasor), lab_sozlesme={g: SOZ.LAB_SOZLESMESI[g].sozluk() for g in GRUPLAR},
+                         golge_sozlesme={g: SOZ.GOLGE_SOZLESMESI[g].sozluk() for g in GRUPLAR}, aile_m=aile_m,
+                         not_="Lab ve gölge sözleşme hash'leri farklıysa gölge sonucu teyit sayılmaz; aktif PAPER için manuel onay"),
                  secim=secim,
                  yontem=dict(eleme_p=ELEME_P, kume_korelasyon=KUME_KOR, esik_secenek=list(ESIK_SECENEK), en_az_test=EN_AZ_TEST,
                              aylik_oran=AY_ORAN, basabas_pct=round(100 * BASABAS, 2), maliyet_pct=MALIYET_PCT),
@@ -480,7 +650,7 @@ def _vade_ad(sn):
 
 
 def rapor(k):
-    durum_ad = dict(onay="ONAY", golge="gölge", elendi="elendi")
+    durum_ad = dict(onay="ONAY", golge="gölge", elendi="elendi", karantina="KARANTİNA")
     sec = k.get("secim") or {}
     L = [f"# {k.get('surum', '8.0')} İndikatör Havuzu laboratuvar raporu", "",
          f"Üretim: {k['uretim']} · {sec.get('aday_sayisi', len(H.YON_SIRA))} aday yön oyundan en iyi {sec.get('havuz_boyu', H.HAVUZ_BOYU)} "

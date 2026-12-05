@@ -293,7 +293,14 @@ class Secim(unittest.TestCase):
         V[:, 1] = V[:, 0]                                                         # birebir aynı
         V[:, 2] = 0; V[:, 3] = 0; V[:50, 2] = 1; V[:50, 3] = -1                  # çoğu zaman ikisi de 0 ama yön verince ters
         o = L.kopya_ciftleri(V)
-        self.assertEqual(o[(0, 1)], 1.0); self.assertEqual(o[(2, 3)], 0.0); self.assertLess(o[(0, 4)], 0.6)
+        # 8.0.2 (P1-COPY): tam ters oylar aynı bilgidir → ters eşdeğer de kopya sayılır; 8.0.1 eski kural 0
+        self.assertEqual(o[(0, 1)], 1.0); self.assertEqual(o[(2, 3)], 1.0 if L.KURAL == "v2" else 0.0)
+        self.assertLess(o[(0, 4)], 0.6)
+        eski = L.KURAL
+        try:
+            L.KURAL = "v1"; self.assertEqual(L.kopya_ciftleri(V)[(2, 3)], 0.0)
+        finally:
+            L.KURAL = eski
         self.assertEqual(L.kopya_ciftleri(V, {(0, 1): 0.9})[(0, 1)], 0.9)         # hücreler arasında en küçüğü
 
     def test_dogrulama_ve_test_verisi_secimi_degistirmez(self):

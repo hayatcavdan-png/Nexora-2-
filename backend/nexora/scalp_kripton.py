@@ -189,7 +189,8 @@ class _MenzilSuzgeci:
 class KriptonGostergeleri:
     """Kripton kataloğundaki ek göstergeler. Ana Gostergeler sınıfı her kapanmış mumda ekle(mum, g) çağırır; değerler g'ye yazılır."""
 
-    def __init__(self):
+    def __init__(self, surum="8.0.1"):
+        self.v2 = surum >= "8.0.2"                             # v2: Connors yüzde sırasında eşitler yarım sayılır
         self.onceki = None                                     # (o, h, l, c)
         self.ha_o = self.ha_c = None; self.ha_seri = 0; self.ha_renk = 0
         self.wt_esa, self.wt_d, self.wt_tci = _Ema(WT_N1), _Ema(WT_N1), _Ema(WT_N2); self.wt1_pen = deque(maxlen=4)
@@ -346,6 +347,7 @@ class KriptonGostergeleri:
         if r3 is not None and rs is not None and len(self.cr_roc) == 101:
             x = self.cr_roc[-1]
             pr = 100 * sum(1 for y in list(self.cr_roc)[:-1] if y <= x) / 100
+            if self.v2: pr = sum(1.0 if y < x else 0.5 if y == x else 0.0 for y in list(self.cr_roc)[:-1])
             g["crsi"] = (r3 + rs + pr) / 3
         g["ema100"] = self.e100.ekle(c)
         g["rsi7"] = self.rsi7.ekle(c)

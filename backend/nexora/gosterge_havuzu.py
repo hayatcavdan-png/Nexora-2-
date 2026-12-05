@@ -26,6 +26,7 @@ from nexora.havuz_ek import EK_AILELER, EK_GOSTERGELER
 from nexora.scalp_gosterge import AILELER as _AILELER_73, GOSTERGELER
 
 EN_AZ_GOSTERGE = 10
+EN_AZ_KUME = 3                       # v2 kuralı: en az bu kadar küme (bağımsız bilgi grubu) dolu olmalı
 HAVUZ_BOYU = 100
 AILELER = {**_AILELER_73, **EK_AILELER}
 _KRIPTON = {k for k, *_ in GOSTERGELER[30:]}
@@ -158,12 +159,15 @@ def kartlar(karne=None):
 
 
 def oylar(g):
-    """{kod: −1 / 0 / +1 ya da None (veri yok)} — yalnızca yön oyu veren göstergeler (canlı-yalnız OBI dahil)."""
+    """{kod: −1 / 0 / +1 ya da None (veri yok)} — yalnızca yön oyu veren göstergeler (canlı-yalnız OBI dahil).
+    8.0.2 (g["_v2_duz"]): son 50 mum tamamen düzse yön durumları bilgi taşımaz → okunan oylar 0 (eksik None kalır)."""
     out = {}
     for k, (rol, _, f) in OY.items():
         if rol == "kalite": continue
         try: out[k] = f(g)
         except (KeyError, TypeError): out[k] = None
+    if g.get("_v2_duz"):
+        out = {k: (None if x is None else 0) for k, x in out.items()}
     return out
 
 
@@ -187,6 +191,10 @@ class HavuzModeli:
     kullanır (havuz_lab.py bu sınıfın `skor_dizisi` karşılığını numpy ile hesaplar; tests/test_gosterge_havuzu.py eşitliği sınar)."""
 
     def __init__(self, d):
+        self.kural = d.get("kural", "v1")                          # v1 = 8.0.1 (eksik oy 0 sayılır; lab ile aynı); v2 = eksik ≠ nötr
+        self.formul_surum = d.get("formul_surum", "8.0.1")
+        from nexora.v8.kalibrasyon import model_hash
+        self.hash = model_hash(dict(d, kural=self.kural, formul_surum=self.formul_surum))
         self.kumeler = [list(k["uyeler"]) for k in d["kumeler"]]
         self.kume_ad = [k.get("ad") or " + ".join(k["uyeler"][:2]) for k in d["kumeler"]]
         self.w = [float(x) for x in d["agirlik"]]
@@ -198,13 +206,17 @@ class HavuzModeli:
     def kume_oylari(self, v):
         out = []
         for uy in self.kumeler:
-            xs = [v.get(k) or 0 for k in uy]
-            out.append(sum(xs) / len(xs) if xs else 0.0)
+            if self.kural == "v2":                                  # yalnız verisi olan üyeler; hiçbiri yoksa küme eksik (None)
+                xs = [v[k] for k in uy if v.get(k) is not None]
+                out.append(sum(xs) / len(xs) if xs else None)
+            else:
+                xs = [v.get(k) or 0 for k in uy]
+                out.append(sum(xs) / len(xs) if xs else 0.0)
         return out
 
     def olasilik(self, v):
         x = self.kume_oylari(v)
-        return _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x)))
+        return _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x) if xi is not None))
 
     def karar(self, g):
         """Dönüş: None (havuzdaki göstergelerden 10'dan azı okunduysa) ya da dict(yon, p, okunan, kumeler, kullanilan).
@@ -212,12 +224,18 @@ class HavuzModeli:
         v = oylar(g)
         okunan = [k for k, x in v.items() if x is not None and (self.havuz is None or k in self.havuz)]
         if len(okunan) < EN_AZ_GOSTERGE: return None
+        uye = {k for uy in self.kumeler for k in uy}
+        girdi = [k for k in okunan if k in uye]                    # P1-COVERAGE: modele GERÇEKTEN giren, verisi olan göstergeler
         x = self.kume_oylari(v)
-        p = _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x)))
+        dolu = sum(1 for xi in x if xi is not None)
+        if self.kural == "v2" and (len(girdi) < EN_AZ_GOSTERGE or dolu < min(len(x), EN_AZ_KUME)):
+            return None                                            # ABSTAIN: okuma sayısı seçili havuzdan değil model girdisinden
+        p = _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x) if xi is not None))
         d = p - 0.5                                    # yön için sıfırdan kesin ayrılma + eşik (oylar boşsa p = 0,5 → yön yok)
         yon = 1 if d > 0 and d >= self.esik else -1 if d < 0 and -d >= self.esik else 0
         katki = sorted(((self.w[i] * x[i], self.kume_ad[i]) for i in range(len(x)) if x[i]), key=lambda z: -abs(z[0]))
-        return dict(yon=yon, p=round(p, 4), okunan=len(okunan), oylar={k: v[k] for k in okunan},
+        return dict(yon=yon, p=round(p, 4), okunan=len(okunan), model_girdi=len(girdi), kume_dolu=dolu, model_hash=self.hash,
+                    skor_olasilik_degil=True, oylar={k: v[k] for k in okunan},
                     katki=[dict(kume=a, katki=round(c, 4)) for c, a in katki[:6]],
                     kullanilan=tuple(k for k in okunan if any(k in uy for uy in self.kumeler)))
 
