@@ -68,6 +68,7 @@ def ekran(now=None, karne=None, havuz_db=None, scalp_db=None):
         kart.append(dict(k, lab=L, kullanilan_hucre=sum(1 for x in L if not x["elendi"] and x["kume"]), elenen_hucre=sum(1 for x in L if x["elendi"])))
     golge = HG.ozet(havuz_db, now)
     sayac = {d: sum(1 for G in gruplar for h in G["hucreler"] if h["durum"] == d) for d in DURUM_AD}
+    if not sayac["karantina"]: del sayac["karantina"]       # 8.0.1 karnesinde alan yok (ekran sözleşmesi değişmez)
     secilen, _ = GH.secim(karne)
     sec = (karne or {}).get("secim") or {}
     return dict(surum="8.0.1", mod="PAPER", karne_var=bool(karne), karne_uretim=(karne or {}).get("uretim"),

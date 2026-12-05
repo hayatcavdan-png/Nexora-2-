@@ -193,6 +193,7 @@ class HavuzModeli:
     def __init__(self, d):
         self.kural = d.get("kural", "v1")                          # v1 = 8.0.1 (eksik oy 0 sayılır; lab ile aynı); v2 = eksik ≠ nötr
         self.formul_surum = d.get("formul_surum", "8.0.1")
+        self.sozlesme = d.get("sozlesme")                          # lab ürün sözleşmesi hash'i (8.0.2); 8.0.1 modelde yok
         from nexora.v8.kalibrasyon import model_hash
         self.hash = model_hash(dict(d, kural=self.kural, formul_surum=self.formul_surum))
         self.kumeler = [list(k["uyeler"]) for k in d["kumeler"]]

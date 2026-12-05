@@ -31,7 +31,23 @@ PING_SN, NABIZ_SN, LIKIDITE_SN, SAATLIK_SN = 30, 30, 3600, 3600
 KARAR_BEKLE_SN = 4
 BAYAT_KARAR_SN = 12               # karar anından bu kadar sonra işlenen mumla işlem açılmaz
 BBO_BAYAT_SN = 15
+SAAT_ILERI_SN = 2.0                # borsa zaman damgası yerel saatten en çok bu kadar ileride olabilir (M.SAAT_SAPMA_SN)
 SESSIZ_WS_SN = 20
+
+
+def kotasyon_reddi(bp, ap, bs, as_, ts, alinma, son_ts=None):
+    """BBO kabul kuralı. Dönüş: red nedeni ya da None.
+    ters: alış ≥ satış (kilitli/ters defter, orta fiyat anlamsız) · bozuk: fiyat/miktar sonlu ve pozitif değil ·
+    bayat: kotasyon alınmadan BBO_BAYAT_SN önce üretilmiş (saat kayması ya da kuyruk) · gelecek: borsa saati yerelden ileride
+    (SAAT_ILERI_SN) · sirasiz: önceki kotasyondan eski."""
+    for x in (bp, ap, bs, as_, ts):
+        if x is None or not math.isfinite(x): return "bozuk"
+    if bp <= 0 or ap <= 0 or bs < 0 or as_ < 0: return "bozuk"
+    if bp >= ap: return "ters"
+    if alinma - ts > BBO_BAYAT_SN: return "bayat"
+    if ts - alinma > SAAT_ILERI_SN: return "gelecek"
+    if son_ts is not None and ts < son_ts: return "sirasiz"
+    return None
 
 
 def _mum_rest(ist, coin, bas, son):
@@ -62,6 +78,7 @@ class Servis:
         self.coin = {c: Coin(c, modeller, self.m.kombolar, self.m.havuz) for c in ADAYLAR}
         self.uygun = []; self.likidite = {}
         self.bekleyen = {}; self.gecikme = deque(maxlen=300); self.son_mesaj = 0.0
+        self.red = {}                                       # kotasyon red sayaçları (ters/bozuk/bayat/gelecek/sirasiz)
         self.eski = scalp.Scalp(eski_db) if eski_db is not None else None
         self.robot = scalp_robot.Robot(eski_db) if eski_db is not None else None
         self._son = dict(nabiz=0.0, likidite=0.0, saatlik=saat(), ping=0.0, gosterge=0.0)
@@ -117,7 +134,7 @@ class Servis:
         B = math.ceil(now / 60) * 60
         for c in self.coin.values():
             c.dmum = DakikaMum(son_t=B - 60, baslangic=B); c.hazir = False; c.tampon = []; c.dolgu_ts = B + 5
-            self.m.akis_kesildi(c.ad, now)
+            self.m.akis_kesildi(c.ad, now, self.son_mesaj or None)      # kopukluk aralığı: son mesajdan yeniden bağlanmaya
         self.son_mesaj = now
 
     def abone_ol(self, ws):
@@ -162,6 +179,11 @@ class Servis:
             b, a = (d.get("bbo") or [None, None])[:2]
             if not b or not a: return
             ts = d["time"] / 1000; bp, ap = float(b["px"]), float(a["px"]); bs, as_ = float(b["sz"]), float(a["sz"])
+            red = kotasyon_reddi(bp, ap, bs, as_, ts, alinma, c.son_bbo)
+            if red:                                           # NEW-SC-GAPS: ters/bozuk/bayat/sırasız kotasyon fiyat sayılmaz
+                self.red[red] = self.red.get(red, 0) + 1
+                if red in ("ters", "bayat"): self.m.akis_kesildi(c.ad, alinma)
+                return
             mid = (bp + ap) / 2
             c.son_bbo, c.son_mid = ts, mid
             c.obi = (bs - as_) / (bs + as_) if bs + as_ > 0 else None
@@ -229,7 +251,8 @@ class Servis:
         if now - self._son["nabiz"] >= NABIZ_SN:
             self.m.nabiz(now, dict(ws_ok=now - self.son_mesaj < SESSIZ_WS_SN, saat_ok=self.saat_ok(),
                                    gecikme_ms=round(1000 * sorted(self.gecikme)[len(self.gecikme) // 2]) if self.gecikme else None,
-                                   uygun=self.uygun, hazir=[c.ad for c in self.coin.values() if c.hazir]))
+                                   uygun=self.uygun, hazir=[c.ad for c in self.coin.values() if c.hazir],
+                                   kotasyon_red=dict(self.red)))
             self._son["nabiz"] = now
             self.db.execute("DELETE FROM sm_mum WHERE t < ?", (now - MUM_SAKLA_DK * 60,)); self.db.commit()
         if now - self._son["saatlik"] >= SAATLIK_SN:
@@ -301,7 +324,7 @@ def main(argv):
                 dur.set(); ws.close()
         except (OSError, WSClosed, ValueError, socket.timeout, KeyError, TypeError) as e:
             print(f"bağlantı hatası: {type(e).__name__}: {str(e)[:100]}; {bekle} sn sonra yeniden", flush=True)
-            for c in s.coin.values(): s.m.akis_kesildi(c.ad, time.time())
+            for c in s.coin.values(): s.m.akis_kesildi(c.ad, time.time(), s.son_mesaj or None)
             time.sleep(bekle); bekle = min(bekle * 2, 300)
 
 

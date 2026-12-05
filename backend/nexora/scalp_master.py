@@ -20,6 +20,7 @@ import json, math, os, sqlite3, time
 from nexora import gosterge_havuzu as GH, scalp_lab
 from nexora.scalp_gosterge import aile_teyidi, ozet_degerler, sinyal_skoru
 from nexora.scalp_strateji import HAVUZ, OZELLIKLER, STRATEJILER, TERS, TF_SN, lojistik, strateji_ad
+from nexora.v8 import sozlesme as SOZ
 
 DB = os.getenv("SCALP_MASTER_DB", "nexora_scalp_master.db")
 BASLANGIC = 1000.0
@@ -33,6 +34,7 @@ GIRIS_BEKLE_SN = 10                   # karar sonrası bu sürede fiyat gelmezse
 BAYAT_SN = 30                         # vade fiyatı vadeden en çok bu kadar eski olabilir (akış kesintisizken)
 VADE_SESSIZ_SN = 5                    # vadeden sonra yeni fiyat gelmezse bu kadar beklenir, sonra son geçerli fiyat kullanılır
 SAAT_SAPMA_SN = 2.0
+KESINTI_SAKLA_SN = 2 * 3600           # kesinti aralık geçmişi (en uzun vade 5 dk; bekleyen işlemler için bol pay)
 # ---------------------------------------------------------------- öğrenme
 CANLI_TEYIT_N = 100                   # karnede onaylı hücre aktife geçmeden önce gölgede en az bu kadar işlem
 KARANTINA_N = 100
@@ -59,6 +61,12 @@ CREATE TABLE IF NOT EXISTS sm_saat(hesap TEXT, strateji TEXT, tf INTEGER, saat I
   berabere INTEGER DEFAULT 0, gecersiz INTEGER DEFAULT 0, kz REAL DEFAULT 0, PRIMARY KEY(hesap, strateji, tf, saat)) WITHOUT ROWID;
 """
 BITTI = ("kazandi", "kaybetti", "berabere", "gecersiz")
+# 8.0.2 (P1-VERSION): kanıt model hash'i + gölge ürün sözleşmesi ile anahtarlanır; eski sayaçlar yeni modele aktarılmaz (geriye dolum yok)
+SEMA_V8 = """
+CREATE TABLE IF NOT EXISTS sm_kanit(model_hash TEXT, sozlesme TEXT, tf INTEGER, kazandi INTEGER DEFAULT 0, kaybetti INTEGER DEFAULT 0,
+  berabere INTEGER DEFAULT 0, gecersiz INTEGER DEFAULT 0, ilk_ts REAL, son_ts REAL, PRIMARY KEY(model_hash, sozlesme, tf));
+"""
+V8_KAPI = os.getenv("SCALP_V8_KAPI", "1") != "0"       # aktif izin için v8 kanıtı (model hash + sözleşme + manuel onay)
 
 
 def basabas(tf):
@@ -188,7 +196,10 @@ class Master:
     def __init__(self, db, saat=time.time, karne=None, havuz_karne=None):
         self.db, self.saat = db, saat
         self.db.row_factory = sqlite3.Row
-        self.db.executescript(SEMA)
+        self.db.executescript(SEMA); self.db.executescript(SEMA_V8)
+        if "model_hash" not in {r[1] for r in self.db.execute("PRAGMA table_info(sm_islem)")}:
+            self.db.execute("ALTER TABLE sm_islem ADD COLUMN model_hash TEXT")
+            self.db.execute("ALTER TABLE sm_islem ADD COLUMN sozlesme TEXT")
         if self._al("nakit") is None:
             self._yaz("nakit", BASLANGIC); self._yaz("baslangic_ts", saat())
         self.karne = karne if karne is not None else karne_yukle()
@@ -201,7 +212,7 @@ class Master:
         for tf, h in GH.onayli(self.havuz_karne, "scalping").items(): self.onayli[(HAVUZ, tf, None)] = h
         self.risk = RiskKoruyucu()
         self.son = {}                               # coin → (ts, px) son geçerli fiyat
-        self.kesinti = {}                           # coin → son akış kesintisi zamanı
+        self.kesinti = {}                           # coin → [(baş, bitiş)] kesinti aralıkları (yalnız SONUNCU değil: NEW-SC-GAPS)
         self.gozlemler = {}                         # AI gözlemleri: coin → [[tf, karar_ts, x, giris_ts, giris_px, vade_ts]]
         self.bellek = {}                            # coin → bekleyen/açık işlemler (her fiyatta veritabanı sorgusu olmasın)
         for r in self.db.execute("SELECT * FROM sm_islem WHERE durum IN ('bekliyor','acik')"):
@@ -274,6 +285,33 @@ class Master:
         k, n = self.golge_istat(strateji, tf)
         if n < max(1, CANLI_TEYIT_N): return False, f"canlı gölge teyidi bekleniyor ({n}/{CANLI_TEYIT_N})"
         if k / n < basabas(tf): return False, "canlı gölgede başa başın altında"
+        if V8_KAPI: return self._v8_izin(strateji, tf, h)
+        return True, None
+
+    def _kimlik(self, strateji, tf):
+        """Gölge işlem satırının model kimliği: (model_hash, gölge sözleşme hash'i) — yalnız İndikatör Havuzu modeli için."""
+        if strateji != HAVUZ or tf not in self.havuz: return None, None
+        return self.havuz[tf].hash, SOZ.GOLGE_SOZLESMESI["scalping"].hash()
+
+    def v8_kanit(self, model_hash, sozlesme, tf):
+        r = self.db.execute("SELECT kazandi, kaybetti FROM sm_kanit WHERE model_hash=? AND sozlesme=? AND tf=?",
+                            (model_hash, sozlesme, tf)).fetchone()
+        return (r[0], r[0] + r[1]) if r else (0, 0)
+
+    def _v8_izin(self, strateji, tf, h):
+        """P1-VERSION: karne hücresi v8 model hash'i taşımalı, yüklü modelle aynı olmalı, lab ve gölge ürün sözleşmesi eşit olmalı,
+        kanıt YALNIZ bu model + sözleşme ile biriken mature gölge sonuçlarından gelmeli ve manuel onay kaydı olmalı."""
+        mh = (h.get("v8") or {}).get("model_hash")
+        if not mh: return False, "8.0.1 karne hücresi: model hash / ürün sözleşmesi yok → v8 kanıtı değil (manuel v8 onayı gerekir)"
+        if strateji != HAVUZ or tf not in self.havuz: return False, "v8 kanıt kaydı yalnız İndikatör Havuzu modeli için tutulur"
+        if self.havuz[tf].hash != mh: return False, "karnedeki model hash'i ile yüklü model farklı"
+        golge = SOZ.GOLGE_SOZLESMESI["scalping"]
+        if (h.get("model") or {}).get("sozlesme") != golge.hash():
+            return False, f"lab ve gölge ürün sözleşmesi farklı ({SOZ.LAB_SOZLESMESI['scalping'].kod} ≠ {golge.kod}): gölge teyit sayılmaz"
+        k, n = self.v8_kanit(mh, golge.hash(), tf)
+        if n < max(1, CANLI_TEYIT_N): return False, f"v8 gölge kanıtı bekleniyor ({n}/{CANLI_TEYIT_N}, model {mh})"
+        if k / n < basabas(tf): return False, "v8 gölge kanıtı başa başın altında"
+        if not self._al(f"v8_onay:{mh}"): return False, f"manuel onay yok (model {mh})"
         return True, None
 
     # -- karar anı
@@ -331,13 +369,14 @@ class Master:
                     veri_ok=True, saat_ok=veri.get("_saat_ok", True), korelasyon=veri.get("_korelasyon"))
 
     def _islem_yaz(self, hesap, f, tutar, now):
+        mh, sz = self._kimlik(f["strateji"], f["tf"])
         c = self.db.execute(
             """INSERT INTO sm_islem(hesap, karar_ts, coin, tf, yon, strateji, skor, aile, olasilik, ev, tutar, durum, neden, rejim,
-               gostergeler, kullanilan) VALUES(?,?,?,?,?,?,?,?,?,?,?,'bekliyor',?,?,?,?)""",
+               gostergeler, kullanilan, model_hash, sozlesme) VALUES(?,?,?,?,?,?,?,?,?,?,?,'bekliyor',?,?,?,?,?,?)""",
             (hesap, now, f["coin"], f["tf"], f["yon"], f["strateji"], f["skor"], f["aile"], f["olasilik"], f["ev"], tutar, f["neden"],
-             f["rejim"], json.dumps(f["_g"], separators=(",", ":")) if hesap == "aktif" else None, ",".join(f["kullanilan"])))
+             f["rejim"], json.dumps(f["_g"], separators=(",", ":")) if hesap == "aktif" else None, ",".join(f["kullanilan"]), mh, sz))
         self.bellek.setdefault(f["coin"], []).append(dict(id=c.lastrowid, hesap=hesap, karar_ts=now, coin=f["coin"], tf=f["tf"], yon=f["yon"],
-                                                          strateji=f["strateji"],
+                                                          strateji=f["strateji"], model_hash=mh, sozlesme=sz,
                                                           tutar=tutar, durum="bekliyor", giris_ts=None, giris_px=None, vade_ts=None))
         return c.lastrowid
 
@@ -385,8 +424,8 @@ class Master:
     def _gecerli_vade_fiyati(self, coin, son, vade_ts, giris_ts):
         if son is None or son[0] > vade_ts: return None, "vade fiyatı yok"
         if vade_ts - son[0] > BAYAT_SN: return None, f"vade fiyatı bayat ({vade_ts - son[0]:.0f} sn)"
-        k = self.kesinti.get(coin)
-        if k is not None and giris_ts <= k <= vade_ts: return None, "işlem süresince fiyat akışı kesildi"
+        for a, b in self.kesinti.get(coin, ()):
+            if a <= vade_ts and giris_ts <= b: return None, "işlem süresince fiyat akışı kesildi"
         return son[1], None
 
     def _vade(self, r, son, now):
@@ -416,9 +455,24 @@ class Master:
         self.db.execute("INSERT OR IGNORE INTO sm_saat(hesap, strateji, tf, saat) VALUES(?,?,?,?)", (r["hesap"], r["strateji"], r["tf"], saat))
         self.db.execute(f"UPDATE sm_saat SET {durum}={durum}+1, kz=kz+? WHERE hesap=? AND strateji=? AND tf=? AND saat=?",
                         (kz, r["hesap"], r["strateji"], r["tf"], saat))
+        if r.get("model_hash") and r["hesap"] == "golge":       # v8 kanıtı: yalnız bu model + sözleşme ile mature sonuç
+            self.db.execute("INSERT OR IGNORE INTO sm_kanit(model_hash, sozlesme, tf, ilk_ts) VALUES(?,?,?,?)",
+                            (r["model_hash"], r["sozlesme"], r["tf"], r["karar_ts"]))
+            self.db.execute(f"UPDATE sm_kanit SET {durum}={durum}+1, son_ts=? WHERE model_hash=? AND sozlesme=? AND tf=?",
+                            (r["karar_ts"], r["model_hash"], r["sozlesme"], r["tf"]))
 
-    def akis_kesildi(self, coin, now=None):
-        self.kesinti[coin] = now or self.saat()
+    def _kesinti_ekle(self, coin, bas, bit):
+        L = self.kesinti.setdefault(coin, [])
+        L.append((bas, bit))
+        en_eski = max(bas, bit) - KESINTI_SAKLA_SN
+        L[:] = [x for x in L if x[1] >= en_eski]
+
+    def akis_kesildi(self, coin, now=None, bas=None):
+        """Akış kesintisi: [bas, now] aralığı (bas = bağlantının son mesajı; verilmezse yalnız an). BBO yalnız değişince gelir:
+        sessiz piyasadaki fiyat aralığı kesinti DEĞİLDİR; kesinti = bağlantı kopması/sessizliği. Önceki kesintiler SİLİNMEZ
+        (NEW-SC-GAPS): işlem süresine düşen her kesinti vade fiyatını geçersiz kılar."""
+        now = now or self.saat()
+        self._kesinti_ekle(coin, min(bas, now) if bas else now, now)
 
     def kontrol(self, now=None, saglikli=None):
         """Zamanlayıcı: girişi gelmeyen işlemler geçersiz; vadesi geçip yeni fiyat gelmeyenler son geçerli fiyatla (akış sağlıklıysa)
