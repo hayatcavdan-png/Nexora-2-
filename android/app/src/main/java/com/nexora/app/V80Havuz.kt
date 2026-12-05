@@ -92,6 +92,7 @@ fun LazyListScope.indikatorHavuzu(d: UcDurum, grup: String? = null, tumHavuz: ((
     }
     item(key = "ih_ozet") { HavuzOzeti(x, grup) }   // grup sekmesinde sayaçlar yalnız o grubun hücreleri
     x.optJSONObject("v8")?.takeIf { it.optBoolean("var") }?.let { v8 -> item(key = "ih_v8") { ProfilKarti(v8, grup) } }
+    x.optJSONObject("v8")?.optJSONObject("motor27")?.takeIf { it.optBoolean("var") }?.let { m -> item(key = "ih_m27") { Motor27Karti(m, grup) } }
     if (!x.optBoolean("karne_var")) item(key = "ih_karne_yok") {
         CamKart(vurgu = Nx.Kehribar) {
             KartBasligi(Ik.UYARI, "Laboratuvar karnesi yok", "Havuz kararı karne olmadan verilmez", Nx.Kehribar)

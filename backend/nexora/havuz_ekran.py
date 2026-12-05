@@ -86,6 +86,16 @@ def _ml_durum():
     return MA.durum()
 
 
+def _motor27():
+    """27 AI motoru durum tablosu (çevrimdışı Master çıktısı V8_MASTER_KLASOR; yoksa hepsi kanıtla DATA_BLOCKED). Hata ekranı düşürmez."""
+    try:
+        import os
+        from nexora.v8 import motor27 as M27
+        return M27.ekran_ozeti(os.getenv("V8_MASTER_KLASOR"))
+    except Exception as e:                                       # pragma: no cover
+        return dict(var=False, hata=f"{type(e).__name__}: {str(e)[:120]}")
+
+
 def _risk_ozeti():
     from nexora.v8 import risk as R
     return dict(sinir=R.sozluk(), paper_izni=False, kapi="nexora.v8.portfoy.PortfoyKapisi (atomik; HL/BTC/Scalping tek kapı)",
@@ -104,7 +114,7 @@ def v8_ozet(karne):
                                     bagimsiz_aile=(x["eski_model"] or {}).get("bagimsiz_aile")) for x in p["profiller"]],
                     sozlesmeler={k: dict(kod=v.kod, durum=v.durum()[0], neden=v.durum()[1], hash=v.hash()) for k, v in SOZ.HEPSI.items()},
                     kurallar=p["kural"], karne_formul=(karne or {}).get("formul_surum", "8.0.1"), otomatik_paper=False,
-                    egitim=v8_egitim_ozeti(), risk=_risk_ozeti(), ml=_ml_durum())
+                    egitim=v8_egitim_ozeti(), risk=_risk_ozeti(), ml=_ml_durum(), motor27=_motor27())
     except Exception as e:                                       # pragma: no cover — ekran hiçbir koşulda düşmesin
         return dict(var=False, hata=f"{type(e).__name__}: {str(e)[:120]}")
 

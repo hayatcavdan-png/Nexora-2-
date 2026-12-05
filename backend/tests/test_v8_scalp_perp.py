@@ -2,6 +2,7 @@
 kayma / fonlama), SL / TP / doğrulanabilir trailing / azami süre, risk (%0,5 / %3 / 3 açık / kaldıraçsız / martingale yok / AI
 yükseltemez), kanıt kapısı, ortak portföy kapısı, bayat veri, sabit ödemeli sistem arşivi, 9 profil, lab (HL veri ayrıştırma, kullanım
 hakkı, bağımsız test penceresi, optimizasyon), canlı uzmanlar, ekran verisi ve servis bağlantısı."""
+from collections import deque
 import hashlib, json, os, sqlite3, sys, tempfile, unittest
 from dataclasses import FrozenInstanceError
 from unittest import mock
@@ -419,6 +420,26 @@ class Servis(unittest.TestCase):
         n0 = s.perp.db.execute("SELECT COUNT(*) FROM sp_poz").fetchone()[0]
         for m in E.sentetik_1dk(10, t0=int(NOW) + 5 * 70 * 60): s._perp_mum(c, m, m[0] + 61)
         self.assertEqual(s.perp.db.execute("SELECT COUNT(*) FROM sp_poz").fetchone()[0], n0)
+
+    def test_canli_l2_defter_dolumda_kullanilir(self):
+        """Canlı l2Book → coin defteri; taze defter perp kotasyonuna geçer (kayma VWAP ile ölçülür), bayat/bozuk defter geçmez."""
+        import scalp_takip as T
+        L = {"coin": "BTC", "time": 1_000_000, "levels": [[{"px": "100.0", "sz": "0.5", "n": 1}, {"px": "99.9", "sz": "2", "n": 1}],
+                                                          [{"px": "100.1", "sz": "0.5", "n": 1}, {"px": "100.2", "sz": "2", "n": 1}]]}
+        al, sat, ts = T.l2_coz(L); self.assertEqual(al[0], (100.0, 0.5)); self.assertEqual(ts, 1000.0)
+        self.assertIsNone(T.l2_coz(dict(L, levels=[L["levels"][1], L["levels"][0]])))          # çapraz defter
+        self.assertIsNone(T.l2_coz(dict(L, levels=[[], L["levels"][1]])))
+        s = T.Servis.__new__(T.Servis); s.red = {}; s.gecikme = deque(maxlen=10); s.son_mesaj = None
+        s.m = type("M", (), dict(fiyat=lambda *a: None, akis_kesildi=lambda *a: None))()
+        c = T.Coin.__new__(T.Coin); c.ad = "BTC"; c.son_bbo = None; c.son_mid = None; c.obi = None; c.defter = None; c.defter_ts = None
+        s.coin = {"BTC": c}; gelen = []
+        s.perp = type("P", (), dict(kotasyon=lambda self_, *a, **k: gelen.append(k.get("defter"))))()
+        bbo = lambda t: {"channel": "bbo", "data": {"coin": "BTC", "time": t, "bbo": [{"px": "100.0", "sz": "1"}, {"px": "100.1", "sz": "1"}]}}
+        s.mesaj({"channel": "l2Book", "data": L}, 1000.2)
+        s.mesaj(bbo(1_000_500), 1000.6); self.assertEqual(gelen[-1][1][0], (100.1, 0.5))
+        s.mesaj(bbo(1_005_000), 1005.1); self.assertIsNone(gelen[-1])                          # defter 5 sn bayat → kullanılmaz
+        px, d = U.dolum(U.LONG, True, 100.0, 100.1, 1.0, (al, sat))
+        self.assertTrue(d["kayma_olculdu"]); self.assertAlmostEqual(px, (0.5 * 100.1 + 0.5 * 100.2) / 1.0)
 
 
 if __name__ == "__main__":

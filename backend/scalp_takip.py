@@ -67,10 +67,28 @@ def _mum_rest(ist, coin, bas, son):
     return out
 
 
+L2_TAZE_SN = 2.0
+
+
+def l2_coz(d):
+    """HL l2Book verisi → (alışlar, satışlar, ts) [(px, sz)] en iyiden kötüye. Bozuk / çapraz / boş defter → None."""
+    try:
+        lv = d.get("levels") or []
+        al = [(float(x["px"]), float(x["sz"])) for x in lv[0]]; sat = [(float(x["px"]), float(x["sz"])) for x in lv[1]]
+        ts = float(d["time"]) / 1000
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+    if not al or not sat or al[0][0] >= sat[0][0]: return None
+    if any(p <= 0 or q <= 0 or not math.isfinite(p) or not math.isfinite(q) for p, q in al + sat): return None
+    if any(al[i][0] < al[i + 1][0] for i in range(len(al) - 1)) or any(sat[i][0] > sat[i + 1][0] for i in range(len(sat) - 1)): return None
+    return al, sat, ts
+
+
 class Coin:
     def __init__(self, ad, modeller, kombolar=None, havuz=None):
         self.ad = ad; self.motor = CoinMotor(ad, modeller, kombolar, havuz); self.dmum = None; self.hazir = False; self.tampon = []
         self.dolgu_ts = None; self.son_bbo = None; self.son_mid = None; self.obi = None; self.getiri = deque(maxlen=240)
+        self.defter = None; self.defter_ts = None           # canlı L2 (HL l2Book): perp dolumunda kayma VWAP ile ÖLÇÜLÜR
 
 
 class Servis:
@@ -147,6 +165,8 @@ class Servis:
         for c in self.uygun:
             ws.send_text(json.dumps({"method": "subscribe", "subscription": {"type": "trades", "coin": c}}))
             ws.send_text(json.dumps({"method": "subscribe", "subscription": {"type": "bbo", "coin": c}}))
+            if c in SU.COINLER:                                 # yalnız perp PAPER coinleri (BTC/ETH/SOL): canlı L2 defter
+                ws.send_text(json.dumps({"method": "subscribe", "subscription": {"type": "l2Book", "coin": c}}))
 
     def dolgu(self, now):
         """Zamanı gelen coinler için boşluk doldurma (ISTEK_ARA_SN aralıkla en çok bir REST isteği)."""
@@ -178,6 +198,12 @@ class Servis:
                 if c is None or c.dmum is None: continue
                 for mum in c.dmum.islem(t["time"] / 1000, float(t["px"]), float(t["sz"]), t.get("side") == "B"):
                     self._mum(c, mum, alinma)
+        elif ch == "l2Book":
+            d = m.get("data") or {}
+            c = self.coin.get(d.get("coin"))
+            df = l2_coz(d)
+            if c is not None and df is not None and (c.defter_ts is None or df[2] >= c.defter_ts):
+                c.defter, c.defter_ts = (df[0], df[1]), df[2]
         elif ch == "bbo":
             d = m.get("data") or {}
             c = self.coin.get(d.get("coin"))
@@ -196,7 +222,8 @@ class Servis:
             self.gecikme.append(alinma - ts)
             self.m.fiyat(c.ad, ts, mid)
             if getattr(self, "perp", None) is not None and c.ad in SU.COINLER:
-                try: self.perp.kotasyon(c.ad, ts, bp, ap, alinma)
+                df = c.defter if c.defter_ts is not None and abs(ts - c.defter_ts) <= L2_TAZE_SN else None   # bayat defter kullanılmaz
+                try: self.perp.kotasyon(c.ad, ts, bp, ap, alinma, defter=df)
                 except Exception as e: print(f"perp kotasyon hatası: {type(e).__name__}: {str(e)[:120]}", flush=True)
 
     def _mum(self, c, mum, now):

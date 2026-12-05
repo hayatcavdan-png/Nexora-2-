@@ -3,7 +3,7 @@
 Her uzman ajan bir profildir ve kendi adım grafiğini çalıştırır (nexora.v8.ajan.Ajan: graphlib + SQLite kontrol noktası; girdi,
 KOD ve KONFİG hash'i değişmedikçe tamamlanan adım tekrar çalışmaz; süreç ölürse kaldığı yerden devam eder):
 
-    veri → ozellik_optimizasyon_egitim → denetim → yasam_dongusu → golge → risk
+    veri → ozellik_optimizasyon_egitim → denetim → yasam_dongusu → golge → risk ; egitim → model_yarisi (8 aday; ayar yaris)
 
   veri          : dosya sözleşmesi <veri>/<grup>/*.npz|csv (1 dk, UTC) + V8_MANIFEST.json; yoksa DATA_BLOCKED (uydurma yok).
   egitim        : nexora.v8.egitim.egit (iç katlarda parametre araması, kalibrasyon, dış blokta tek değerlendirme).
@@ -38,6 +38,9 @@ def veri_oku(klasor, grup, en_cok=None):
     if not dosyalar: return None, f"{grup}: 1 dk dosyası yok"
     try: MAN.dogrula(d, dosyalar[:1], grup, 60)
     except ValueError as e: return None, f"{grup}: manifest reddi: {e}"
+    from nexora.v8 import veri_hakki as VH                # kullanım hakkı doğrulanmamış veri eğitimde kullanılmaz
+    izin, neden = VH.manifest_hakki(d, grup)
+    if not izin: return None, f"{grup}: DATA_BLOCKED — {neden}"
     import numpy as np
     z = np.load(os.path.join(d, dosyalar[0]))
     n = len(z["t"]) if en_cok is None else min(en_cok, len(z["t"]))
@@ -133,6 +136,28 @@ def uzman_adimlari(prof, ayar, kayit, risk_kapi=None):
                     cevrimici=dict(yontem=yontem, ogrenilen=ogrenilen),
                     not_="terfi yalnız Kayit.onayla (kim) + Kayit.terfi ile; geri alma Kayit.geri_al")
 
+    def model_yarisi(b):
+        """8 aday model yarışı (taban/lojistik/LightGBM/XGBoost/River/topluluk/rejim/Optuna) — yalnız ayar['yaris'] ise.
+        Seçim iç katlarla; dış blok tek değerlendirme; artefakt kaydet → SHA-256 → yeniden yükle → tahmin eşitliği."""
+        a = b["egitim"]
+        if not ayar.get("yaris"): return dict(durum="ATLANDI", neden="yarış kapalı (ayar yaris=False)")
+        if a.get("durum") != "RESEARCH": return dict(durum=a.get("durum") or "TRAINING_FAILED", neden=a.get("neden"))
+        from nexora.v8 import gosterge_onbellek as GO, model_yarisi as MY
+        m = _ortak_veri(prof.grup, ayar)
+        if prof.mum_dk == 1: m = m[-30000:]
+        ob = GO.Onbellek(os.path.join(ayar.get("_klasor", "."), "gosterge_onbellek"))
+        try:
+            r = MY.profil_yarisi(m, prof, [(x["kod"], x["p"]) for x in a["secim"]],
+                                 klasor=os.path.join(ayar.get("_klasor", "."), "modeller", prof.id, "yaris", a["model_hash"]),
+                                 butce=ayar.get("butce", 8), onbellek=ob)
+            r["onbellek"] = ob.ozet()
+        finally:
+            ob.kapat()
+        if r.get("artefakt"):
+            r["artefakt"]["klasor"] = os.path.relpath(os.path.join(ayar.get("_klasor", "."), "modeller", prof.id, "yaris", a["model_hash"]),
+                                                      ayar.get("_klasor", "."))
+        return r
+
     def golge(b):
         from nexora.v8 import profiller as PR
         p = next((x for x in PR.profiller({}) if x["id"] == prof.id), None)
@@ -147,7 +172,7 @@ def uzman_adimlari(prof, ayar, kayit, risk_kapi=None):
 
     return dict(veri=(veri, []), egitim=(egitim, ["veri"]), denetim=(denetim, ["egitim"]),
                 model_kaydi=(model_kaydi, ["egitim"]), yasam_dongusu=(yasam_dongusu, ["egitim", "denetim", "model_kaydi"]),
-                golge=(golge, ["denetim"]), risk=(risk, ["denetim"]))
+                golge=(golge, ["denetim"]), risk=(risk, ["denetim"]), model_yarisi=(model_yarisi, ["egitim"]))
 
 
 class Master:

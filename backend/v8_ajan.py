@@ -39,9 +39,13 @@ def master(arg):
     from nexora.v8.portfoy import PortfoyKapisi
     profs = [p for p in E.profil_listesi() if not arg.profil or p.id in arg.profil.split(",")]
     kapi = PortfoyKapisi(os.path.join(arg.cikti, "portfoy_sanal.db"), deger=1000.0)
-    m = MS.Master(arg.cikti, dict(veri=arg.veri, fixture=arg.fixture, butce=arg.butce, model=arg.model), risk_kapi=kapi)
+    ayar = dict(veri=arg.veri, fixture=arg.fixture, butce=arg.butce, model=arg.model)
+    if arg.yaris: ayar["yaris"] = True                    # 8 aday model yarışı + artefakt kaydet/yükle doğrulaması
+    m = MS.Master(arg.cikti, ayar, risk_kapi=kapi)
     s = m.calistir(profs)
     with open(os.path.join(arg.cikti, "v8_master_rapor.json"), "w", encoding="utf-8") as f: json.dump(s, f, ensure_ascii=False, indent=1)
+    from nexora.v8 import motor27 as M27                  # 27 motor durum tablosu + motor başına bileşen dosyası
+    M27.yaz(arg.cikti, M27.tablo(arg.cikti))
     print(json.dumps(dict(profil=s["profil"], sayac=s["sayac"]), ensure_ascii=False))
     return 0 if all(not v["hata"] for v in s["profiller"].values()) else 1
 
@@ -51,6 +55,7 @@ def main(argv=None):
     ap.add_argument("--master", action="store_true", help="27 uzman ajanlı eğitim hattı")
     ap.add_argument("--fixture", type=int, default=0); ap.add_argument("--butce", type=int, default=8)
     ap.add_argument("--model", default="lojistik"); ap.add_argument("--profil")
+    ap.add_argument("--yaris", action="store_true", help="8 aday model yarışı (LightGBM/XGBoost/River/Optuna/…)")
     arg = ap.parse_args(argv)
     os.makedirs(arg.cikti, exist_ok=True)
     if arg.master: return master(arg)
