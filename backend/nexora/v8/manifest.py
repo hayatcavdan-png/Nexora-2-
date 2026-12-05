@@ -83,3 +83,19 @@ def dogrula(klasor, dosyalar, grup, mum_sn, hash_kontrol=True):
         semboller = {m["girdiler"][f]["anahtar"]["sembol"] for f in dosyalar}
         if len(semboller) != 1 or len(dosyalar) != 1: raise ValueError(f"BTC hücresi tek sembol/tek dosya: {sorted(semboller)}")
     return ortak
+
+
+def kurtar(klasor, uzanti=".npz"):
+    """Süreç ölümü kurtarma (NPZ yayımlandı ama manifest kaydı yazılmadan süreç öldü / manifest kaydı var ama dosya yok).
+    Manifestte kaydı olmayan veri dosyaları silinmez: `_yetim/` altına taşınır (yeniden üretim aynı adı kullanabilsin, kanıt kalsın).
+    Kaydı olup dosyası olmayan girdiler manifestten çıkarılmaz; rapor edilir (sessiz düzeltme yok). Dönüş: dict(yetim, kayip)."""
+    with open(os.path.join(klasor, MANIFEST_AD + ".lock"), "a") as kilit:
+        fcntl.flock(kilit, fcntl.LOCK_EX)
+        m = oku(klasor) or dict(girdiler={})
+        kayitli = set(m["girdiler"])
+        yetim = sorted(f for f in os.listdir(klasor) if f.endswith(uzanti) and f not in kayitli)
+        if yetim:
+            hedef = os.path.join(klasor, "_yetim"); os.makedirs(hedef, exist_ok=True)
+            for f in yetim: os.replace(os.path.join(klasor, f), os.path.join(hedef, f))
+        kayip = sorted(f for f in kayitli if not os.path.exists(os.path.join(klasor, f)))
+        return dict(yetim=yetim, kayip=kayip)

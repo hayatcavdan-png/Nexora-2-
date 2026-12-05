@@ -43,6 +43,7 @@ from nexora.scalp_lab import binom_p, holm, wilson
 from nexora.scalp_mum import Birlestirici
 from nexora.v8 import FORMUL_YENI, istatistik as IST, kalibrasyon as KAL, manifest as MAN, sozlesme as SOZ
 from nexora.v8 import dogrulama as DOG
+from nexora.v8 import zaman as Z
 from nexora.v8.zaman import ISINMA_MUM
 
 K = len(H.YON_SIRA)
@@ -142,6 +143,7 @@ def uret(yol, cikti):
     bir = {tf: Birlestirici(tf // 60) for tf in TF_1DK}
     gos = {tf: Gostergeler(FORMUL) for tf in TF_1DK}
     v2 = FORMUL >= "8.0.2"; son_tf = dict.fromkeys(TF_1DK); ardisik = dict.fromkeys(TF_1DK, 0)
+    capa = {tf: Z.CapaliOzellik(tf, lambda: Gostergeler(FORMUL)) for tf in TF_1DK} if v2 else None   # AUDIT-07: çapalı durum
     A = {tf: dict(t=[], v=[], ok=[], tam=[], y=[], ret=[]) for tf in TF_1DK}
     bas = time.time(); son_t = None
     for i in range(n):
@@ -151,13 +153,15 @@ def uret(yol, cikti):
             r = bir[tf].ekle(m)
             if r is None: continue
             mum, tam = r
-            if v2:                                       # P0-1: boşluk / eksik mumda durum sıfırlanır, ISINMA_MUM tam mum beklenir
-                if not tam or (son_tf[tf] is not None and mum[0] != son_tf[tf] + tf):
-                    gos[tf] = Gostergeler(FORMUL); ardisik[tf] = 0
+            if v2:                                       # P0-1 + AUDIT-07: çapalı kafes; boşluk / eksik mumda kafes geçersiz
+                if son_tf[tf] is not None and mum[0] <= son_tf[tf]: continue
                 son_tf[tf] = mum[0]
+                g, _ = capa[tf].ekle(mum, tam)
                 if not tam: continue
-                ardisik[tf] += 1; tam = ardisik[tf] > ISINMA_MUM
-            g = gos[tf].ekle(mum)
+                tam = g is not None                      # çapadan bu yana ≥ CAPA_W tam mum: canlı ile birebir aynı çıktı
+                if g is None: g = {}
+            else:
+                g = gos[tf].ekle(mum)
             T = mum[0] + tf
             ind = _etiket_indeksleri(t_arr, T, VADE[tf])
             if ind is None: continue
@@ -194,16 +198,18 @@ def btc(klasor, cikti):
     for tf, ad in ((14400, "4h"), (86400, "1d")):
         m = btc_mumlari(klasor, ad)
         g = Gostergeler(FORMUL); a = dict(t=[], v=[], ok=[], tam=[], y=[], ret=[]); ardisik = 0
+        capa = Z.CapaliOzellik(tf, lambda: Gostergeler(FORMUL)) if FORMUL >= "8.0.2" else None
         for i in range(len(m) - 1):
-            if FORMUL >= "8.0.2":                        # P0-1: geçmiş boşlukta durum sıfırlanır + ısınma
-                if i and m[i][0] != m[i - 1][0] + tf: g = Gostergeler(FORMUL); ardisik = 0
-                ardisik += 1
-            s = g.ekle(m[i])
+            if capa is not None:                         # P0-1 + AUDIT-07: çapalı kafes (canlı gölge ile yapı gereği aynı)
+                s, _ = capa.ekle(m[i]); ardisik = (capa.W + 1) if s is not None else 0
+                if s is None: s = {}
+            else:
+                s = g.ekle(m[i])
             if m[i + 1][0] != m[i][0] + tf: continue                        # eksik mum: bu karar ölçülemez
             ov = H.oylar(s); giris, vade = m[i + 1][1], m[i + 1][4]
             a["t"].append(m[i][0] + tf); a["v"].extend(EKSIK if ov[k] is None else ov[k] for k in H.YON_SIRA)
             a["ok"].append(sum(1 for x in ov.values() if x is not None))
-            a["tam"].append(ardisik > ISINMA_MUM if FORMUL >= "8.0.2" else (i == 0 or m[i][0] == m[i - 1][0] + tf))
+            a["tam"].append((ardisik > ISINMA_MUM and bool(s)) if FORMUL >= "8.0.2" else (i == 0 or m[i][0] == m[i - 1][0] + tf))
             a["y"].append((vade > giris) - (vade < giris)); a["ret"].append(vade / giris - 1)
         _kaydet(os.path.join(cikti, f"BTC_{tf}.npz"), **a)
         out.append(f"BTC {ad}: {len(m)} mum, {len(a['t'])} karar, {time.strftime('%Y-%m-%d', time.gmtime(m[0][0]))} → "
