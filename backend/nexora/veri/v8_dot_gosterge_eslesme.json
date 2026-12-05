@@ -1,0 +1,1032 @@
+{
+ "eslesme": {
+  "adl": {
+   "alternative_params": {},
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_AD.c",
+   "default_params": {},
+   "dependence_cluster": "clv_volume",
+   "family": "volume",
+   "formula": "AD[t]=AD[t-1]+V*(2*C-H-L)/(H-L); H=L contributes zero",
+   "id": "AD",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "none",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "aroon": {
+   "alternative_params": {
+    "n": [
+     5,
+     80
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_AROON.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "trend",
+   "family": "trend",
+   "formula": "Up=100*(n-barsSinceLatestHighInNPlus1)/n; Down mirrors low",
+   "id": "AROON",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..80",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "bollinger": {
+   "alternative_params": {
+    "k": [
+     1.25,
+     3.5
+    ],
+    "n": [
+     8,
+     80
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_BBANDS.c",
+   "default_params": {
+    "k": 2,
+    "ma": "SMA",
+    "n": 5
+   },
+   "dependence_cluster": "volatility",
+   "family": "volatility",
+   "formula": "mid=MA(C,n); bands=mid +/- k*population_std(C,n)",
+   "id": "BBANDS",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=8..80; k=1.25..3.5",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "cci": {
+   "alternative_params": {
+    "n": [
+     5,
+     60
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_CCI.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "momentum",
+   "family": "momentum",
+   "formula": "TP=(H+L+C)/3; (TP-SMA(TP,n))/(0.015*mean_absolute_deviation(TP,n))",
+   "id": "CCI",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..60",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "chaikin_osc": {
+   "alternative_params": {
+    "fast": [
+     2,
+     20
+    ],
+    "slow": [
+     5,
+     60
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_ADOSC.c",
+   "default_params": {
+    "fast": 3,
+    "slow": 10
+   },
+   "dependence_cluster": "clv_volume",
+   "family": "volume",
+   "formula": "EMA(AD,fast)-EMA(AD,slow); check library-specific initialization",
+   "id": "ADOSC",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "fast=2..20; slow=5..60; fast<slow",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "cmf": {
+   "alternative_params": {
+    "n": [
+     7,
+     80
+    ]
+   },
+   "code_url": null,
+   "default_params": {
+    "n": 20
+   },
+   "dependence_cluster": "clv_volume",
+   "family": "volume",
+   "formula": "sum(V*(2*C-H-L)/(H-L),n)/sum(V,n); H=L contributes zero",
+   "id": "CMF",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=7..80",
+   "source_code_available": false,
+   "source_scope": "source documentation or paper; NEXORA variant may differ",
+   "source_url": "https://www.tradingview.com/support/solutions/43000501974-chaikin-money-flow-cmf/",
+   "v04_role": "directional_candidate"
+  },
+  "dema20": {
+   "alternative_params": {
+    "n": [
+     5,
+     120
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_DEMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "2*EMA(C,n)-EMA(EMA(C,n),n)",
+   "id": "DEMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..120",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "dmi": {
+   "alternative_params": {
+    "n": [
+     5,
+     40
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_PLUS_DI.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "wilder",
+   "family": "trend",
+   "formula": "100*WilderSmooth(+DM,n)/WilderSmooth(TR,n); +DM=H-Hprev if bigger than positive Lprev-L else 0",
+   "id": "PLUS_DI",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..40",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "donchian": {
+   "alternative_params": {
+    "n": [
+     8,
+     120
+    ]
+   },
+   "code_url": null,
+   "default_params": {
+    "n": 20
+   },
+   "dependence_cluster": "structure",
+   "family": "structure",
+   "formula": "upper=max(H[t-n:t-1]); lower=min(L[t-n:t-1]); mid=(upper+lower)/2; NEXORA prior-window variant",
+   "id": "DONCHIAN",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=8..120",
+   "source_code_available": false,
+   "source_scope": "source documentation or paper; NEXORA variant may differ",
+   "source_url": "https://www.tradingview.com/support/solutions/43000502253-donchian-channels-dc/",
+   "v04_role": "directional_candidate"
+  },
+  "ema100": {
+   "alternative_params": {
+    "n": [
+     3,
+     240
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_EMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "EMA(C,n), alpha=2/(n+1), SMA seed NEXORA contract",
+   "id": "EMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..240",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "ema20": {
+   "alternative_params": {
+    "n": [
+     3,
+     240
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_EMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "EMA(C,n), alpha=2/(n+1), SMA seed NEXORA contract",
+   "id": "EMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..240",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "ema200": {
+   "alternative_params": {
+    "n": [
+     3,
+     240
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_EMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "EMA(C,n), alpha=2/(n+1), SMA seed NEXORA contract",
+   "id": "EMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..240",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "ema50": {
+   "alternative_params": {
+    "n": [
+     3,
+     240
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_EMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "EMA(C,n), alpha=2/(n+1), SMA seed NEXORA contract",
+   "id": "EMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..240",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "kama": {
+   "alternative_params": {
+    "n": [
+     5,
+     60
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_KAMA.c",
+   "default_params": {
+    "fast": 2,
+    "n": 30,
+    "slow": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "ER=abs(C[t]-C[t-n])/sum(abs(diff(C)),n); SC=(ER*(2/3-2/31)+2/31)^2; K=Kprev+SC*(C-Kprev)",
+   "id": "KAMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..60",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "lr_egim": {
+   "alternative_params": {
+    "n": [
+     5,
+     120
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_LINEARREG_SLOPE.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "trend",
+   "family": "trend",
+   "formula": "cov(x,C)/var(x) with x=0..n-1",
+   "id": "LINEARREG_SLOPE",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..120",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "lsma25": {
+   "alternative_params": {
+    "n": [
+     5,
+     120
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_LINEARREG.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "trend",
+   "family": "trend",
+   "formula": "OLS over n bars x=0..n-1; line endpoint b0+b1*(n-1)",
+   "id": "LINEARREG",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..120",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "macd": {
+   "alternative_params": {
+    "fast": [
+     4,
+     24
+    ],
+    "sig": [
+     3,
+     20
+    ],
+    "slow": [
+     12,
+     80
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_MACD.c",
+   "default_params": {
+    "fast": 12,
+    "sig": 9,
+    "slow": 26
+   },
+   "dependence_cluster": "ma_price",
+   "family": "momentum",
+   "formula": "M=EMA(C,fast)-EMA(C,slow); S=EMA(M,sig); H=M-S",
+   "id": "MACD",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "fast=4..24; slow=12..80; sig=3..20; fast<slow",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "mfi": {
+   "alternative_params": {
+    "hi": [
+     60,
+     90
+    ],
+    "lo": [
+     10,
+     40
+    ],
+    "n": [
+     5,
+     50
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_MFI.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "volume",
+   "family": "volume",
+   "formula": "TP=(H+L+C)/3; MF=TP*V; 100*positiveMF/(positiveMF+negativeMF), sums by sign of diff(TP)",
+   "id": "MFI",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..50; lo=10..40; hi=60..90",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "momentum": {
+   "alternative_params": {
+    "n": [
+     2,
+     100
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_MOM.c",
+   "default_params": {
+    "n": 10
+   },
+   "dependence_cluster": "return_momentum",
+   "family": "momentum",
+   "formula": "C[t]-C[t-n]",
+   "id": "MOM",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=2..100",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "obv": {
+   "alternative_params": {},
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_OBV.c",
+   "default_params": {},
+   "dependence_cluster": "volume",
+   "family": "volume",
+   "formula": "OBV[t]=OBV[t-1]+sign(C-Cprev)*V; reference library seed affects level not differences",
+   "id": "OBV",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "none",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "ppo": {
+   "alternative_params": {
+    "fast": [
+     3,
+     24
+    ],
+    "slow": [
+     10,
+     100
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_PPO.c",
+   "default_params": {
+    "fast": 12,
+    "ma": "SMA",
+    "slow": 26
+   },
+   "dependence_cluster": "ma_price",
+   "family": "momentum",
+   "formula": "100*(MAfast-MAslow)/MAslow",
+   "id": "PPO",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "fast=3..24; slow=10..100; fast<slow",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "psar": {
+   "alternative_params": {
+    "af": [
+     0.01,
+     0.05
+    ],
+    "max": [
+     0.1,
+     0.3
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_SAR.c",
+   "default_params": {
+    "af": 0.02,
+    "max": 0.2
+   },
+   "dependence_cluster": "trend",
+   "family": "trend",
+   "formula": "SARnext=SAR+AF*(EP-SAR); clamp to prior two lows/highs; reverse on penetration, reset AF; pin library reversal and seed",
+   "id": "SAR",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "af=0.01..0.05; max=0.10..0.30",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "roc": {
+   "alternative_params": {
+    "n": [
+     2,
+     100
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_ROC.c",
+   "default_params": {
+    "n": 10
+   },
+   "dependence_cluster": "return_momentum",
+   "family": "momentum",
+   "formula": "100*(C[t]/C[t-n]-1)",
+   "id": "ROC",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=2..100",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "rsi": {
+   "alternative_params": {
+    "hi": [
+     55,
+     85
+    ],
+    "lo": [
+     15,
+     45
+    ],
+    "n": [
+     5,
+     40
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_RSI.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "rsi_family",
+   "family": "momentum",
+   "formula": "100*RMA(max(dC,0),n)/(RMA(max(dC,0),n)+RMA(max(-dC,0),n))",
+   "id": "RSI",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..40; lo=15..45; hi=55..85",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "rsi2": {
+   "alternative_params": {
+    "hi": [
+     55,
+     85
+    ],
+    "lo": [
+     15,
+     45
+    ],
+    "n": [
+     5,
+     40
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_RSI.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "rsi_family",
+   "family": "momentum",
+   "formula": "100*RMA(max(dC,0),n)/(RMA(max(dC,0),n)+RMA(max(-dC,0),n))",
+   "id": "RSI",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..40; lo=15..45; hi=55..85",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "rsi7": {
+   "alternative_params": {
+    "hi": [
+     55,
+     85
+    ],
+    "lo": [
+     15,
+     45
+    ],
+    "n": [
+     5,
+     40
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_RSI.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "rsi_family",
+   "family": "momentum",
+   "formula": "100*RMA(max(dC,0),n)/(RMA(max(dC,0),n)+RMA(max(-dC,0),n))",
+   "id": "RSI",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..40; lo=15..45; hi=55..85",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "rvol": {
+   "alternative_params": {
+    "n": [
+     5,
+     80
+    ]
+   },
+   "code_url": null,
+   "default_params": {
+    "n": 10
+   },
+   "dependence_cluster": "volume",
+   "family": "volume",
+   "formula": "V[t]/SMA(V[t-n:t-1]); crypto reference clock UTC; exclude current bar baseline",
+   "id": "RVOL",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..80",
+   "source_code_available": false,
+   "source_scope": "source documentation or paper; NEXORA variant may differ",
+   "source_url": "https://www.tradingview.com/support/solutions/43000635874-how-do-we-calculate-relative-volume-and-relative-volume-at-time/",
+   "v04_role": "regime"
+  },
+  "sma100": {
+   "alternative_params": {
+    "n": [
+     3,
+     240
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_SMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "mean(C,n)",
+   "id": "SMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..240",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "sma20": {
+   "alternative_params": {
+    "n": [
+     3,
+     240
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_SMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "mean(C,n)",
+   "id": "SMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..240",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "sma200": {
+   "alternative_params": {
+    "n": [
+     3,
+     240
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_SMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "mean(C,n)",
+   "id": "SMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..240",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "sma50": {
+   "alternative_params": {
+    "n": [
+     3,
+     240
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_SMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "mean(C,n)",
+   "id": "SMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..240",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "stoch": {
+   "alternative_params": {
+    "d": [
+     2,
+     12
+    ],
+    "k": [
+     4,
+     40
+    ],
+    "sk": [
+     1,
+     8
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_STOCH.c",
+   "default_params": {
+    "d": 3,
+    "k": 5,
+    "ma": "SMA",
+    "sk": 3
+   },
+   "dependence_cluster": "range_stoch",
+   "family": "momentum",
+   "formula": "Kraw=100*(C-LL(L,k))/(HH(H,k)-LL(L,k)); K=SMA(Kraw,sk); D=SMA(K,d)",
+   "id": "STOCH",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "k=4..40; sk=1..8; d=2..12",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "stoch_hizli": {
+   "alternative_params": {
+    "d": [
+     2,
+     12
+    ],
+    "k": [
+     4,
+     40
+    ],
+    "sk": [
+     1,
+     8
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_STOCH.c",
+   "default_params": {
+    "d": 3,
+    "k": 5,
+    "ma": "SMA",
+    "sk": 3
+   },
+   "dependence_cluster": "range_stoch",
+   "family": "momentum",
+   "formula": "Kraw=100*(C-LL(L,k))/(HH(H,k)-LL(L,k)); K=SMA(Kraw,sk); D=SMA(K,d)",
+   "id": "STOCH",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "k=4..40; sk=1..8; d=2..12",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "stochrsi": {
+   "alternative_params": {
+    "d": [
+     2,
+     10
+    ],
+    "k": [
+     4,
+     30
+    ],
+    "n": [
+     5,
+     30
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_STOCHRSI.c",
+   "default_params": {
+    "d": 3,
+    "k": 5,
+    "ma": "SMA",
+    "n": 14
+   },
+   "dependence_cluster": "rsi_family",
+   "family": "momentum",
+   "formula": "r=RSI(C,n); K=100*(r-min(r,k))/(max(r,k)-min(r,k)); D=SMA(K,d)",
+   "id": "STOCHRSI",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..30; k=4..30; d=2..10",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "supertrend": {
+   "alternative_params": {
+    "k": [
+     1.5,
+     5
+    ],
+    "n": [
+     5,
+     40
+    ]
+   },
+   "code_url": null,
+   "default_params": {
+    "k": 3,
+    "n": 10
+   },
+   "dependence_cluster": "wilder",
+   "family": "trend",
+   "formula": "B=(H+L)/2; basic bands=B +/- k*ATR; retain Uprev unless basicU<Uprev or Cprev>Uprev; retain Lprev unless basicL>Lprev or Cprev<Lprev; switch side on close beyond active opposite band per source",
+   "id": "SUPERTREND",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..40; k=1.5..5",
+   "source_code_available": false,
+   "source_scope": "source documentation or paper; NEXORA variant may differ",
+   "source_url": "https://www.tradingview.com/support/solutions/43000634738-supertrend/",
+   "v04_role": "directional_candidate"
+  },
+  "t3": {
+   "alternative_params": {
+    "n": [
+     3,
+     35
+    ],
+    "v": [
+     0.3,
+     0.9
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_T3.c",
+   "default_params": {
+    "n": 5,
+    "v": 0.7
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "G(x)=(1+v)*EMA(x,n)-v*EMA(EMA(x,n),n); T3=G(G(G(C)))",
+   "id": "T3",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..35; v=0.3..0.9",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "tema20": {
+   "alternative_params": {
+    "n": [
+     5,
+     90
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_TEMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "3*E1-3*E2+E3; E1=EMA(C,n), E2=EMA(E1,n), E3=EMA(E2,n)",
+   "id": "TEMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..90",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "trix": {
+   "alternative_params": {
+    "n": [
+     5,
+     60
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_TRIX.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "momentum",
+   "formula": "E3=EMA(EMA(EMA(C,n),n),n); 100*(E3/E3prev-1)",
+   "id": "TRIX",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..60",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "uo": {
+   "alternative_params": {
+    "a": [
+     4,
+     14
+    ],
+    "b": [
+     8,
+     28
+    ],
+    "c": [
+     16,
+     60
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_ULTOSC.c",
+   "default_params": {
+    "a": 7,
+    "b": 14,
+    "c": 28
+   },
+   "dependence_cluster": "momentum",
+   "family": "momentum",
+   "formula": "BP=C-min(L,Cprev); TR=max(H,Cprev)-min(L,Cprev); A(n)=sum(BP,n)/sum(TR,n); 100*(4*A(a)+2*A(b)+A(c))/7",
+   "id": "ULTOSC",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "a=4..14; b=8..28; c=16..60; a<b<c",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "vwap": {
+   "alternative_params": {},
+   "code_url": null,
+   "default_params": {
+    "anchor": "UTC_day",
+    "source": "HLC3"
+   },
+   "dependence_cluster": "volume",
+   "family": "volume",
+   "formula": "sum(TP*V)/sum(V) since anchor; OHLCV approximation, trades permit exact price-volume VWAP",
+   "id": "VWAP",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "anchor=UTC_day,UTC_week,rolling_30,rolling_120",
+   "source_code_available": false,
+   "source_scope": "source documentation or paper; NEXORA variant may differ",
+   "source_url": "https://www.tradingview.com/support/solutions/43000502018-volume-weighted-average-price-vwap/",
+   "v04_role": "context_input_or_execution_measure"
+  },
+  "williams": {
+   "alternative_params": {
+    "n": [
+     5,
+     45
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_WILLR.c",
+   "default_params": {
+    "n": 14
+   },
+   "dependence_cluster": "range_stoch",
+   "family": "momentum",
+   "formula": "-100*(HH(H,n)-C)/(HH(H,n)-LL(L,n))",
+   "id": "WILLR",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=5..45",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "directional_candidate"
+  },
+  "wma20": {
+   "alternative_params": {
+    "n": [
+     3,
+     180
+    ]
+   },
+   "code_url": "https://github.com/TA-Lib/ta-lib/blob/main/src/ta_func/ta_WMA.c",
+   "default_params": {
+    "n": 30
+   },
+   "dependence_cluster": "ma_price",
+   "family": "trend",
+   "formula": "sum(i*C[t-n+i],i=1..n)/(n*(n+1)/2)",
+   "id": "WMA",
+   "repaint_risk": "Close-only; freeze outputs after bar closes; no centered window or retrospective anchors.",
+   "sampling_grid": "n=3..180",
+   "source_code_available": true,
+   "source_scope": "TA-Lib function index and C implementation; formula is NEXORA specification, not parity-tested",
+   "source_url": "https://ta-lib.org/functions/",
+   "v04_role": "context_input_or_execution_measure"
+  }
+ },
+ "kaynak": "Dot V06 DOT_MASTER_INDICATOR_CATALOG.json (değişmeden devralınan araştırma kaydı; kod kopyalanmadı)",
+ "kaynak_sha256": "2ff02d712307f50fdb03ef00de8272e05a5d59d03afc373f7cf26a6d27beae6f",
+ "not_": "Eşleşme mekanizma düzeyindedir; parametre aynı olmayabilir. Onay anlamı yoktur."
+}

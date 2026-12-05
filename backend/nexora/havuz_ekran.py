@@ -79,7 +79,12 @@ def ekran(now=None, karne=None, havuz_db=None, scalp_db=None):
                                                          elendi=bool(r.get("elendi")), neden=r.get("neden"), kume=r.get("kume"),
                                                          agirlik=r.get("agirlik")))
     kart = []
-    for k in GH.kartlar(karne):
+    try:                                                    # P2-CARDS: v8 yapılandırılmış kart (tip, lisans, formül sürümü, ölçülmüş
+        from nexora.v8 import kartlar as KR                 # ısınma, available_at, Dot eşleşmesi) normal API kartına bağlı; ek alanlar
+        temel = KR.kartlar(karne)                           # mevcut alanları değiştirmez. Hata olursa eski kart (ekran düşmez).
+    except Exception:
+        temel = GH.kartlar(karne)
+    for k in temel:
         L = lab.get(k["kod"]) or []
         kart.append(dict(k, lab=L, kullanilan_hucre=sum(1 for x in L if not x["elendi"] and x["kume"]), elenen_hucre=sum(1 for x in L if x["elendi"])))
     golge = HG.ozet(havuz_db, now)
