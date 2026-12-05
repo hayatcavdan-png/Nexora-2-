@@ -21,7 +21,8 @@ VARYANT = dict(
     onceki_gun=("eksik günde de (8.0.1)", "yalnız önceki UTC günü tam ve boşluksuzsa"),
     gun_acilis=("gün başı görülmese de (8.0.1)", "yalnız UTC gün başı görüldüyse"),
     hafta_acilis=("hafta başı görülmese de (8.0.1)", "yalnız UTC hafta başı görüldüyse"),
-    dpo=("TradingView ortalanmamış (tv_noncentered)", "değişmedi: ortalanmış klasik DPO geleceği kullanır, canlıda kullanılamaz"),
+    dpo=("TradingView ortalanmamış (tv_noncentered)", "değişmedi (varyant kayıtlı: tv_noncentered, c − SMA20[11]); "
+         "available_at = mum kapanışı; ortalanmış klasik DPO geleceği kullanır, canlıda kullanılamaz"),
 )
 DUZ_NOT = "8.0.2: düz (değişmeyen) pencerede bütün yön oyları 0 — sayısal gürültü sahte yön üretmez (P1-FLAT)"
 
@@ -47,6 +48,28 @@ def olculen_isinma(surum, n=3000):
     return {k: ilk.get(k) for k in GH.OY}
 
 
+LISANS = ("NEXORA özgün Python uygulaması (yayımlanmış formül tanımından; üçüncü taraf kaynak kodu kopyalanmadı). "
+          "Formül tanımı kod lisansı değildir.")
+TIP = dict(yon="yön oyu (−1/0/+1)", kalite="kalite/bağlam (yön oyu vermez, ≥10 sayımına girmez)",
+           canli="canlı-yalnız (emir defteri; lab arşivinde yok)")
+
+
+@functools.lru_cache(maxsize=1)
+def dot_eslesme():
+    import json, os
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "veri", "v8_dot_gosterge_eslesme.json"),
+                  encoding="utf-8") as f: return json.load(f)
+    except (OSError, ValueError):
+        return dict(eslesme={})
+
+
+def _parametre(ad):
+    """Adın parantez içindeki sabit parametreleri (ör. 'MACD (12, 26, 9)' → '12, 26, 9'); yoksa None."""
+    import re
+    m = re.search(r"\(([^()]*)\)", ad or ""); return m.group(1) if m else None
+
+
 def kartlar(karne=None, olc=True):
     from nexora import gosterge_havuzu as GH
     tem = {k["kod"]: k for k in GH.kartlar(karne)}
@@ -59,7 +82,19 @@ def kartlar(karne=None, olc=True):
                                     eski_tanim=v[0] if v else None, yeni_tanim=v[1] if v else None),
                         isinma_mum={FORMUL_ESKI: i1.get(kod), FORMUL_YENI: i2.get(kod)},
                         durum="canlı veri" if k["canli_yalniz"] else "kalite" if k["rol"] == "kalite" else "tanımlı",
-                        onay_anlami=False, duz_pencere=DUZ_NOT if k["rol"] == "yon" else None))
+                        onay_anlami=False, duz_pencere=DUZ_NOT if k["rol"] == "yon" else None,
+                        tip=TIP.get(k["rol"], k["rol"]), lisans=LISANS, parametre=_parametre(k["ad"]),
+                        available_at="mum kapanışı (t + tf); karar ancak çapalı kafeste ≥ CAPA_W tam mumdan sonra (zaman.CapaliOzellik)",
+                        isinma_capali_mum=_capa_w(), veri_uygunlugu=("yalnız canlı emir defteri" if k["canli_yalniz"] else
+                                                                     f"kapanmış OHLCV ({k['veri']}); boşlukta durum geçersiz"),
+                        dot=dot_eslesme().get("eslesme", {}).get(kod)))
+    return out
+
+
+def _capa_w():
+    from nexora.v8.zaman import CAPA_W
+    return CAPA_W
+
     return out
 
 

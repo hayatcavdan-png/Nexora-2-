@@ -65,8 +65,16 @@ def _al(db, k):
 def okumalar(mumlar, son=1, surum="8.0.1"):
     """Kapanmış mumlardan son `son` mumun havuz okuması: [(mumun başlangıcı, gösterge anlık görüntüsü)].
     surum: modelin formül sürümü (karne 8.0.2 modeli 8.0.2 göstergelerle okunur; sürüm karışmaz)."""
-    gs = Gostergeler(surum=surum); out = []
-    bas = len(mumlar) - son
+    out = []; bas = len(mumlar) - son
+    if surum >= "8.0.2" and len(mumlar) > 1:                     # AUDIT-07: lab ile aynı çapalı kafes → yeniden başlatma paritesi
+        tf = min(b[0] - a[0] for a, b in zip(mumlar, mumlar[1:]))
+        c = Z.CapaliOzellik(tf, lambda: Gostergeler(surum=surum))
+        for i, m in enumerate(mumlar):
+            try: g, _ = c.ekle(m)
+            except ValueError: g = None
+            if i >= bas: out.append((m[0], g))                    # g None: çapa sonrası ısınma yetmedi → karar yok (ABSTAIN)
+        return out
+    gs = Gostergeler(surum=surum)
     for i, m in enumerate(mumlar):
         g = gs.ekle(m)
         if i >= bas: out.append((m[0], g))
@@ -74,6 +82,9 @@ def okumalar(mumlar, son=1, surum="8.0.1"):
 
 
 def karar_kaydi(g, model):
+    if g is None:                                                # çapalı kafes hazır değil: oy yok, karar yok
+        return dict(oylar={}, okunan=0, yon=None, p=None, model_hash=getattr(model, "hash", None),
+                    formul=getattr(model, "formul_surum", None), sozlesme=getattr(model, "sozlesme", None))
     v = GH.oylar(g); okunan = sum(1 for x in v.values() if x is not None)
     k = model.karar(g) if model is not None and okunan >= GH.EN_AZ_GOSTERGE else None
     return dict(oylar={a: b for a, b in v.items() if b is not None}, okunan=okunan, yon=None if k is None else k["yon"],

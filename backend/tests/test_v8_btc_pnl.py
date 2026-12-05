@@ -16,13 +16,26 @@ class Atif(unittest.TestCase):
         kayit = [tuple(r) for r in p.db.execute("SELECT event_id, pnl FROM trades ORDER BY id")]
         satir, nakit = B.oku(yol)
         a = B.atif(satir, p.start_cash, nakit)
-        self.assertAlmostEqual(a["kayitli_pnl"], 22.0 - fee - 20.0)            # 8.0.1 kayıt: alış ücreti yok
-        self.assertAlmostEqual(a["ucret_dahil_pnl"], 22.0 - 2 * fee - 20.0)
+        self.assertAlmostEqual(a["kayitli_pnl"], 22.0 - fee - 20.0)            # kayıtlı tanım değişmedi (denetim kimliği)
+        self.assertAlmostEqual(a["ucret_dahil_pnl"], 22.0 - 2 * fee - 20.0)    # kaynak: trades.pnl_ucretli (yeni sütun)
         self.assertAlmostEqual(a["alis_ucreti_farki"], fee)
+        self.assertAlmostEqual(p.db.execute("SELECT pnl_ucretli FROM trades WHERE event_id='s1'").fetchone()[0], 22.0 - 2 * fee - 20.0)
         self.assertTrue(a["mutabik"], a)
         self.assertAlmostEqual(a["acik_maliyet"], 10.0); self.assertAlmostEqual(a["acik_alis_ucreti"], fee)
         self.assertEqual(kayit, [tuple(r) for r in p.db.execute("SELECT event_id, pnl FROM trades ORDER BY id")])
         self.assertFalse(a["yazma"])
+
+    def test_eski_pozisyon_eski_kural_gecmis_yazilmaz(self):
+        """Göç öncesi açılmış pozisyon (alis_ucreti NULL): satış eski kuralla kaydedilir, atıf alış ücretini ayrıca düşer."""
+        yol = os.path.join(tempfile.mkdtemp(), "p.db")
+        p = core.Paper(yol, dagit=False); fee = core.CFG["net_fee_usd"]
+        p.record_buy("b1", "w", "BTC", 20.0, 2_000_000, 8)
+        p.db.execute("UPDATE positions SET alis_ucreti=NULL"); p.db.commit()     # eski şema satırını taklit
+        p.record_sell("s1", "w", "BTC", 22.0)
+        r = p.db.execute("SELECT pnl, pnl_ucretli FROM trades WHERE event_id='s1'").fetchone()
+        self.assertAlmostEqual(r[0], 22.0 - fee - 20.0); self.assertIsNone(r[1])
+        satir, nakit = B.oku(yol); a = B.atif(satir, p.start_cash, nakit)
+        self.assertAlmostEqual(a["ucret_dahil_pnl"], 22.0 - 2 * fee - 20.0); self.assertTrue(a["mutabik"], a)
 
     def test_dis_nakit_hareketi_fark_olarak_raporlanir(self):
         satir = [dict(id=1, ts=1, token="X", side="buy", qty=1.0, price=10.0, fee=0.5, pnl=0, decision="KOPYALANDI"),

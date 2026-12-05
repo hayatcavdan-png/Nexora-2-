@@ -23,8 +23,11 @@ def atif(satirlar, baslangic=None, nakit=None, tol=1e-6):
         pay = min(1.0, r["qty"] / a["qty"]) if a["qty"] > 0 else 1.0
         u = a["ucret"] * pay; m = a["cost"] * pay
         p = r["pnl"] or 0.0
-        kapanan.append(dict(ts=r["ts"], token=r["token"], kayitli_pnl=p, alis_ucreti=u, ucret_dahil_pnl=p - u))
-        kayitli += p; dahil += p - u
+        kayit_u = r.get("pnl_ucretli")                  # yeni satır: core ücret dahil K/Z'yi ayrıca kaydetti (kaynak bu)
+        zaten = kayit_u is not None
+        d_ = kayit_u if zaten else p - u
+        kapanan.append(dict(ts=r["ts"], token=r["token"], kayitli_pnl=p, alis_ucreti=u, ucret_dahil_pnl=d_, kayit_ucretli=zaten))
+        kayitli += p; dahil += d_
         a["qty"] -= r["qty"] if pay < 1.0 else a["qty"]; a["cost"] -= m; a["ucret"] -= u
         if a["qty"] <= 1e-12: acik.pop(r["token"])
     acik_maliyet = sum(a["cost"] for a in acik.values()); acik_ucret = sum(a["ucret"] for a in acik.values())
@@ -40,7 +43,9 @@ def oku(db_yol, token=None):
     """Canlı veritabanını SALT OKUNUR açar (mode=ro); hiçbir satır yazılmaz."""
     k = sqlite3.connect(f"file:{db_yol}?mode=ro", uri=True); k.row_factory = sqlite3.Row
     try:
-        q = "SELECT id, ts, token, side, qty, price, fee, pnl, decision FROM trades" + (" WHERE token=?" if token else "")
+        cols = {c[1] for c in k.execute("PRAGMA table_info(trades)")}
+        q = ("SELECT id, ts, token, side, qty, price, fee, pnl, decision" + (", pnl_ucretli" if "pnl_ucretli" in cols else "")
+             + " FROM trades") + (" WHERE token=?" if token else "")
         rows = [dict(r) for r in k.execute(q, (token,) if token else ())]
         st = {r["k"]: r["v"] for r in k.execute("SELECT k, v FROM state WHERE k IN ('cash')")} if token is None else {}
     finally:

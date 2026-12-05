@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ANDROID-SIGN / açık metin (kapanış): varsayılan TLS zorunlu. Açık metin (http) YALNIZ yerel / özel ağ adreslerine:
+     cihaz içi 127.0.0.1 / localhost (Termux sunucusu) ve Tailscale özel ağı (MagicDNS *.ts.net + mevcut sunucu adresi).
+     İnternete açık başka her adres https ister. Ağ adresi değişirse buraya eklenmeli (genel izin verilmez). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">100.105.213.95</domain>
+        <domain includeSubdomains="true">ts.net</domain>
+    </domain-config>
+</network-security-config>
