@@ -66,7 +66,7 @@ def ekran(now=None, karne=None, havuz_db=None, scalp_db=None):
     for k in GH.kartlar(karne):
         L = lab.get(k["kod"]) or []
         kart.append(dict(k, lab=L, kullanilan_hucre=sum(1 for x in L if not x["elendi"] and x["kume"]), elenen_hucre=sum(1 for x in L if x["elendi"])))
-    golge = HG.ozet(havuz_db, now)
+    golge = HG.ozet(havuz_db, now, karne)
     sayac = {d: sum(1 for G in gruplar for h in G["hucreler"] if h["durum"] == d) for d in DURUM_AD}
     secilen, _ = GH.secim(karne)
     sec = (karne or {}).get("secim") or {}

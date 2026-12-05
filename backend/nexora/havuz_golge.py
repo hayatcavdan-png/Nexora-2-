@@ -63,11 +63,25 @@ def okumalar(mumlar, son=1):
     return out
 
 
-def karar_kaydi(g, model):
-    v = GH.oylar(g); okunan = sum(1 for x in v.values() if x is not None)
-    k = model.karar(g) if model is not None and okunan >= GH.EN_AZ_GOSTERGE else None
-    return dict(oylar={a: b for a, b in v.items() if b is not None}, okunan=okunan, yon=None if k is None else k["yon"],
-                p=None if k is None else k["p"])
+def secili_havuz(karne):
+    """Karnede seçilen havuz (frozenset) ya da seçim yoksa None."""
+    return frozenset(GH.secim(karne)[0] or ()) or None
+
+
+def karar_kaydi(g, model, havuz=None):
+    """Kayıt: okunan sayısı ve oylar YALNIZ havuzdaki göstergelerden (8.0.2 düzeltmesi: 8.0.1'de 121 adayın tamamı sayılıyordu;
+    karar zaten havuz üzerinden veriliyordu, kararlar değişmez). havuz verilmezse modelin havuzu kullanılır."""
+    havuz = havuz or (model.havuz if model is not None else None)
+    v = {a: b for a, b in GH.oylar(g).items() if b is not None and (havuz is None or a in havuz)}
+    k = model.karar(g) if model is not None and len(v) >= GH.EN_AZ_GOSTERGE else None
+    return dict(oylar=v, okunan=len(v), yon=None if k is None else k["yon"], p=None if k is None else k["p"])
+
+
+def _havuz_oylari(oylar_json, havuz):
+    """Kayıtlı oylar; havuz verilirse yalnız havuzdakiler (8.0.1 kayıtları 121 adayı içerir, rapor onları havuza göre sayar)."""
+    try: v = json.loads(oylar_json) if oylar_json else {}
+    except ValueError: v = {}
+    return v if havuz is None else {a: b for a, b in v.items() if a in havuz}
 
 
 # ---------------------------------------------------------------------- BTC
@@ -79,7 +93,7 @@ def btc_mumlar(tf, s=None, limit=1000):
 
 
 def btc_turu(db, karne, now, getir=btc_mumlar):
-    modeller = GH.modeller(karne, "btc"); yeni = kapanan = 0
+    modeller = GH.modeller(karne, "btc"); havuz = secili_havuz(karne); yeni = kapanan = 0
     for tf in BTC_TF:
         m = [x for x in getir(tf) if x[0] + tf <= now]                 # yalnız kapanmış mumlar
         if not m: continue
@@ -93,7 +107,7 @@ def btc_turu(db, karne, now, getir=btc_mumlar):
         for t0, g in okumalar(m, SON_BTC):
             T = t0 + tf
             if db.execute("SELECT 1 FROM hv_btc WHERE tf=? AND t=?", (tf, T)).fetchone(): continue
-            k = karar_kaydi(g, modeller.get(tf))
+            k = karar_kaydi(g, modeller.get(tf), havuz)
             db.execute("INSERT INTO hv_btc(tf, t, yon, p, okunan, oylar, durum, ts) VALUES(?,?,?,?,?,?,'acik',?)",
                        (tf, T, k["yon"], k["p"], k["okunan"], json.dumps(k["oylar"], separators=(",", ":")), now)); yeni += 1
     db.commit()
@@ -115,7 +129,7 @@ def _kaynak(hl_yol):
 def hl_turu(db, karne, now, ist=None, hl_yol=None, limit=HL_TUR_LIMIT):
     hl_yol = hl_yol or HL_DB
     if not os.path.exists(hl_yol): return dict(yeni=0, kapanan=0, hata=0, mesaj="Hyperliquid ölçüm veritabanı yok")
-    model = GH.modeller(karne, "hl", hepsi=True).get(HL_TF)
+    model = GH.modeller(karne, "hl", hepsi=True).get(HL_TF); havuz = secili_havuz(karne)
     kay = _kaynak(hl_yol); yeni = kapanan = hata = 0
     try:
         acik_ids = [r[0] for r in db.execute("SELECT sinyal_id FROM hv_hl WHERE durum='acik'")]
@@ -147,7 +161,7 @@ def hl_turu(db, karne, now, ist=None, hl_yol=None, limit=HL_TUR_LIMIT):
             db.execute("INSERT OR REPLACE INTO hv_hl(sinyal_id, wallet, coin, yon, giris_ts, durum, geriye, hata, ts) VALUES(?,?,?,?,?,"
                        "'atlandi',?,?,?)", (s["id"], s["wallet"], s["coin"], s["yon"], bit, geriye, f"yetersiz mum ({len(mum)})", now))
             continue
-        k = karar_kaydi(okumalar(mum, 1)[0][1], model)
+        k = karar_kaydi(okumalar(mum, 1)[0][1], model, havuz)
         uyum = 0 if not k["yon"] else (1 if k["yon"] == s["yon"] else -1)
         kapali = s["durum"] != "acik"
         db.execute("""INSERT OR REPLACE INTO hv_hl(sinyal_id, wallet, coin, yon, giris_ts, havuz_yon, p, okunan, oylar, uyum, durum,
@@ -175,7 +189,7 @@ def _welch_p(a, b):
     return math.erfc(abs(ma - mb) / se / math.sqrt(2))
 
 
-def btc_ozet(db):
+def btc_ozet(db, havuz=None):
     out = []
     for tf, ad in BTC_TF.items():
         rows = db.execute("SELECT t, yon, p, okunan, oylar, getiri_pct, durum FROM hv_btc WHERE tf=? ORDER BY t", (tf,)).fetchall()
@@ -186,19 +200,21 @@ def btc_ozet(db):
         net, onceki = [], 0
         for r in kararli:                                       # pozisyon tabanlı: maliyet yalnız pozisyon değişince
             net.append(r["yon"] * r["getiri_pct"] - abs(r["yon"] - onceki) * BTC_MALIYET_PCT / 2); onceki = r["yon"]
-        sv = json.loads(son["oylar"]) if son else {}
+        sv = _havuz_oylari(son["oylar"], havuz) if son else {}
         out.append(dict(tf=tf, ad=ad, okuma=len(rows), karar=len(kararli), pozisyonlu=len(poz),
                         isabet=round(100 * sum(1 for r in poz if r["yon"] * r["getiri_pct"] > 0) / len(poz), 2) if poz else None,
                         net_toplam=round(sum(net), 4) if net else None, net_ort=round(_ort(net), 5) if net else None,
-                        son=None if son is None else dict(t=son["t"], yon=son["yon"], p=son["p"], okunan=son["okunan"],
+                        son=None if son is None else dict(t=son["t"], yon=son["yon"], p=son["p"],
+                                                          okunan=son["okunan"] if havuz is None else len(sv),
                                                           yukari=sum(1 for x in sv.values() if x > 0),
                                                           asagi=sum(1 for x in sv.values() if x < 0),
                                                           notr=sum(1 for x in sv.values() if x == 0))))
     return out
 
 
-def hl_ozet(db):
-    rows = db.execute("SELECT uyum, durum, getiri_net_pct, getiri_pct, geriye, okunan FROM hv_hl").fetchall()
+def hl_ozet(db, havuz=None):
+    rows = db.execute("SELECT uyum, durum, getiri_net_pct, getiri_pct, geriye, okunan, oylar FROM hv_hl").fetchall()
+    okunan = [r["okunan"] if havuz is None else len(_havuz_oylari(r["oylar"], havuz)) for r in rows if r["okunan"]]
     kap = [r for r in rows if r["durum"] == "kapandi" and (r["getiri_net_pct"] is not None or r["getiri_pct"] is not None)]
     g = lambda r: r["getiri_net_pct"] if r["getiri_net_pct"] is not None else r["getiri_pct"]
     dilim = {}
@@ -217,11 +233,12 @@ def hl_ozet(db):
                 hata=sum(1 for r in rows if r["durum"] in ("hata", "atlandi")),
                 hepsi=dict(n=len(hepsi), ort=None if not hepsi else round(_ort(hepsi), 4)), dilim=dilim,
                 p=None if p is None else float(f"{p:.3g}"), hukum=hukum,
-                okunan_ort=_ort([r["okunan"] for r in rows if r["okunan"]]))
+                okunan_ort=_ort(okunan))
 
 
-def ozet(db_yol=None, now=None):
+def ozet(db_yol=None, now=None, karne=None):
     db_yol = db_yol or DB
+    havuz = secili_havuz(GH.karne_yukle() if karne is None else karne)
     if not os.path.exists(db_yol): return dict(var=False, mesaj="Havuz gölge servisi henüz çalışmadı")
     db = sqlite3.connect(f"file:{db_yol}?mode=ro", uri=True, timeout=30); db.row_factory = sqlite3.Row   # ekran yalnız okur
     try:
@@ -229,6 +246,6 @@ def ozet(db_yol=None, now=None):
         except sqlite3.OperationalError:                      # servis veritabanını açtı ama şema henüz yazılmadı
             return dict(var=False, mesaj="Havuz gölge servisi henüz ilk turunu tamamlamadı")
         return dict(var=True, nabiz=nabiz, veri_yasi_sn=None if not nabiz else round((now or time.time()) - nabiz),
-                    btc=btc_ozet(db), hl=hl_ozet(db), son_hata=_al(db, "son_hata"))
+                    btc=btc_ozet(db, havuz), hl=hl_ozet(db, havuz), son_hata=_al(db, "son_hata"))
     finally:
         db.close()

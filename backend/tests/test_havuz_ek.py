@@ -245,6 +245,34 @@ class Kurallar(unittest.TestCase):
         self.assertEqual(k["okunan"], 10); self.assertEqual(set(k["oylar"]), set(on))
         self.assertEqual(GH.okunan_sayisi(g, on), 10)
 
+    def test_golge_kaydi_havuz_uzerinden_sayar(self):
+        """8.0.2: gölge kaydının okunan sayısı ve oyları yalnız havuzdan; karar aynı; eski (121 adaylı) kayıt raporda havuza göre sayılır."""
+        import json, os, sqlite3, tempfile
+        from nexora import havuz_golge as HG
+        g = hesapla(seri(400))[-1]
+        okunanlar = [k for k in GH.YON_SIRA if GH.oylar(g)[k] is not None]
+        havuz = okunanlar[:12]
+        md = dict(kumeler=[dict(ad="SMA", uyeler=["sma20"])], agirlik=[1.0], sabit=0.0, esik=0.0, havuz=havuz)
+        model = GH.HavuzModeli(md)
+        k = HG.karar_kaydi(g, model)
+        self.assertEqual(k["okunan"], 12); self.assertEqual(set(k["oylar"]), set(havuz))
+        self.assertEqual((k["yon"], k["p"]), (model.karar(g)["yon"], model.karar(g)["p"]))   # karar değişmez
+        karne = dict(secim=dict(secilen=havuz))
+        self.assertEqual(HG.karar_kaydi(g, None, HG.secili_havuz(karne))["okunan"], 12)        # modelsiz vade de havuzla sayılır
+        self.assertGreater(HG.karar_kaydi(g, None)["okunan"], 12)                               # havuz bilinmiyorsa hepsi
+        with tempfile.TemporaryDirectory() as d:
+            db = HG.db_ac(os.path.join(d, "h.db"))
+            hepsi = {a: b for a, b in GH.oylar(g).items() if b is not None}                    # 8.0.1 biçimi kayıt
+            db.execute("INSERT INTO hv_btc(tf, t, yon, p, okunan, oylar, durum, ts) VALUES(86400, 1, 1, 0.6, ?, ?, 'acik', 1)",
+                       (len(hepsi), json.dumps(hepsi)))
+            db.commit()
+            son = [r for r in HG.btc_ozet(db, frozenset(havuz)) if r["tf"] == 86400][0]["son"]
+            self.assertEqual(son["okunan"], 12)
+            self.assertEqual(son["yukari"] + son["asagi"] + son["notr"], 12)
+            son_eski = [r for r in HG.btc_ozet(db) if r["tf"] == 86400][0]["son"]
+            self.assertEqual(son_eski["okunan"], len(hepsi))
+            db.close()
+
     def test_kart_secim_bilgisi_karneden(self):
         secilen = list(GH.YON_SIRA[:GH.HAVUZ_BOYU])
         sira = [dict(kod=k, sira=i + 1, puan=50.0) for i, k in enumerate(GH.YON_SIRA)]
