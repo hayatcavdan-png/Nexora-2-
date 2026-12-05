@@ -1,5 +1,6 @@
 """P0-3: bileşik profil / veri anahtarı ve katı manifest. Karışık, eksik, kaydı olmayan ya da hash'i tutmayan dosya reddedilir;
 var olan kayıt üstüne yazılmaz (yeni sürüm = yeni anahtar)."""
+import fcntl
 import hashlib, json, os
 from dataclasses import asdict, dataclass
 
@@ -41,6 +42,12 @@ def oku(klasor):
 
 def kaydet(klasor, dosya, anahtar, satir, t_ilk, t_son, ustune_yaz=False):
     """Dosyayı manifeste ekler. Aynı dosya adı farklı hash/anahtarla zaten kayıtlıysa ValueError (sessiz üstüne yazma yok)."""
+    with open(os.path.join(klasor, MANIFEST_AD + ".lock"), "a") as kilit:
+        fcntl.flock(kilit, fcntl.LOCK_EX)
+        return _kaydet_kilitli(klasor, dosya, anahtar, satir, t_ilk, t_son, ustune_yaz)
+
+
+def _kaydet_kilitli(klasor, dosya, anahtar, satir, t_ilk, t_son, ustune_yaz):
     m = oku(klasor) or dict(surum=MANIFEST_SURUM, girdiler={})
     h = sha256_dosya(os.path.join(klasor, dosya))
     yeni = dict(anahtar=asdict(anahtar), kimlik=anahtar.kimlik(), sha256=h, satir=int(satir), t_ilk=t_ilk, t_son=t_son)

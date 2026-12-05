@@ -31,7 +31,7 @@ Yöntem (her grup × vade hücresi için; değerler sınamadan ÖNCE sabitlendi)
   Onay: 4 + 5. Gölge: doğrulamada maliyet/ödeme sonrası artı (Scalping'de oran > başa baş) ama onay yok.
   Elendi: doğrulamada artı değil.
 """
-import calendar, datetime, io, json, math, os, sys, time, zipfile
+import calendar, datetime, io, json, math, os, sys, tempfile, time, zipfile
 from multiprocessing import Pool
 
 import numpy as np
@@ -99,12 +99,22 @@ def _anahtar(yol):
 
 def _kaydet(yol, t, v, ok, tam, y, ret, anahtar=None):
     yol = yol if yol.endswith(".npz") else yol + ".npz"
-    if os.path.exists(yol): raise ValueError(f"{os.path.basename(yol)} zaten var: üstüne yazılmaz (yeni klasör / sürüm kullanın)")
+    klasor, dosya = os.path.split(os.path.abspath(yol))
+    anahtar = anahtar or _anahtar(yol)
     t = np.asarray(t, np.int64)
-    np.savez(yol, t=t, v=np.asarray(v, np.int8).reshape(-1, K), ok=np.asarray(ok, np.int8),
-             tam=np.asarray(tam, np.bool_), y=np.asarray(y, np.int8), ret=np.asarray(ret, np.float32))
-    MAN.kaydet(os.path.dirname(os.path.abspath(yol)), os.path.basename(yol), anahtar or _anahtar(yol), len(t),
-               int(t.min()) if len(t) else None, int(t.max()) if len(t) else None)
+    with tempfile.NamedTemporaryFile(dir=klasor) as gecici:
+        np.savez(gecici, t=t, v=np.asarray(v, np.int8).reshape(-1, K), ok=np.asarray(ok, np.int8),
+                 tam=np.asarray(tam, np.bool_), y=np.asarray(y, np.int8), ret=np.asarray(ret, np.float32))
+        gecici.flush()
+        try:
+            os.link(gecici.name, yol)
+        except FileExistsError as e:
+            raise ValueError(f"{dosya} zaten var: üstüne yazılmaz (yeni klasör / sürüm kullanın)") from e
+        try:
+            MAN.kaydet(klasor, dosya, anahtar, len(t), int(t.min()) if len(t) else None, int(t.max()) if len(t) else None)
+        except Exception:
+            os.unlink(yol)
+            raise
 
 
 def _etiket_indeksleri(t_arr, karar, vade):
@@ -439,11 +449,10 @@ def secim_yap(klasor):
 def _kapali_donemler():
     """Optimizasyona KAPALI dış dönemler: Dot V04/V05/V06 dış dönemleri (bütün varlıklarda fiziksel karartma) + 8.0.1 karnesinin
     doğrulama/test dönemleri (bir kez kullanıldı; yeniden 'dokunulmamış' sayılamaz)."""
-    out = []
-    try:
-        with open(TARIH_DEFTERI, encoding="utf-8") as f: out += DOG.kullanilmis_dis_donemler(json.load(f))
-    except (OSError, ValueError):
-        pass
+    with open(TARIH_DEFTERI, encoding="utf-8") as f:
+        out = DOG.kullanilmis_dis_donemler(json.load(f))
+    if not out:
+        raise ValueError("Dış test tarih defterinde kullanılabilir dönem yok")
     for g, G in ((H.karne_yukle() or {}).get("gruplar") or {}).items():
         for h in G.get("hucreler") or []:
             for ad in ("dogrulama", "test"):

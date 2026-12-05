@@ -1,7 +1,9 @@
 """NEXORA 8.0.2 laboratuvar uçtan uca (sentetik, ağ yok, üretim verisi yok): manifest, bileşik anahtar, kapalı dış dönem
 karantinası, model hash, artefakt paritesi, bağımlılık düzeltmeli kabul ve karne sürümü."""
 import os, sys, tempfile, unittest
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
+from unittest.mock import patch
 
 import numpy as np
 
@@ -98,6 +100,20 @@ class KapiKontrol(unittest.TestCase):
 
 
 class Manifest(unittest.TestCase):
+    def test_parallel_writers_preserve_every_registration(self):
+        with tempfile.TemporaryDirectory() as d, ProcessPoolExecutor(4) as pool:
+            futures = [pool.submit(_yaz, d, f"COIN{i}", 60, "kisa", 100, i) for i in range(16)]
+            for future in futures:
+                future.result()
+            files = [f"COIN{i}_60.npz" for i in range(16)]
+            self.assertEqual(set(MAN.oku(d)["girdiler"]), set(files))
+            MAN.dogrula(d, files, "scalping", 60)
+
+    def test_missing_outer_period_registry_stops_training(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(L, "TARIH_DEFTERI", os.path.join(d, "missing.json")):
+            with self.assertRaises(FileNotFoundError):
+                L.secim_yap(d)
+
     def test_manifestsiz_dosya_reddedilir(self):
         d = tempfile.mkdtemp(); t, v, y, ret = _seri(14400, "btc", 500, 1)
         np.savez(os.path.join(d, "BTC_14400.npz"), t=t, v=v, ok=np.full(len(t), K, np.int8), tam=np.ones(len(t), bool), y=y, ret=ret)
