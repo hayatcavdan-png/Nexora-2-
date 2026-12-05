@@ -45,6 +45,18 @@ def veri_oku(klasor, grup, en_cok=None):
             for i in range(len(z["t"]) - n, len(z["t"]))], dosyalar[0]
 
 
+_ONBELLEK = {}
+
+
+def _ortak_veri(grup, ayar):
+    """Paylaşımlı 1 dk veri önbelleği (grup başına; süreç içinde). Bellek tavanı: en çok 3 grup × seri."""
+    k = (grup, ayar.get("veri"), ayar.get("fixture"))
+    if k not in _ONBELLEK:
+        _ONBELLEK[k] = (E.sentetik_1dk(ayar["fixture"], tohum=zlib.crc32(grup.encode()) % 1000 + 1) if ayar.get("fixture")
+                        else veri_oku(ayar.get("veri"), grup)[0])
+    return _ONBELLEK[k]
+
+
 def uzman_adimlari(prof, ayar, kayit, risk_kapi=None):
     """Bir profilin uzman ajan grafiği. ayar: dict(veri, fixture, butce, model)."""
     def veri(_):
@@ -55,8 +67,7 @@ def uzman_adimlari(prof, ayar, kayit, risk_kapi=None):
 
     def egitim(b):
         if b["veri"]["durum"] == "DATA_BLOCKED": return dict(durum="DATA_BLOCKED", neden=b["veri"]["kaynak"])
-        m = (E.sentetik_1dk(ayar["fixture"], tohum=zlib.crc32(prof.id.encode()) % 1000 + 1) if ayar.get("fixture")
-             else veri_oku(ayar.get("veri"), prof.grup)[0])
+        m = _ortak_veri(prof.grup, ayar)                     # paylaşımlı: grup başına bir kez yüklenir (27 kez değil)
         if prof.mum_dk == 1: m = m[-30000:]
         return E.egit(m, prof, butce=ayar.get("butce", 8), model=ayar.get("model", "lojistik"))
 

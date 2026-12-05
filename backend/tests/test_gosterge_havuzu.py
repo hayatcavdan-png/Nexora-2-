@@ -331,6 +331,9 @@ class SunucuUcu(unittest.TestCase):
                 self.assertEqual(c, 200); self.assertEqual(x["en_az_gosterge"], 10); self.assertEqual(x["mod"], "PAPER")
                 self.assertFalse(x["canli"]["servis_var"]); self.assertIsNone(x["canli"]["scalping"])
                 self.assertFalse(os.path.exists(os.path.join(d, "h.db")))      # ekran okuması gölge veritabanı yaratmaz
+                v8 = x["v8"]                                                     # kapanış: eğitim / risk alanları kurucu ekranında
+                self.assertFalse(v8["egitim"]["var"]); self.assertFalse(v8["risk"]["paper_izni"])
+                self.assertTrue(all("tip" in k and "lisans" in k for k in x["kartlar"]))
                 tok = call("/uye/kayit", {"eposta": "hv@x.co", "parola": "parola-123"})[1]["oturum"]
                 self.assertEqual(call("/havuz", **{"X-Oturum": tok})[0], 403)
                 self.assertEqual(call("/havuz")[0], 401)
