@@ -92,14 +92,13 @@ private fun OranCubugu(oran: Double?, esik: Double?) {
 @Composable
 fun ScalpNotu() {
     CamKart(vurgu = Nx.Kehribar) {
-        KartBasligi(Ik.KALKAN, "Yalnızca sanal ölçüm", "Sabit vade kuralıyla puanlama · PAPER", Nx.Kehribar)
-        Text("Bu grup gerçek para kullanmaz; Pocket Option'a ya da başka bir platforma bağlanmaz, emir göndermez. Fiyatlar Hyperliquid'in " +
-             "canlı akışından gelir ve her işlem 1, 3 ya da 5 dk sabit vadeyle puanlanır: kazanınca ödeme oranı kadar kâr, kaybedince tutarın tamamı gider. " +
-             "Hyperliquid fiyatıyla ölçülen sonuç, bir aracı platformun kendi fiyatıyla vereceği sonuçla aynı olmayabilir.",
-             color = Nx.Metin, fontSize = 12.5.sp)
-        Text("%85 ödemede başa baş için işlemlerin en az %54,05'i kazanmalıdır. Kayıptan sonra tutar büyütülmez (martingale yok); işlem başı değerin %0,5'i, " +
-             "en çok 3 açık işlem ve coin başına 1, günlük %3 zarar sınırı (açık riskler dahil), art arda 3 kayıpta 15 dk bekleme. " +
-             "Kârlılık garantisi yoktur: aktif işlem yalnızca backtestte ve canlı gölgede kanıtlanan strateji × vadede açılır.", color = Nx.Soluk, fontSize = 11.5.sp)
+        KartBasligi(Ik.KALKAN, "Yalnızca PAPER · kripto perp", "Hyperliquid BTC / ETH / SOL · LONG / SHORT · kaldıraçsız", Nx.Kehribar)
+        Text("Bu grup gerçek para kullanmaz ve emir göndermez. NEXORA 8 ile sabit ödemeli (Pocket Option benzeri) model kaldırıldı ve ARŞİVE alındı; " +
+             "yeni motor normal kripto PAPER işlemidir: kâr/zarar giriş ve çıkış fiyatı, pozisyon büyüklüğü, ücret, spread, kayma ve fonlamadan hesaplanır. " +
+             "Çıkışlar Stop Loss, Take Profit, iz süren stop ya da azami pozisyon süresiyle olur.", color = Nx.Metin, fontSize = 12.5.sp)
+        Text("İşlem başı en çok varlığın %0,5'i riske edilir; günlük %3 zarar sınırı, en çok 3 açık pozisyon, martingale yok. Doğrulanamayan maliyetle " +
+             "elde edilen sonuçlar ARAŞTIRMA etiketlidir. Kârlılık garantisi yoktur: pozitif beklenti yeni bağımsız testte kanıtlanmadan PAPER pozisyon açılmaz.",
+             color = Nx.Soluk, fontSize = 11.5.sp)
     }
 }
 

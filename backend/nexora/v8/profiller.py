@@ -8,7 +8,7 @@ Durum kanıta bağlıdır (DURUMLAR); hiçbir profil kanıtsız VALIDATED / SHAD
 """
 import json, os
 
-from nexora.v8 import DURUM_SURUM, DURUMLAR, FORMUL_ESKI, sozlesme as S
+from nexora.v8 import DURUM_SURUM, DURUMLAR, FORMUL_ESKI, scalp_urun as SU, sozlesme as S
 
 VERI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "veri")
 GRUPLAR = (("hl", "HL", "Hyperliquid"), ("btc", "BTC", "BTC"), ("scalping", "SC", "Scalping"))
@@ -65,8 +65,9 @@ def _durum(grup, bar, dot, eski):
     if eski: kanit.append(f"8.0.1 karne hücresi {eski['tf_sn']} sn: {eski['durum']} (v8 kanıtı değil)")
     if dot: kanit.append(f"Dot V06: {dot['tur']}")
     if grup == "scalping":
-        return "DATA_BLOCKED", ("sabit vadeli/ödemeli ürün sözleşmesi ve yetkili veri doğrulanmadı (SC_LAB ≠ SC_SHADOW ≠ ürün); "
-                                "15+ dk yalnız araştırma/HTF bağlamı, vade/payout yok"), kanit
+        if eski: kanit[0] = kanit[0].replace("(v8 kanıtı değil)", "(ARŞİV: sabit ödemeli ürün; perp kanıtı değil)")
+        return "DATA_BLOCKED", ("HL perp PAPER sözleşmesi (LONG/SHORT, maliyetli K/Z) tanımlı; kullanım hakkı doğrulanmış eğitim "
+                                "verisi, ücret kademesi ve yeni bağımsız test penceresi yok → pozitif beklenti kanıtı yok, PAPER açılmaz"), kanit
     if grup == "btc":
         n = ("hedef fiat BTC/USD için yetkili ücretsiz veri yok; Binance BTCUSDT, cbBTC/Jupiter, HL perp ve UBTC/USDC birbirinin "
              "yerine kullanılmaz")
@@ -97,17 +98,30 @@ def profiller(karne=None):
             if pid == "HL_015":
                 aday = dict(ad="ETH15 Optuna (Dot V06, 24 deneme + 11 komşu)", durum="QUARANTINED",
                             neden="geliştirme Δlog-loss −0,0000446; dış +0,000215 / +0,001411 (taban geçilemedi)")
+            sp = SU.PROFILLER.get(pid) if grup == "scalping" else None
+            if sp:
+                lab_s, golge_s = SU.SC_LAB_PERP, SU.SC_GOLGE_PERP
+                urun = dict(lab=lab_s.kod, golge=golge_s.kod, paper=SU.SC_PAPER_PERP.kod, lab_hash=lab_s.hash(), golge_hash=golge_s.hash(),
+                            esit=not SU.ekonomik_farklar(lab_s, golge_s), model="perp_paper", sabit_odeme=False,
+                            arsiv=list(SU.ARSIV_SOZLESMELER))
+            else:
+                urun = dict(lab=S.LAB_SOZLESMESI[grup].kod, golge=S.GOLGE_SOZLESMESI[grup].kod,
+                            lab_hash=S.LAB_SOZLESMESI[grup].hash(), golge_hash=S.GOLGE_SOZLESMESI[grup].hash(),
+                            esit=not S.farklar(S.LAB_SOZLESMESI[grup], S.GOLGE_SOZLESMESI[grup]))
             out.append(dict(
                 id=pid, grup=grup, grup_ad=ad, mum_dk=bar,
-                tahmin_ufku_dk=(d or {}).get("forecast_horizon_minutes"), karar_sikligi_dk=(d or {}).get("decision_cadence_minutes"),
-                vade_dk=(d or {}).get("execution_expiry_minutes"),
+                tahmin_ufku_dk=sp.tahmin_ufku_dk if sp else (d or {}).get("forecast_horizon_minutes"),
+                karar_sikligi_dk=sp.karar_sikligi_dk if sp else (d or {}).get("decision_cadence_minutes"),
+                vade_dk=None if sp else (d or {}).get("execution_expiry_minutes"),
+                azami_pozisyon_dk=sp.azami_pozisyon_dk if sp else None,
+                seviye_araligi=dict(sl_atr=sp.sl_atr, tp_atr=sp.tp_atr, iz_tetik_atr=sp.iz_tetik_atr, iz_mesafe_atr=sp.iz_mesafe_atr) if sp else None,
                 hizalama=("UTC 3 saat (t % 10800 == 0; 00/03/06/…/21)" if bar == 180 else f"UTC {bar} dk (t % {bar * 60} == 0)"),
                 durum=durum, neden=neden, kanit=kanit, durum_surum=DURUM_SURUM,
-                urun=dict(lab=S.LAB_SOZLESMESI[grup].kod, golge=S.GOLGE_SOZLESMESI[grup].kod,
-                          lab_hash=S.LAB_SOZLESMESI[grup].hash(), golge_hash=S.GOLGE_SOZLESMESI[grup].hash(),
-                          esit=not S.farklar(S.LAB_SOZLESMESI[grup], S.GOLGE_SOZLESMESI[grup])),
+                urun=urun,
                 veri=dict(durum="ham arşiv repoda yok" if dot else "yok"), dot=dot, eski_model=eski, aday=aday,
-                strateji=None, model=None, kalibrasyon=None, risk=dict(paper_izni=False), ogrenme=dict(otomatik_terfi=False),
+                strateji=None, model=None, kalibrasyon=None,
+                risk=dict(paper_izni=False, **({"islem_risk_pct": SU.RISK.islem_risk_pct, "gunluk_zarar_pct": SU.RISK.gunluk_zarar_pct,
+                                                "maks_acik": SU.RISK.maks_acik, "kaldirac": SU.RISK.kaldirac} if sp else {})), ogrenme=dict(otomatik_terfi=False),
                 gecmis=dict(silinmez=True), pilot=pid in ILK_PILOTLAR))
     return out
 
@@ -118,7 +132,8 @@ def ozet(karne=None):
     say = {d: sum(1 for x in p if x["durum"] == d) for d in DURUMLAR}
     return dict(surum=DURUM_SURUM, toplam=len(p), sayac=say, onayli=say["APPROVED"], profiller=p, hedef_disi=HEDEF_DISI,
                 kural=["27 profil ayrı kayıttır; manifest model eğitimi değildir.",
-                       "Mum, tahmin ufku, karar sıklığı ve işlem vadesi ayrı alanlardır.",
+                       "Mum, tahmin ufku, karar sıklığı ve işlem vadesi ayrı alanlardır (Scalping: vade yok, azami pozisyon süresi).",
+                       "Scalping: HL perp PAPER (LONG/SHORT, maliyetli K/Z); sabit ödemeli model arşivde.",
                        f"En az {EN_AZ_BAGIMSIZ_AILE} gerçek kullanılabilir girdi ve bağımsız aile; yoksa ABSTAIN, otomatik PAPER yok.",
                        "LAB ile GÖLGE sözleşme hash'i farklıysa gölge sonucu lab sonucunun teyidi sayılmaz.",
                        "Hiçbir profil kanıtsız VALIDATED / SHADOW / APPROVED olamaz; terfi manuel onay ister."])

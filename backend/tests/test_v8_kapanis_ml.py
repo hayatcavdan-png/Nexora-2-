@@ -9,7 +9,7 @@ import numpy as np
 
 from nexora.v8 import aile as AIL, egitim as E, master as MS, ml_adaptor as MA, sampiyon as SMP
 
-VAR = {m: importlib.util.find_spec(m) is not None for m in ("lightgbm", "xgboost", "river", "optuna")}
+VAR = {m: importlib.util.find_spec(m) is not None for m in ("lightgbm", "xgboost", "river", "optuna", "sklearn")}
 VERI = E.sentetik_1dk(60 * 24 * 14, tohum=9)
 HL15 = E.Profil("HL_015", "hl", 15)
 
@@ -77,6 +77,7 @@ class GercekToplu(unittest.TestCase):
         self.assertEqual(r["model_hash"], E.egit(VERI, HL15, butce=6, arama_yontemi="optuna")["model_hash"])    # tohumlu TPE
 
 
+@unittest.skipUnless(VAR["sklearn"], "scikit-learn kurulu değil — sözleşme stub testi atlandı (gerçek kanıt değil)")
 class SozlesmeStub(unittest.TestCase):
     """sozlesme_stub: kurulu olmayan kütüphanelerin YERİNE değil; NEXORA adaptör kodunun çağırdığı API yüzeyini (parametre geçişi,
     predict_proba sütunu, artefakt alanları) scikit-learn arkalı sahte modülle sınar. Gerçek kütüphane kanıtı DEĞİLDİR."""

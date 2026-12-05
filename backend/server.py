@@ -315,6 +315,7 @@ def _grup_detay(kod, uye_id=None):
     if kod == "scalp":
         from nexora import scalp_ekran               # 7.3: Master sekmeleri (scalp) + 7.1 arşivi (arsiv)
         out.update(scalp_ekran.detay(g, now))
+        out["perp"] = scalp_ekran.perp(os.getenv("SCALP_PERP_DB", "nexora_scalp_perp.db"), now)   # NEXORA 8: HL perp PAPER
         arsiv = out.get("arsiv") or {}
         out["stratejiler"], out["robot"] = arsiv.get("stratejiler"), arsiv.get("robot")   # 7.2 uygulaması uyumluluğu
         from nexora import scalp_havuz               # 7.2: scalper gölge havuzu (yalnızca detayda; genel liste yavaşlamaz)

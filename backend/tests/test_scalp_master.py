@@ -430,9 +430,11 @@ class ServisTest(unittest.TestCase):
     def tearDown(self):
         self.db.close(); shutil.rmtree(self.d, ignore_errors=True)
 
-    def servis(self, eski_db=None):
+    def servis(self, eski_db=None, arsiv=False):
+        # NEXORA 8: servis varsayılanı arsiv=True (sabit ödemeli Master yeni işlem yazmaz). Eski motorun kendi davranış testleri
+        # arşiv yeniden oynatımı için arsiv=False ile sürer; arşiv kipi test_v8_scalp_perp.py'de sınanır.
         with mock.patch.object(M, "karne_yukle", lambda yol=None: {}):
-            return T.Servis(self.db, self.ist, saat=lambda: NOW, eski_db=eski_db, bekle=lambda s: None)
+            return T.Servis(self.db, self.ist, saat=lambda: NOW, eski_db=eski_db, bekle=lambda s: None, arsiv=arsiv)
 
     @staticmethod
     def bbo(coin, ts, bid, ask, bs=1.0, as_=1.0):

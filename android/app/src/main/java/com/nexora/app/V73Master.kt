@@ -86,9 +86,11 @@ private fun durumAdi(d: String): Pair<String, Color> = when (d) {
     else -> d.ifEmpty { "—" } to Nx.Soluk
 }
 
+/** NEXORA 8: "genel" = kripto PERP PAPER (V80ScalpPerp.kt). Sabit ödemeli Master sekmeleri ARŞİV olarak salt okunur kalır. */
 fun scalpMasterSekmeleri(kurucu: Boolean): List<Pair<String, String>> =
-    listOf("genel" to "Genel", "radar" to "Fırsat Radarı", "acik" to "Açık İşlemler", "gecmis" to "İşlem Geçmişi", "gosterge" to "İndikatörler",
-           "strat" to "Stratejiler", "kripton" to "Kripton İndikatörleri", "yz" to "Yapay Zekâ Öğrenme", "risk" to "Risk ve Performans") +
+    listOf("genel" to "Perp PAPER", "mgenel" to "Arşiv · Sabit Ödeme", "radar" to "Arşiv · Radar", "acik" to "Arşiv · Açık",
+           "gecmis" to "Arşiv · Geçmiş", "gosterge" to "İndikatörler", "strat" to "Arşiv · Stratejiler", "kripton" to "Kripton İndikatörleri",
+           "yz" to "Arşiv · Öğrenme", "risk" to "Arşiv · Risk") +
     (if (kurucu) listOf("ihavuz" to "İndikatör Havuzu", "havuz" to "Scalper Havuzu") else emptyList()) + listOf("arsiv" to "7.1 Arşivi", "ayar" to "Ayarlar")
 
 /** Master sekmeleri. x: /grup?kod=scalp yanıtı. */
@@ -106,7 +108,7 @@ fun LazyListScope.scalpMaster(x: JSONObject, sekme: String) {
     }
     val adlar = s.optJSONObject("gostergeler")?.optJSONArray("kutuphane").nesneler().associate { it.str("kod") to it.str("ad") }
     when (sekme) {
-        "genel" -> masterGenel(s)
+        "genel", "mgenel" -> masterGenel(s)
         "radar" -> masterRadar(s, adlar)
         "acik" -> masterAcik(s, adlar)
         "gecmis" -> masterGecmis(s, adlar)
@@ -206,7 +208,7 @@ private fun LazyListScope.masterGenel(s: JSONObject) {
     val g = s.optJSONObject("genel")
     item(key = "sm_g_durum") {
         CamKart(vurgu = Grup.SCALP.r1, vurgu2 = Grup.SCALP.r2) {
-            KartBasligi(Ik.ROBOT, "Scalping AI Master Robot", "Sürüm ${s.str("surum").ifEmpty { "—" }} · PAPER · 1 / 3 / 5 dk", Grup.SCALP.r1)
+            KartBasligi(Ik.ROBOT, "ARŞİV · Sabit ödemeli Master Robot", "Sürüm ${s.str("surum").ifEmpty { "—" }} · yeni işlem açmaz · kayıtlar salt okunur", Grup.SCALP.r1)
             Text(s.str("durum_metni").ifEmpty { "—" }, color = Nx.Metin, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             val onay = g?.tam("onayli_hucre"); val hucre = g?.tam("hucre")
             KutuIzgara(listOf(
@@ -234,7 +236,7 @@ private fun LazyListScope.masterGenel(s: JSONObject) {
     item(key = "sm_g_kural") {
         val bb = g?.optJSONObject("basabas"); val od = g?.optJSONObject("odeme")
         CamKart {
-            KartBasligi(Ik.HEDEF, "Sabit vade kuralı", "Giriş = karar sonrası ilk fiyat · vade = giriş + süre", Nx.Lila)
+            KartBasligi(Ik.HEDEF, "ARŞİV · Sabit vade kuralı", "Yalnız geçmiş kayıtların kuralı · yeni model: Perp PAPER", Nx.Lila)
             for (tf in listOf(60, 180, 300)) {
                 DegerSatiri("${tf / 60} dk · ödeme %${od?.dbl("$tf")?.let { (it * 100).toInt() } ?: "—"}", "başa baş ${yz1(bb?.dbl("$tf"), 2)}", ikon = Ik.TAKVIM)
             }

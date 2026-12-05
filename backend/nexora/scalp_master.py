@@ -195,8 +195,11 @@ class CevrimiciModel:
 
 # ---------------------------------------------------------------- hesap ve işlemler
 class Master:
-    def __init__(self, db, saat=time.time, karne=None, havuz_karne=None, portfoy=None):
+    def __init__(self, db, saat=time.time, karne=None, havuz_karne=None, portfoy=None, arsiv=False):
         self.db, self.saat = db, saat
+        # NEXORA 8 perp geçişi: arsiv=True → sabit ödemeli sistem ARŞİV kipinde. Yeni işlem (aktif / gölge) YAZILMAZ; açık kalan
+        # işlemler mevcut kesin vade kuralıyla sonuçlanır; geçmiş kayıt ve muhasebe değiştirilmez / silinmez.
+        self.arsiv = bool(arsiv)
         # AUDIT-09: v8 ortak atomik portföy kapısı (HL / BTC / Scalping tek kapı). Verilmezse V8_PORTFOY_DB ortamından açılır;
         # ikisi de yoksa None (eski 7.x davranışı; v8 aktif izni zaten manuel onay + kanıt ister).
         if portfoy is None and os.getenv("V8_PORTFOY_DB"):
@@ -208,6 +211,7 @@ class Master:
         if "model_hash" not in {r[1] for r in self.db.execute("PRAGMA table_info(sm_islem)")}:
             self.db.execute("ALTER TABLE sm_islem ADD COLUMN model_hash TEXT")
             self.db.execute("ALTER TABLE sm_islem ADD COLUMN sozlesme TEXT")
+        if self.arsiv: self._yaz("arsiv", json.dumps(dict(ts=saat(), neden="sabit ödemeli model arşivde; v8 Scalping = HL perp PAPER")))
         if self._al("nakit") is None:
             self._yaz("nakit", BASLANGIC); self._yaz("baslangic_ts", saat())
         self.karne = karne if karne is not None else karne_yukle()
@@ -327,6 +331,8 @@ class Master:
         Gölgeye her sinyal yazılır; aktif hesapta en yüksek beklentili onaylı fırsat(lar) Risk Koruyucu'dan geçerse açılır.
         Dönüş: (fırsat listesi, açılan aktif işlem id'leri)."""
         now = now or self.saat()
+        if self.arsiv:                                   # sabit ödemeli model arşivde: karar yok, işlem yok
+            return [], []
         firsat = []
         for k in kararlar:
             v = veri.get(k.coin) or {}
@@ -602,6 +608,34 @@ class Master:
         self._yaz("nabiz", now or self.saat())
         if ek is not None: self._yaz("saglik", json.dumps(ek, separators=(",", ":")))
         self.db.commit()
+
+
+def arsivle(kaynak_db, hedef_klasor, now=None):
+    """Sabit ödemeli sistemin veritabanının SALT OKUNUR anlık kopyası (SQLite yedekleme API'si) + SHA-256 manifest. Kaynak
+    veritabanına yazılmaz; hedef dosya varsa üstüne yazılmaz. Dönüş: manifest dict."""
+    import hashlib
+    now = now or time.time()
+    os.makedirs(hedef_klasor, exist_ok=True)
+    ad = f"scalp_sabit_odeme_arsiv_{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(now))}.db"
+    yol = os.path.join(hedef_klasor, ad)
+    if os.path.exists(yol): raise FileExistsError(yol)
+    src = sqlite3.connect(f"file:{kaynak_db}?mode=ro", uri=True)
+    dst = sqlite3.connect(yol)
+    try:
+        src.backup(dst)
+        say = {t: dst.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for (t,) in
+               dst.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")}
+        kz = dst.execute("SELECT hesap, COUNT(*), COALESCE(SUM(kz),0) FROM sm_islem WHERE durum IN ('kazandi','kaybetti','berabere') "
+                         "GROUP BY hesap").fetchall() if "sm_islem" in say else []
+    finally:
+        dst.close(); src.close()
+    os.chmod(yol, 0o444)
+    with open(yol, "rb") as f: sha = hashlib.sha256(f.read()).hexdigest()
+    man = dict(tur="scalping sabit ödemeli (Pocket Option benzeri) sistem arşivi", kaynak=os.path.abspath(kaynak_db), dosya=ad,
+               sha256=sha, ts=now, tablo_satir=say, muhasebe={h: dict(islem=n, kz=round(t, 6)) for h, n, t in kz},
+               not_="salt okunur; geçmiş muhasebe değiştirilmedi; yeni v8 Scalping motoru HL perp PAPER (nexora.v8.scalp_paper)")
+    with open(yol + ".manifest.json", "w", encoding="utf-8") as f: json.dump(man, f, ensure_ascii=False, indent=1)
+    return man
 
 
 def durdur_yaz(durdur, yol=None, now=None):

@@ -341,7 +341,7 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
         "aday" -> adaylar?.invoke(this)
         "strat" -> if (x.has("scalp")) scalpMaster(x, "strat") else item(key = "ga_strat") { ScalpStratejiKarnesi(x) }
         "robot" -> pocketRobot(x)
-        "radar", "acik", "gecmis", "gosterge", "kripton", "yz", "risk", "arsiv" -> scalpMaster(x, sekme)   // 7.3 Master sekmeleri (7.4: kripton)
+        "radar", "acik", "gecmis", "gosterge", "kripton", "yz", "risk", "arsiv", "mgenel" -> scalpMaster(x, sekme)   // 7.3 Master (ARŞİV) sekmeleri
         "havuz" -> scalperHavuzu(x)                     // 7.2: scalper gölge havuzu
         "ihavuz" -> if (havuz != null) indikatorHavuzu(havuz, havuzGrupKodu(g), havuzAc)          // 8.0 İndikatör Havuzu (kurucu)
                     else item(key = "ga_ih_yok") { CamKart { Text("İndikatör Havuzu yalnızca kurucuya açık.", color = Nx.Soluk, fontSize = 13.sp) } }
@@ -372,7 +372,7 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
             ayarEk()
         }
         else -> {
-            if (g == Grup.SCALP) scalpMaster(x, "genel")
+            if (g == Grup.SCALP) scalpPerp(x)                // NEXORA 8: kripto PERP PAPER (sabit ödemeli Master arşiv sekmelerinde)
             item(key = "ga_genel") { GenelOlcumler(g, x) }
         }
     }

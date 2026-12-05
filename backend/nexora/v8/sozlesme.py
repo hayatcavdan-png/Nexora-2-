@@ -45,7 +45,7 @@ class Sozlesme:
         return ("DATA_BLOCKED", "doğrulanmadı: " + ", ".join(eksik)) if eksik else ("OK", None)
 
     def sozluk(self):
-        d = asdict(self); d["hash"] = self.hash(); d["durum"], d["durum_neden"] = self.durum(); return d
+        d = asdict(self); d["hash"] = self.hash(); d["durum"], d["durum_neden"] = self.durum(); d["arsiv"] = self.kod in ARSIV; return d
 
 
 _ALANLAR = ("venue", "urun", "sembol", "fiyat", "karar", "giris", "cikis", "vade", "odeme", "maliyet", "kaynak")
@@ -119,6 +119,16 @@ HEPSI = {s.kod: s for s in (SC_LAB_BINANCE, SC_SHADOW_HL_BBO, HL_LAB_BAGIMSIZ, H
                             BTC_SHADOW_BINANCE, BTC_PAPER_CBBTC, BTC_HEDEF_FIAT, HL_ARASTIRMA_PERP)}
 LAB_SOZLESMESI = dict(scalping=SC_LAB_BINANCE, hl=HL_LAB_BAGIMSIZ, btc=BTC_LAB_BINANCE)
 GOLGE_SOZLESMESI = dict(scalping=SC_SHADOW_HL_BBO, hl=HL_SHADOW_KOPYA, btc=BTC_SHADOW_BINANCE)
+
+
+# Scalping sabit ödemeli ürün (Pocket Option benzeri) kullanıcı onayıyla ARŞİVDE: yeni v8 Scalping motoru HL perp PAPER sözleşmesini
+# (nexora.v8.scalp_urun: SC_LAB_HL_PERP / SC_SHADOW_HL_PERP / SC_PAPER_HL_PERP) kullanır. Arşiv sözleşmeleri silinmez (geçmiş kanıt kimliği).
+ARSIV = frozenset((SC_LAB_BINANCE.kod, SC_SHADOW_HL_BBO.kod))
+
+
+def kaydet(*sozlesmeler):
+    """Başka modülde tanımlanan sözleşmeyi ortak listeye ekler (ekranda görünür)."""
+    for s in sozlesmeler: HEPSI[s.kod] = s
 
 
 def sc_golge(odeme):

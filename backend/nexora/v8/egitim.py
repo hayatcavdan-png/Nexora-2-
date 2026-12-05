@@ -21,9 +21,13 @@ import numpy as np
 
 from nexora.v8 import istatistik as IST
 
-EGITIM_SURUM = "v8-egitim-1"
-UCRET_PCT = dict(hl=0.13, btc=0.20, scalping=0.0)     # gidiş-dönüş maliyet varsayımı (lab sözleşmesi; gerçek maliyet değil)
-ODEME = 0.85                                         # scalping sabit ödeme varsayımı (ürün sözleşmesi doğrulanmadı)
+EGITIM_SURUM = "v8-egitim-2"   # 2: Scalping sabit ödeme → HL perp maliyetli getiri; SC tahmin ufku ayrı
+# gidiş-dönüş maliyet varsayımı % (lab sözleşmesi; gerçek maliyet değil). Scalping artık HL perp PAPER sözleşmesi (scalp_urun):
+# 2 × (taker + kayma varsayımı) + BTC/ETH/SOL için en geniş spread vekili — sabit ödeme yok.
+from nexora.v8 import scalp_urun as _SU
+UCRET_PCT = dict(hl=0.13, btc=0.20,
+                 scalping=round(2 * (_SU.TAKER_PCT + _SU.KAYMA_VARSAYIM_PCT) + max(_SU.SPREAD_VARSAYIM_PCT.values()), 6))
+ODEME = None                                         # ARŞİV: sabit ödeme (0,85) modeli kaldırıldı; v8 eğitimi kullanmaz
 EN_AZ_AILE = 10
 KOMBINASYON = (2, 3, 5, 7, 10, 15)
 
@@ -320,10 +324,8 @@ def _X(a, secim):
 
 def _degerlendir(p, y01, ret, yon_esik, prof, maliyet):
     yon = np.where(p - 0.5 > yon_esik, 1, np.where(0.5 - p > yon_esik, -1, 0))
-    if prof.grup == "scalping":
-        r = np.where(yon != 0, np.where(np.sign(ret) == yon, ODEME, np.where(ret == 0, 0.0, -1.0)), 0.0)
-    else:
-        dp = np.abs(np.diff(yon, prepend=0)); r = yon * ret * 100 - dp * maliyet / 2
+    # HL / BTC / Scalping (perp): yön × ileri getiri − pozisyon değişiminde maliyet (sabit ödeme yok)
+    dp = np.abs(np.diff(yon, prepend=0)); r = yon * ret * 100 - dp * maliyet / 2
     return yon, r
 
 
@@ -426,5 +428,8 @@ def profil_listesi():
     out = []
     for grup, kisa, _ in PR.GRUPLAR:
         for bar in PR.BARLAR:
-            out.append(Profil(f"{kisa}_{bar:03d}", grup, bar))
+            if grup == "scalping":                 # perp sözleşmesi: tahmin ufku mum periyodundan ayrı (scalp_urun.PROFILLER)
+                sp = _SU.PROFILLER[f"SC_{bar:03d}"]; out.append(Profil(sp.id, grup, bar, ufuk_bar=sp.ufuk_bar))
+            else:
+                out.append(Profil(f"{kisa}_{bar:03d}", grup, bar))
     return out
