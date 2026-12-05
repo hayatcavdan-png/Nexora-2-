@@ -223,3 +223,4 @@ Tam paket: `python -m pytest -q` (backend, 05.12.2026): **950 geçti** (8 alt te
 ## NEXORA 8 Scalping perp PAPER geçişi
 
 Sabit ödemeli Scalping modeli arşive alındı; yeni motor Hyperliquid BTC/ETH/SOL perp PAPER (LONG/SHORT, maliyetli K/Z). Ayrıntı ve kalan engeller: [kapanis_matrisi.md](kapanis_matrisi.md).
+- 27 AI motoru gerçek durum tablosu: [motor27_durum.md](motor27_durum.md)

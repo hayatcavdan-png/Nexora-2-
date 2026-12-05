@@ -59,6 +59,33 @@ ve kalan engelleri ekler. Durum: ✅ kapandı · 🟡 kısmi (kod hazır, veri/o
 | Pozitif beklenti | karne hücresi: güncel perp sözleşme hash'i + yeni bağımsız test + `DOGRULANMIS` maliyet + blok bootstrap alt sınır > 0 + n_etkin ≥ 100 + manuel onay | `kanit_izni` |
 | AI risk artıramaz | `RiskSiniri` dondurulmuş; `sikilastir` gevşetmede `ValueError`; `YZSecici` / `PaperMotor` gevşek sınırla kurulamaz | `test_risk_yukseltilemez_ai_dahil` |
 
+## F. 27 AI motoru aktivasyon görevi (38dcc71)
+
+Not: Görevde anılan "önceki 58 maddelik matris" dosyası repoda ve bağlı Google Drive'da bulunamadı (yalnız önceki teslim zip'indeydi).
+Temel olarak bu belge (A + B + E) kullanıldı; FIXED olup etkilenmeyen maddeler yeniden araştırılmadı. Yeni / güncellenen maddeler:
+
+| # | Gereksinim | Durum | Uygulama / kanıt |
+|---|---|---|---|
+| F-1 | Dot arşivi (1.576.425 mum / 26.280 fonlama): erişim, bütünlük, kullanım hakkı | ⛔ | Arşiv repoda yok; Drive'da yalnız şifreli `.age` yedekler (açılamaz, içerik doğrulanamaz). Dosya yok → bütünlük/hak doğrulanamadı → kullanılmadı |
+| F-2 | Kullanım hakkı kapısı | ✅ | `veri_hakki.py`: manifestte `kullanim_hakki` (kaynak, belge + SHA-256, onaylayan, tarih, amaç) yoksa `master.veri_oku` → DATA_BLOCKED. Alternatif piyasa (Binance BTCUSDT) BTC/USD sayılmaz. `test_v8_motor27.VeriHakki` |
+| F-3 | Gerçek piyasa verisi edinimi | ⛔ | api.hyperliquid.xyz, data.binance.vision, api.exchange.coinbase.com → vekil 403; hyperliquid.xyz / gitbook DNS yok. Ücretli API kullanılmadı |
+| F-4 | 27 bağımsız motor (13 bileşen) | ✅ altyapı | `motor27.py`: veri seti, gösterge seçimi/parametresi, kombinasyon, model, kalibrasyon, rejim, risk profili, performans kartı, öğrenme geçmişi, şampiyon–aday, artefakt, gölge; motor başına `motorlar/<id>/motor.json` |
+| F-5 | 27 motorun gerçek eğitimi | ⛔ DATA_BLOCKED | Hak doğrulanmış veri yok → 27/27 DATA_BLOCKED (`docs/v80/motor27_durum.md`). Sentetik eğitim gerçek gösterilmedi |
+| F-6 | Gerçek ML: baseline / lojistik / LightGBM / XGBoost / River / topluluk / rejim-uyarlamalı / Optuna | ✅ | `model_yarisi.py`; seçim yalnız iç katlarla (taban log-loss + maliyet sonrası blok-CI + Holm); geçen yoksa İŞLEMSİZ politika |
+| F-7 | Eğit / kaydet / yeniden yükle / tahmin | ✅ | Yerel biçim (LightGBM txt, XGBoost JSON Booster, sklearn/River pickle) + SHA-256 + yeniden yükleme |Δp| ≤ 1e-9: 8/8 aday ve FIXTURE hattında 27/27 profil geçti. Bulunan gerçek hata: xgboost 3.0.2 + sklearn 1.9 `XGBClassifier.save/load_model` → Booster ile düzeltildi |
+| F-8 | Gösterge bazlı ısınma (EMA200 240 dk ↔ 1 dk) | ✅ | `isinma.py` (EMA ~1,96(n+1)·ln50/… , Wilder ln50·n); EMA200: 800 bar → 240 dk'da 192.240 dk, 1 dk'da 801 dk; yetersiz geçmişte sinyal yok (`sinyal_izni`), yarışta ısınma öncesi satır atılır |
+| F-9 | Bar / ufuk / karar / tutma ayrı | ✅ (önceki) | profil alanları; tablo sütunu |
+| F-10 | Gösterge zekâsı (seçim, parametre, kombinasyon 2/3/5/7/10/15, ablasyon, karantina) | ✅ (önceki, korunan) | `egitim.py` (12 aile Optuna/random, kombinasyon, ablasyon), HL_015 karantina; ≥10 aile kuralı |
+| F-11 | Doğrulama: walk-forward, purge, embargo, blok bootstrap, Holm, kalibrasyon | ✅ | `ic_katlar` + `IST.blok_ci` + `IST.holm(m=8)` + ECE/Brier; dış blok `yeni_holdout=False` → VALIDATION_PENDING (gelecek test yapılmış gösterilmez) |
+| F-12 | HL / BTC / Scalping ayrı karar motorları | ✅ | `motor27.KararMotoru(grup)`: yalnız PAPER_APPROVED; LONG/SHORT maliyet sonrası EV; ısınma + portföy kapısı; emir açmaz. Mevcut HL kopyalama / BTC motorları değişmedi |
+| F-13 | Master AI yaşam döngüsü (graphlib + SQLite + River) | ✅ | `master.py` adım grafiğine `model_yarisi` eklendi; restart: kontrol noktası; otomatik terfi yok; manuel onay kapısı korunur |
+| F-14 | Paylaşımlı gösterge önbelleği / DuckDB | ✅ | `gosterge_onbellek.py` (DuckDB 2.0.1, yoksa SQLite); 27 ağır servis yok, tek süreç |
+| F-15 | HL ücretleri resmi kaynaktan tarihli yapılandırma | 🟡 | `veri/hl_ucret_2026-12-05.json` durum DOGRULANAMADI (kaynak erişilemedi); muhafazakâr temel taker %0,045 |
+| F-16 | Canlı L2 (`l2Book`) | ✅ kod / ⛔ canlı ölçüm | `scalp_takip`: BTC/ETH/SOL l2Book aboneliği, `l2_coz` doğrulama, ≤2 sn taze defter perp dolumuna → kayma VWAP ile ölçülür. Tarihsel L2 yok (E-3) |
+| F-17 | Android 27 motor kontrol merkezi | ✅ (CI) | `V80Motor27.kt`: Tanımlı / Eğitildi / Doğrulandı / Aktif ayrımı, durum, model, sürüm, son eğitim, isabet, ECE, net EV, azami düşüş, ısınma, engel, FIXTURE etiketi |
+| F-18 | PR #54 birleştirme çakışması | ✅ | REST: mergeable=true, mergeable_state=clean (taban `audit/nexora-8-final-verification`); main'e dokunulmadı |
+| F-19 | Kaynak ölçümü / izolasyon | ✅ | 27 profil FIXTURE hattı: 489,7 sn, azami RSS 588 MB, CPU 568,6 sn (izole venv, üretim sunucusu değil); artefakt 3,4 MB, önbellek 2,6 MB |
+
 ## C. Bugünkü durum
 
 - Yeni motor kurulu ve gölgede ölçer; **PAPER pozisyon açmaz**, çünkü karnede kanıtlı hücre yok (E-1…E-4). Bu tasarım gereğidir.
@@ -70,16 +97,22 @@ ve kalan engelleri ekler. Durum: ✅ kapandı · 🟡 kısmi (kod hazır, veri/o
 |---|---|---|
 | Sistem Python 3.13.18 (ML kütüphanesi yok) | Değişen modülleri içe aktaran 21 eski dosya + tüm `test_v8_*.py` (yeni `test_v8_scalp_perp.py` dahil) | **355 geçti, 8 atlandı, 0 başarısız** (atlananlar: ML kütüphanesi yok) |
 | İzole venv (4 kütüphane kurulu) | tüm `test_v8_*.py` | **143 geçti, 2 atlandı, 0 başarısız** (atlananlar: "kurulu değil" güvenli hata yolları) |
+| Sistem Python (27 motor görevi, 38dcc71) | `nexora.v8` / `havuz_ekran` / `v8_ajan` içe aktaran 12 dosya (yeni `test_v8_motor27.py` dahil) | **158 geçti, 10 atlandı, 0 başarısız** |
+| İzole venv (+ duckdb 2.0.1) | aynı 12 dosya | **166 geçti, 2 atlandı, 0 başarısız** |
+| Sistem Python | `scalp_takip` içe aktaran 3 dosya (canlı L2 testi dahil) | **77 geçti, 1 atlandı, 0 başarısız** |
 
 ## E. Kalan engeller
 
 | Kod | Engel | Tür | Giderme yolu |
 |---|---|---|---|
-| E-1 | HL hesap ücret kademesi doğrulanmadı (taker %0,045 varsayım) | veri | Sahip HL hesabındaki ücret kademesini belgelerse `UCRET_DOGRULANDI=True` |
+| E-1 | HL hesap ücret kademesi doğrulanmadı (taker %0,045 varsayım); resmi ücret sayfası bu oturumdan erişilemedi | veri / ağ | Sahip HL ücret kademesini belgelerse `UCRET_DOGRULANDI=True`; `veri/hl_ucret_<tarih>.json` güncellenir |
 | E-2 | HL API verisinin model eğitimi için kullanım hakkı hukuken doğrulanmadı | hukuk / veri | Şartların sahip/hukuk onayı → `VeriHakki(dogrulandi=True, dogrulayan=…)` |
 | E-3 | Lab'da tarihsel BBO / L2 defter yok → spread/kayma ölçülemez (vekil) | veri | Gölgede ölçülen işlemler biriktikçe DOĞRULANMIŞ kanıt mümkün |
 | E-4 | Yeni bağımsız test penceresi henüz yok (dondurmadan sonra yeterli süre geçmedi) | zaman | Strateji dondurulduktan sonraki ilk temiz takvim penceresi |
-| E-5 | Canlı gölge `l2Book` anlık görüntüsü almıyor; kayma şimdilik varsayım | teknik (kısmi) | Servise kotasyon başına defter görüntüsü (HL ağırlık sınırı paylaşımlı) |
-| E-6 | Android derlemesi bu ortamda yapılamadı (Android SDK yok) | ortam | SDK'lı makinede `./gradlew assembleDebug` |
+| E-5 | ~~Canlı gölge `l2Book` almıyor~~ → kod eklendi (F-16); canlı ölçüm sunucu yeniden başlatılıp gölge biriktikçe | teknik | sunucu sürümü güncellenince |
+| E-6 | Android SDK yerelde yok → derleme GitHub Actions `APK Derle` ile doğrulanır | ortam | CI sonucu teslim paketinde |
 | E-7 | 120/180/240 dk profiller canlıda 64 bar ısınma bekler (≈ 5–11 gün); tohumlama sınırlı | teknik | HL native aralık mumlarıyla tohumlama (180 = 3 × 1 sa) |
 | E-8 | Fiat BTC/USD hedefi, BTC perp ikinci kör blok (önceki matris) | veri | değişmedi |
+| E-9 | Dot ham arşivi (1.576.425 mum) erişilebilir değil; kullanım hakkı belgesi yok | veri / hukuk | Arşiv + hak belgesi veri klasörüne `V8_MANIFEST.json` `kullanim_hakki` ile konursa `python3 backend/v8_ajan.py --master --yaris --veri <klasör> --cikti <çıktı>` |
+| E-10 | Çıkış vekili HL / Binance / Coinbase uçlarını engelliyor | ortam | Ortam ağ izin listesi (kullanıcı onayı) — hak doğrulaması yine gerekli |
+| E-11 | Yeni bağımsız test penceresi yok → gerçek veriyle eğitilse bile VALIDATION_PENDING | zaman | dondurma sonrası temiz pencere |
