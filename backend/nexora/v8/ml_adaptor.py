@@ -59,13 +59,13 @@ class LightGBM:
                  force_col_wise=True, verbose=-1)
 
     def __init__(self, **k):
-        self.lgb = _gerekli(self.ad, "lightgbm"); self.param = dict(self.PARAM, **k)
+        _gerekli(self.ad, "lightgbm"); self.param = dict(self.PARAM, **k)   # modül nesnesi SAKLANMAZ (pickle güvenli)
 
     def fit(self, X, y):
         import numpy as np
         y = np.asarray(y).astype(int)
         if len(set(y.tolist())) < 2: raise ValueError("lightgbm: eğitimde tek sınıf var")
-        self.m = self.lgb.LGBMClassifier(**self.param).fit(np.asarray(X, float), y); return self
+        self.m = _gerekli(self.ad, "lightgbm").LGBMClassifier(**self.param).fit(np.asarray(X, float), y); return self
 
     def p(self, X):
         import numpy as np
@@ -73,7 +73,7 @@ class LightGBM:
 
     def artefakt(self):
         b = self.m.booster_; dump = b.model_to_string()
-        return dict(tur=self.ad, surum=self.lgb.__version__, param={k: v for k, v in self.param.items()}, agac=b.num_trees(),
+        return dict(tur=self.ad, surum=_gerekli(self.ad, "lightgbm").__version__, param={k: v for k, v in self.param.items()}, agac=b.num_trees(),
                     onem=[float(x) for x in b.feature_importance(importance_type="gain")], model_sha=_sha(dump))
 
 
@@ -85,13 +85,13 @@ class XGBoost:
                  eval_metric="logloss")
 
     def __init__(self, **k):
-        self.xgb = _gerekli(self.ad, "xgboost"); self.param = dict(self.PARAM, **k)
+        _gerekli(self.ad, "xgboost"); self.param = dict(self.PARAM, **k)     # modül nesnesi SAKLANMAZ
 
     def fit(self, X, y):
         import numpy as np
         y = np.asarray(y).astype(int)
         if len(set(y.tolist())) < 2: raise ValueError("xgboost: eğitimde tek sınıf var")
-        self.m = self.xgb.XGBClassifier(**self.param).fit(np.asarray(X, float), y); return self
+        self.m = _gerekli(self.ad, "xgboost").XGBClassifier(**self.param).fit(np.asarray(X, float), y); return self
 
     def p(self, X):
         import numpy as np
@@ -99,7 +99,7 @@ class XGBoost:
 
     def artefakt(self):
         b = self.m.get_booster(); dump = "\n".join(b.get_dump())
-        return dict(tur=self.ad, surum=self.xgb.__version__, param=dict(self.param), agac=len(b.get_dump()),
+        return dict(tur=self.ad, surum=_gerekli(self.ad, "xgboost").__version__, param=dict(self.param), agac=len(b.get_dump()),
                     onem={k: float(v) for k, v in b.get_score(importance_type="gain").items()}, model_sha=_sha(dump))
 
 
@@ -144,9 +144,8 @@ class River:
     ad = "river"
 
     def __init__(self, n=None, lr=0.05, l2=1e-3):
-        rv = _gerekli(self.ad, "river")
+        _gerekli(self.ad, "river")
         from river import linear_model, optim, preprocessing
-        self.rv = rv
         self.m = preprocessing.StandardScaler() | linear_model.LogisticRegression(optimizer=optim.SGD(lr), l2=l2)
         self.k = _OlgunKuyruk()
 
@@ -163,7 +162,7 @@ class River:
 
     def artefakt(self):
         lr = self.m["LogisticRegression"]
-        return dict(tur=self.ad, surum=self.rv.__version__, w={k: float(v) for k, v in lr.weights.items()},
+        return dict(tur=self.ad, surum=_gerekli(self.ad, "river").__version__, w={k: float(v) for k, v in lr.weights.items()},
                     b=float(lr.intercept), ogrenilen=self.k.say)
 
 
@@ -174,6 +173,80 @@ def cevrimici(n, tercih="river"):
 
 
 TOPLU = dict(lightgbm=LightGBM, xgboost=XGBoost)
+
+
+# ------------------------------------------------------------------------------------- güvenli kaydet / yükle (Kaggle kök neden)
+# Kök neden (Dot Kaggle research_runner: "TypeError: cannot pickle 'module' object"): eski adaptörler kütüphane MODÜLÜNÜ örnek
+# özniteliğinde tutuyordu (self.lgb / self.xgb / self.rv). Eğitilmiş adaptör pickle/joblib ile kaydedilince modül nesnesi
+# serileştirilemez. Düzeltme: (1) adaptörler modül tutmaz (kullanım anında içe aktarır); (2) kaydetme yerel biçimdedir
+# (LightGBM metin, XGBoost Booster JSON, River/sklearn yalnız modülsüz nesne pickle); (3) kaydetmeden önce nesne ağacında
+# modül / fonksiyon referansı aranır, varsa açık ModulNesnesi hatası (sessiz bozuk dosya yok); (4) yeniden yüklenen modelin
+# tahmini orijinalle karşılaştırılır.
+class ModulNesnesi(TypeError):
+    pass
+
+
+def modul_ara(nesne, yol="kok", _gor=None, derinlik=0):
+    """Nesne ağacında Python modül nesnesi yollarını döndürür (yalnız saf Python öznitelikleri; C uzantı iç durumu taranmaz)."""
+    import types
+    _gor = set() if _gor is None else _gor
+    if id(nesne) in _gor or derinlik > 8: return []
+    _gor.add(id(nesne))
+    if isinstance(nesne, types.ModuleType): return [yol]
+    out = []
+    if isinstance(nesne, dict): it = ((f"{yol}[{k!r}]", v) for k, v in nesne.items())
+    elif isinstance(nesne, (list, tuple, set, frozenset)): it = ((f"{yol}[{i}]", v) for i, v in enumerate(nesne))
+    elif hasattr(nesne, "__dict__") and not isinstance(nesne, type): it = ((f"{yol}.{k}", v) for k, v in vars(nesne).items())
+    else: return []
+    for y, v in it: out += modul_ara(v, y, _gor, derinlik + 1)
+    return out
+
+
+def _sha_dosya(yol):
+    h = hashlib.sha256()
+    with open(yol, "rb") as f:
+        for p in iter(lambda: f.read(1 << 20), b""): h.update(p)
+    return h.hexdigest()
+
+
+def kaydet(model, klasor, ad=None):
+    """Eğitilmiş adaptörü yerel biçimde yazar. Dönüş: dict(tur, dosyalar{ad: sha256}). Modül referansı varsa ModulNesnesi."""
+    import os, pickle
+    os.makedirs(klasor, exist_ok=True); ad = ad or getattr(model, "ad", type(model).__name__)
+    if isinstance(model, LightGBM):
+        yol = os.path.join(klasor, f"{ad}.lgb.txt"); model.m.booster_.save_model(yol); tur = "lightgbm"
+    elif isinstance(model, XGBoost):
+        yol = os.path.join(klasor, f"{ad}.xgb.json"); model.m.get_booster().save_model(yol); tur = "xgboost"
+    else:
+        bulunan = modul_ara(model)
+        if bulunan: raise ModulNesnesi(f"modelde Python modül nesnesi var, kaydedilmez: {bulunan[:5]}")
+        yol = os.path.join(klasor, f"{ad}.pkl"); tur = "pickle"
+        with open(yol, "wb") as f: pickle.dump(model, f, protocol=pickle.HIGHEST_PROTOCOL)
+    return dict(tur=tur, dosya=os.path.basename(yol), sha256=_sha_dosya(yol))
+
+
+def yukle(kayit, klasor):
+    """kaydet() kaydından tahmin işlevi p(X) döndürür (SHA-256 doğrulanır). pickle yalnız bu hattın KENDİ yazdığı dosya içindir."""
+    import os, pickle
+    import numpy as np
+    yol = os.path.join(klasor, kayit["dosya"])
+    if _sha_dosya(yol) != kayit["sha256"]: raise ValueError(f"{kayit['dosya']}: SHA-256 tutmuyor")
+    if kayit["tur"] == "lightgbm":
+        b = _gerekli("lightgbm", "lightgbm").Booster(model_file=yol); return lambda X: b.predict(np.asarray(X, float))
+    if kayit["tur"] == "xgboost":
+        xgb = _gerekli("xgboost", "xgboost"); b = xgb.Booster(); b.load_model(yol)
+        return lambda X: b.predict(xgb.DMatrix(np.asarray(X, float)))
+    with open(yol, "rb") as f: m = pickle.load(f)
+    if hasattr(m, "p") and not isinstance(m, (River, CevrimiciLojistik)): return lambda X: np.asarray(m.p(np.asarray(X, float)))
+    if hasattr(m, "p"): return lambda X: np.array([m.p(list(x)) for x in np.asarray(X, float)])
+    return lambda X: m.predict_proba(np.asarray(X, float))[:, 1]
+
+
+def esitlik(p0, p1, tol=1e-9):
+    """Tahmin eşitliği: dict(tamam, azami_fark)."""
+    import numpy as np
+    d = float(np.max(np.abs(np.asarray(p0, float) - np.asarray(p1, float)))) if len(p0) else 0.0
+    return dict(tamam=d <= tol, azami_fark=d)
 
 
 def toplu(ad, **k):

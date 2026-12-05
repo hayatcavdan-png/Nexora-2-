@@ -280,7 +280,7 @@ def kaydet_dogrula(m, ad, klasor, X_ornek, rejim_ornek):
         tamam=fark <= 1e-9, azami_fark=fark, n=int(len(p0))))
 
 
-def profil_yarisi(mumlar_1dk, prof, secim, klasor=None, butce=8, dis_oran=0.2, adaylar=ADAYLAR, onbellek=None):
+def profil_yarisi(mumlar_1dk, prof, secim, klasor=None, butce=8, dis_oran=0.2, adaylar=ADAYLAR, onbellek=None, havuz=False):
     """egitim.egit'in seçtiği göstergelerle (secim=[(kod,p)]) aynı bölme / etiketle yarış. Ağ yok."""
     b = E.utc_birlestir(mumlar_1dk, prof.mum_dk)
     if len(b) < 400: return dict(surum=YARIS_SURUM, durum="DATA_BLOCKED", neden=f"yetersiz tam UTC bar ({len(b)})")
@@ -293,8 +293,23 @@ def profil_yarisi(mumlar_1dk, prof, secim, klasor=None, butce=8, dis_oran=0.2, a
     gel = gel[gel >= isn["bar"]]; dis = dis[dis >= isn["bar"]]              # ısınma tamamlanmadan satır yok
     X = onbellek.X(a, prof.mum_dk, secim) if onbellek is not None else E._X(a, secim)   # paylaşımlı gösterge önbelleği
     y01 = (y > 0).astype(float)
+    havuz_bilgi = None
+    if havuz:                                    # 121 nedensel kart oyu → veri güdümlü aile (YALNIZ geliştirme satırları) → aile başına 1 özellik
+        from nexora.v8 import aile as AI, havuz_ozellik as HO
+        V, kodlar = HO.oy_matrisi(b)
+        harita = HO.aileler(V, kodlar, gel)
+        Xa, adlar = HO.aile_ozellikleri(V, kodlar, harita["harita"])
+        X = np.hstack([X, Xa]); ok, neden = AI.kabul(harita)
+        havuz_bilgi = dict(surum=HO.HAVUZ_SURUM, kart=len(kodlar), aile=harita["aile_sayisi"], meff=harita["meff"],
+                           capraz_en_buyuk_rho=harita["capraz_en_buyuk_rho"], aile_kabul=ok, neden=neden, harita=harita["harita"])
     out = yaris(X, y01, np.nan_to_num(ret), karar, etiket, gel, dis, prof, E.UCRET_PCT.get(prof.grup, 0.0), rejim_olcusu(a),
                 klasor=klasor, butce=butce, adaylar=adaylar)
+    if havuz_bilgi is not None:
+        out["havuz"] = havuz_bilgi
+        if not havuz_bilgi["aile_kabul"] and out.get("politika") == "model":     # ≥10 bağımsız aile + Meff şartı düşürülmez
+            out["politika"] = "islemsiz"; out["politika_neden"] = f"bağımsız aile şartı: {havuz_bilgi['neden']}"
+            out["secilen"] = None
+            if out.get("dis"): out["dis"].update(islem=0, net_ort=0.0, net_alt=0.0, net_ust=0.0, azami_dusus=0.0)
     out.update(isinma=isn, veri=dict(bar=int(len(b)), gelistirme=int(len(gel)), dis=int(len(dis)),
                                      t_ilk=int(a["t"][0]), t_son=int(a["t"][-1])))
     out.setdefault("durum", "TRAINED" if out.get("rapor_modeli") else "TRAINING_FAILED")
