@@ -2,7 +2,7 @@
 
 Dal: `scalp-kripton` (taban: `scalp-master`, PR #51) · Uygulama: 7.4.0 (versionCode 95) · Yalnızca Scalping grubu · PAPER (gerçek emir, borsa anahtarı ve gerçek para yok).
 
-**Durum:** bağımsız denetim bekliyor. `main` dalına birleştirilmedi; üretim sunucusuna dağıtılmadı. Solana, BTC, Hyperliquid kopya/DNA, üyelik ve güvenlik kodlarına dokunulmadı; veritabanı sıfırlanmadı, işlem geçmişi silinmedi.
+**Durum:** 05.12.2026'da sahibin onayıyla `main` dalına birleştirildi (#52). Üretim sunucusuna dağıtılmadı. Solana, BTC, Hyperliquid kopya/DNA, üyelik ve güvenlik kodlarına dokunulmadı; veritabanı sıfırlanmadı, işlem geçmişi silinmedi.
 
 Araştırma ayrıntısı: `arastirma_raporu.md` · laboratuvar sonuçları: `kripton_raporu.md` · bütün hücreler: `strateji_karneleri.md`.
 
