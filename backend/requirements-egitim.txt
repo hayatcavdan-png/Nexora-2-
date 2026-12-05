@@ -1,0 +1,4 @@
+# Madde 5 isteğe bağlı eğitim bağımlılıkları (YALNIZ araştırma ortamı; üretim requirements.txt değişmez).
+# Sınanan sürümler; kurulu olmaları eğitim/performans kanıtı değildir.
+optuna==5.1.0
+lightgbm==4.7.0
