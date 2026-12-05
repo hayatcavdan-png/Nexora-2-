@@ -1,0 +1,23 @@
+# NEXORA AI laboratuvarı (yalnız çevrimdışı eğitim ortamı). ÜRETİM SUNUCUSUNA KURULMAZ.
+# Üretim yalnız requirements.txt kullanır; eğitilen modeller JSON olarak dışa aktarılır ve saf Python'la değerlendirilir.
+# Seçim gerekçesi ve ölçümler: docs/ai/FREE_TOOLS_AUDIT.md. Sürümler sabittir (Python 3.13 ile sınandı, 05.12.2026).
+numpy==2.5.3
+pandas==3.0.5
+scipy==1.18.1
+scikit-learn==1.9.1
+lightgbm==4.7.0
+optuna==5.1.0
+# dolaylı bağımlılıklar
+joblib==1.6.0
+threadpoolctl==3.8.0
+SQLAlchemy==2.1.10
+alembic==1.20.1
+Mako==1.4.3
+MarkupSafe==3.0.3
+colorlog==6.12.0
+tqdm==4.70.1
+PyYAML==6.0.3
+packaging==26.3
+typing_extensions==4.16.0
+python-dateutil==2.9.0.post0
+six==1.17.0
