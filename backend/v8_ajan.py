@@ -4,6 +4,9 @@ Adımlar: profiller (27 profil durumu) → sözleşmeler → tarih defteri (kapa
 → kartlar (ölçülmüş ısınma) → rapor. Kesilirse aynı komut kaldığı adımdan devam eder (kontrol noktası: <cikti>/ajan.db).
 
 Kullanım: python3 v8_ajan.py --cikti /tmp/v8 [--veri lab_klasoru] [--karne nexora/veri/havuz_karne.json]
+Master AI (madde 6): NEXORA_RUNTIME=dev python3 v8_ajan.py --cikti /tmp/v8 --usta [--profil HL_015 | (hepsi)] [--fixture]
+  profil başına veri → özellik → optimizasyon → eğitim → denetim → gölge → risk (nexora.v8.usta); veri yalnız <cikti>/gelen/ dosya
+  sözleşmesiyle; durum <cikti>/giden/<profil>.json. PAPER izni vermez, terfi etmez.
 """
 import argparse, json, os, sys
 
@@ -34,8 +37,19 @@ def adimlar(arg):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("--cikti", required=True); ap.add_argument("--veri"); ap.add_argument("--karne")
+    ap.add_argument("--usta", action="store_true"); ap.add_argument("--profil"); ap.add_argument("--fixture", action="store_true")
+    ap.add_argument("--deneme", type=int, default=10)
     arg = ap.parse_args(argv)
     os.makedirs(arg.cikti, exist_ok=True)
+    if arg.usta:
+        if os.getenv("NEXORA_RUNTIME") not in ("dev", "test"):
+            print("Master AI eğitim hattı yalnız araştırma ortamında: NEXORA_RUNTIME=dev|test"); return 2
+        import v8_egitim as EG
+        from nexora.v8 import usta
+        pr = [EG.profil_bul(arg.profil)] if arg.profil else EG.tum_profiller()
+        s = usta.calistir(arg.cikti, pr, butce=dict(deneme=arg.deneme), fixture=arg.fixture)
+        print(json.dumps({k: dict(hata=v["hata"], atlandi=v["atlandi"]) for k, v in s.items()}, ensure_ascii=False))
+        return 0
     from nexora.v8.ajan import Ajan
     s = Ajan(os.path.join(arg.cikti, "ajan.db"), "v8_denetim").calistir(adimlar(arg), dict(_girdi=[arg.veri, arg.karne]))
     print(json.dumps(s, ensure_ascii=False))
