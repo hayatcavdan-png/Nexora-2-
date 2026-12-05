@@ -521,6 +521,7 @@ fun BaglanKarti(url: String, key: String, hata: String, kaydet: (String, String)
         Text("Bakiye, bot ve işlemler sunucudan gelir. Telefonda Tailscale açık olmalı.", color = Nx.Soluk, fontSize = 13.sp)
         OutlinedTextField(u, { u = it }, label = { Text("Sunucu adresi") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp))
+        baglantiGuvenligi(u).let { (m, ok) -> Text(m, color = if (ok) Nx.Soluk else Nx.Kirmizi, fontSize = 11.sp) }
         OutlinedTextField(k, { k = it }, label = { Text("API anahtarı") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
         Button({ kaydet(u.trim(), k.trim()) }, enabled = u.isNotBlank(), colors = NxButonRenk(),

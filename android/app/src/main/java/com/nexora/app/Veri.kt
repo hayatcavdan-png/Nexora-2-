@@ -302,3 +302,16 @@ class Veri {
         eksikUclar = eksik
     }
 }
+
+
+/** Madde 8: bağlantı güvenliği (salt bilgi; bağlantıyı engellemez). https → TLS; Tailscale CGNAT (100.64/10) → WireGuard
+ *  tünelinde şifreli; yerel döngü → cihaz içi; diğer http → ŞİFRESİZ (API anahtarı ve oturum açık metin gider). */
+fun baglantiGuvenligi(url: String): Pair<String, Boolean> {
+    val u = url.trim().lowercase()
+    if (u.startsWith("https://")) return "TLS (https)" to true
+    val host = u.removePrefix("http://").substringBefore("/").substringBefore(":")
+    if (host == "127.0.0.1" || host == "localhost") return "Cihaz içi (yerel döngü)" to true
+    val p = host.split(".").mapNotNull { it.toIntOrNull() }
+    if (p.size == 4 && p[0] == 100 && p[1] in 64..127) return "Tailscale tüneli (WireGuard şifreli)" to true
+    return "ŞİFRESİZ http: anahtar ve oturum açık metin gider — https ya da Tailscale kullanın" to false
+}

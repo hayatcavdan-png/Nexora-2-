@@ -1,6 +1,6 @@
 """8.0 İndikatör Havuzu ekranı (/havuz, yalnız kurucu). Karne (havuz_lab.py) + canlı gölge ölçümleri. Örnek veri YOK:
 karne ya da ölçüm yoksa ilgili alan boş döner ve uygulama "—" / "Veri alınamadı" gösterir."""
-import os, sqlite3, time
+import json, os, sqlite3, time
 
 from nexora import gosterge_havuzu as GH, havuz_golge as HG
 from nexora.gosterge_havuzu import GOSTERGE_AD
@@ -58,11 +58,56 @@ def v8_ozet(karne):
                     profiller=[{k: x[k] for k in ("id", "grup", "grup_ad", "mum_dk", "tahmin_ufku_dk", "karar_sikligi_dk", "vade_dk",
                                                   "hizalama", "durum", "neden", "pilot", "aday")} |
                                dict(sozlesme_esit=x["urun"]["esit"], eski_model=(x["eski_model"] or {}).get("durum"),
-                                    bagimsiz_aile=(x["eski_model"] or {}).get("bagimsiz_aile")) for x in p["profiller"]],
+                                    bagimsiz_aile=(x["eski_model"] or {}).get("bagimsiz_aile")) | profil_baglari(x["id"])
+                               for x in p["profiller"]],
+                    portfoy=portfoy_ozet(),
                     sozlesmeler={k: dict(kod=v.kod, durum=v.durum()[0], neden=v.durum()[1], hash=v.hash()) for k, v in SOZ.HEPSI.items()},
                     kurallar=p["kural"], karne_formul=(karne or {}).get("formul_surum", "8.0.1"), otomatik_paper=False)
     except Exception as e:                                       # pragma: no cover — ekran hiçbir koşulda düşmesin
         return dict(var=False, hata=f"{type(e).__name__}: {str(e)[:120]}")
+
+
+VERI_KLASORU = os.path.join(os.path.dirname(os.path.abspath(__file__)), "veri")
+
+
+def _json(yol):
+    try:
+        with open(yol, encoding="utf-8") as f: return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def profil_baglari(pid, egitim_dir=None, usta_dir=None):
+    """Profil kartı bağları (SALT OKUNUR): son eğitim artefaktı (v8_egitim CLI), Master AI iş durumu (v8_ajan --usta giden/) ve
+    risk / model durumu. Dosya yoksa alan None — uygulama durum üretmez; PAPER izni her zaman False."""
+    e = _json(os.path.join(egitim_dir or os.getenv("NEXORA_V8_EGITIM_DIR") or os.path.join(VERI_KLASORU, "v8_egitim"), f"{pid}.json"))
+    u = _json(os.path.join(usta_dir or os.getenv("NEXORA_V8_USTA_DIR") or os.path.join(VERI_KLASORU, "v8_usta"), "giden", f"{pid}.json"))
+    egitim = None if not e else dict(
+        kanit_turu=e.get("kanit_turu"), model=(e.get("model") or {}).get("tur"), model_hash=e.get("model_hash"),
+        gosterge=len(e.get("gostergeler") or []), aile=len(e.get("aileler") or []), parametre=e.get("parametre"),
+        holdout_dlog=(e.get("holdout") or {}).get("dlog"), holdout_ev=(e.get("holdout") or {}).get("ev"),
+        motor=(e.get("arama") or {}).get("motor"), deneme=(e.get("arama") or {}).get("deneme"),
+        aktivasyon=bool((e.get("aktivasyon") or {}).get("izin")), aktivasyon_neden=((e.get("aktivasyon") or {}).get("neden") or [])[:3])
+    ad = (u or {}).get("adimlar") or {}
+    ajan = None if not u else dict(ozet=u.get("ozet"), hata=u.get("hata") or {}, denetim=(ad.get("denetim") or {}).get("karar"),
+                                   golge_etiket=(ad.get("golge") or {}).get("olgun_etiket_bu_model"),
+                                   sampiyon=(ad.get("risk") or {}).get("sampiyon"))
+    return dict(egitim=egitim, ajan=ajan, risk=dict(paper_izni=False, otomatik_terfi=False,
+                                                    neden="yeni PAPER aktivasyonu ayrı manuel onay + bağımsız kanıt ister"))
+
+
+def portfoy_ozet(yol=None):
+    """Ortak v8 portföyü (salt okunur; dosya yoksa oluşturulmaz)."""
+    from nexora.v8 import portfoy as PF
+    yol = yol or os.getenv("NEXORA_V8_PORTFOY") or PF.VARSAYILAN_YOL
+    if not os.path.exists(yol): return dict(var=False, kill=None, acik=0)
+    k = sqlite3.connect(f"file:{yol}?mode=ro", uri=True)
+    try:
+        acik = k.execute("SELECT grup, COUNT(*), COALESCE(SUM(tutar),0) FROM v8p_poz WHERE durum='acik' GROUP BY grup").fetchall()
+        kill = (k.execute("SELECT v FROM v8p_ayar WHERE k='kill'").fetchone() or [None])[0]
+    finally:
+        k.close()
+    return dict(var=True, kill=kill == "1", acik=sum(r[1] for r in acik), gruplar={r[0]: dict(acik=r[1], risk=round(r[2], 4)) for r in acik})
 
 
 def ekran(now=None, karne=None, havuz_db=None, scalp_db=None):

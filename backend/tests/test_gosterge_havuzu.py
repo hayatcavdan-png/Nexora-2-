@@ -310,7 +310,17 @@ class SunucuUcu(unittest.TestCase):
     def test_havuz_yalniz_kurucuya(self):
         d = tempfile.mkdtemp()
         env = mock.patch.dict(os.environ, dict(NEXORA_API_KEY="k", NEXORA_DB=os.path.join(d, "p.db"), UYELIK_DB=os.path.join(d, "u.db"),
-                                               HAVUZ_DB=os.path.join(d, "h.db"), SCALP_MASTER_DB=os.path.join(d, "s.db")))
+                                               HAVUZ_DB=os.path.join(d, "h.db"), SCALP_MASTER_DB=os.path.join(d, "s.db"),
+                                               NEXORA_V8_EGITIM_DIR=os.path.join(d, "eg"), NEXORA_V8_USTA_DIR=os.path.join(d, "us"),
+                                               NEXORA_V8_PORTFOY=os.path.join(d, "pf.db")))
+        os.makedirs(os.path.join(d, "eg")); os.makedirs(os.path.join(d, "us", "giden"))
+        with open(os.path.join(d, "eg", "HL_015.json"), "w") as f:
+            json.dump(dict(kanit_turu="fixture", model=dict(tur="lojistik"), model_hash="m1", gostergeler=["rsi", "adx"],
+                           aileler=["momentum", "trend_guc"], parametre={"rsi": [14]}, holdout=dict(dlog=-0.01, ev=-0.2),
+                           arama=dict(motor="yerel", deneme=3), aktivasyon=dict(izin=False, neden=["bağımsız aile 2 < 10"])), f)
+        with open(os.path.join(d, "us", "giden", "HL_015.json"), "w") as f:
+            json.dump(dict(ozet=dict(tamam=7), hata={}, adimlar=dict(denetim=dict(karar="arastirma"), golge=dict(olgun_etiket_bu_model=0),
+                                                                    risk=dict(sampiyon=None))), f)
         env.start(); dizin = mock.patch("nexora.hesap.DIZIN", os.path.join(d, "hesap")); dizin.start()
         hdb = mock.patch.object(HG, "DB", os.path.join(d, "h.db")); hdb.start()
         try:
@@ -331,6 +341,14 @@ class SunucuUcu(unittest.TestCase):
                 self.assertEqual(c, 200); self.assertEqual(x["en_az_gosterge"], 10); self.assertEqual(x["mod"], "PAPER")
                 self.assertFalse(x["canli"]["servis_var"]); self.assertIsNone(x["canli"]["scalping"])
                 self.assertFalse(os.path.exists(os.path.join(d, "h.db")))      # ekran okuması gölge veritabanı yaratmaz
+                v8 = x["v8"]; ps = {p["id"]: p for p in v8["profiller"]}
+                self.assertEqual(len(ps), 27)
+                self.assertEqual(ps["HL_015"]["egitim"]["model_hash"], "m1"); self.assertFalse(ps["HL_015"]["egitim"]["aktivasyon"])
+                self.assertEqual(ps["HL_015"]["ajan"]["denetim"], "arastirma")
+                self.assertIsNone(ps["BTC_240"]["egitim"]); self.assertIsNone(ps["BTC_240"]["ajan"])     # dosya yok → uydurma yok
+                self.assertTrue(all(p["risk"]["paper_izni"] is False for p in ps.values()))
+                self.assertEqual(v8["portfoy"], dict(var=False, kill=None, acik=0))
+                self.assertFalse(os.path.exists(os.path.join(d, "pf.db")))     # ekran okuması portföy dosyası yaratmaz
                 tok = call("/uye/kayit", {"eposta": "hv@x.co", "parola": "parola-123"})[1]["oturum"]
                 self.assertEqual(call("/havuz", **{"X-Oturum": tok})[0], 403)
                 self.assertEqual(call("/havuz")[0], 401)

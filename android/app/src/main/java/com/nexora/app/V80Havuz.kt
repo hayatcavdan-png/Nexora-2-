@@ -115,6 +115,19 @@ fun LazyListScope.indikatorHavuzu(d: UcDurum, grup: String? = null, tumHavuz: ((
 
 private fun grupUygulamaKodu(kod: String): String = when (kod) { "scalping" -> "scalp"; else -> kod }
 
+/** Profil bağları (sunucu havuz_ekran.profil_baglari): eğitim artefaktı, parametre, model, Master AI işi, risk. Yoksa "—". */
+internal fun profilBagMetni(p: JSONObject): String {
+    val e = p.optJSONObject("egitim"); val a = p.optJSONObject("ajan"); val r = p.optJSONObject("risk")
+    val egitim = if (e == null) "Eğitim —" else
+        "Eğitim ${e.str("model").ifEmpty { "—" }} · ${e.tam("gosterge") ?: 0} gösterge/${e.tam("aile") ?: 0} aile · " +
+        "param ${e.optJSONObject("parametre")?.length() ?: 0} · holdout Δ ${yzIsaret(e.dbl("holdout_dlog"))} · ${e.str("kanit_turu")}" +
+        (if (e.str("model_hash").isNotEmpty()) " · #${e.str("model_hash").take(8)}" else "")
+    val ajan = if (a == null) "Ajan —" else "Ajan ${a.str("denetim").ifEmpty { "—" }} · etiket ${a.tam("golge_etiket") ?: 0}" +
+        (if ((a.optJSONObject("hata")?.length() ?: 0) > 0) " · hata" else "")
+    val risk = if (r?.optBoolean("paper_izni") == true) "PAPER izinli" else "PAPER kapalı"
+    return "$egitim · $ajan · $risk"
+}
+
 /** 8.0.2: 27 uzman profil (HL / BTC / Scalping × 1–240 dk). Durum sunucudan gelir; uygulama durum üretmez ve yükseltmez. */
 @Composable
 private fun ProfilKarti(v8: JSONObject, grup: String?) {
@@ -135,7 +148,13 @@ private fun ProfilKarti(v8: JSONObject, grup: String?) {
                 HavuzEtiket(profilKisa(p.str("durum")), profilRengi(p.str("durum")), dolu = p.str("durum") == "APPROVED")
                 Text(p.str("neden").ifEmpty { "—" }, color = Nx.Soluk, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                      modifier = Modifier.width(360.dp))
+                Text(profilBagMetni(p), color = Nx.Metin, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                     modifier = Modifier.width(420.dp))
             }
+        }
+        v8.optJSONObject("portfoy")?.let { pf ->
+            Text(if (pf.optBoolean("var")) "Ortak v8 portföy: ${pf.tam("acik") ?: 0} açık · kill switch ${if (pf.optBoolean("kill")) "AÇIK" else "kapalı"}"
+                 else "Ortak v8 portföy: henüz giriş yok", color = if (pf.optBoolean("kill")) Nx.Kirmizi else Nx.Soluk, fontSize = 11.sp)
         }
         Text("Karne formülü ${v8.str("karne_formul").ifEmpty { "—" }} · uygulama: $imza", color = imzaRenk, fontSize = 11.sp)
     }
