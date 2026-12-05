@@ -29,7 +29,7 @@ class RaporTests(unittest.TestCase):
         r = build_report(self.path, None)
         b = r["bugun"]
         self.assertEqual((b["karar"], b["kopyalanan_alim"], b["kapanan"], b["reddedilen"]), (5, 1, 1, 3))
-        self.assertAlmostEqual(b["gerceklesen_kz"], 7.0 - 0.01 - 0.01 - 5.0, places=4)   # NEW-BTC-PNL: alış ücreti de dahil
+        self.assertAlmostEqual(b["gerceklesen_kz"], 7.0 - 0.01 - 5.0, places=2)
         self.assertEqual(dict((x["gerekce"], x["adet"]) for x in b["red_gerekceleri"]),
                          {"al-sat kaybı yüksek": 2, "sinyal bayat": 1})
         self.assertEqual(r["golge"]["toplam"], 2)

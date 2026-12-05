@@ -192,8 +192,8 @@ class Paper:
         if "alis_ucreti" not in {r[1] for r in self.db.execute("PRAGMA table_info(positions)")}:
             # NEW-BTC-PNL (ileriye dönük): yeni açılan pozisyonun alış ücreti tutulur; eski pozisyonda NULL (geçmiş yazılmaz)
             self.db.execute("ALTER TABLE positions ADD COLUMN alis_ucreti REAL")
-        if "pnl_ucret_dahil" not in {r[1] for r in self.db.execute("PRAGMA table_info(trades)")}:
-            self.db.execute("ALTER TABLE trades ADD COLUMN pnl_ucret_dahil INTEGER")     # NULL: eski kural (alış ücreti hariç)
+        if "pnl_ucretli" not in {r[1] for r in self.db.execute("PRAGMA table_info(trades)")}:
+            self.db.execute("ALTER TABLE trades ADD COLUMN pnl_ucretli REAL")   # NULL: eski satır (alış ücreti atıfla hesaplanır)
         izc = {r[1] for r in self.db.execute("PRAGMA table_info(pos_iz)")}
         if "event_id" not in izc:
             self.db.execute("ALTER TABLE pos_iz ADD COLUMN event_id TEXT")
@@ -572,7 +572,7 @@ class Paper:
             fee = CFG["net_fee_usd"]
             net = proceeds_usd - fee
             alis_u = pos["alis_ucreti"] if "alis_ucreti" in pos.keys() else None
-            pnl = net - pos["cost"] - (alis_u or 0.0)      # NEW-BTC-PNL: alış ücreti dahil (nakitle tutarlı); eski pozisyonda NULL → eski kural
+            pnl = net - pos["cost"]                        # kayıtlı tanım DEĞİŞMEZ (tüketiciler alış ücretini ayrıca düşer: denetim kimliği)
             price = proceeds_usd / pos["qty"] if pos["qty"] else 0
             self._set("cash", self.cash() + net)
             iz = self._iz(token, pos)
@@ -584,8 +584,8 @@ class Paper:
             self.db.execute("""UPDATE pos_iz SET status='closed', closed_ts=?, pnl=?, min_pct=MIN(COALESCE(min_pct, ?), ?),
                 max_pct=MAX(COALESCE(max_pct, ?), ?) WHERE id=?""", (time.time(), pnl, pct, pct, pct, pct, iz))
             out = self._log(event_id, wallet, token, "sell", pos["qty"], price, fee, pnl, "KOPYALANDI", note)
-            if alis_u is not None:                         # tüketiciler için işaret: bu satırın pnl'i alış ücretini içerir
-                self.db.execute("UPDATE trades SET pnl_ucret_dahil=1 WHERE event_id=?", (event_id,)); self.db.commit()
+            if alis_u is not None:                         # NEW-BTC-PNL: ücret dahil K/Z ayrı sütunda (ileriye dönük; geçmiş yazılmaz)
+                self.db.execute("UPDATE trades SET pnl_ucretli=? WHERE event_id=?", (pnl - alis_u, event_id)); self.db.commit()
             return out
 
     def mark_price(self, token, price):

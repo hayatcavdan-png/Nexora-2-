@@ -16,9 +16,10 @@ class Atif(unittest.TestCase):
         kayit = [tuple(r) for r in p.db.execute("SELECT event_id, pnl FROM trades ORDER BY id")]
         satir, nakit = B.oku(yol)
         a = B.atif(satir, p.start_cash, nakit)
-        self.assertAlmostEqual(a["kayitli_pnl"], 22.0 - 2 * fee - 20.0)        # kapanış: yeni kayıt alış ücretini içerir
-        self.assertAlmostEqual(a["ucret_dahil_pnl"], 22.0 - 2 * fee - 20.0)    # çift düşme yok
-        self.assertAlmostEqual(a["alis_ucreti_farki"], 0.0)
+        self.assertAlmostEqual(a["kayitli_pnl"], 22.0 - fee - 20.0)            # kayıtlı tanım değişmedi (denetim kimliği)
+        self.assertAlmostEqual(a["ucret_dahil_pnl"], 22.0 - 2 * fee - 20.0)    # kaynak: trades.pnl_ucretli (yeni sütun)
+        self.assertAlmostEqual(a["alis_ucreti_farki"], fee)
+        self.assertAlmostEqual(p.db.execute("SELECT pnl_ucretli FROM trades WHERE event_id='s1'").fetchone()[0], 22.0 - 2 * fee - 20.0)
         self.assertTrue(a["mutabik"], a)
         self.assertAlmostEqual(a["acik_maliyet"], 10.0); self.assertAlmostEqual(a["acik_alis_ucreti"], fee)
         self.assertEqual(kayit, [tuple(r) for r in p.db.execute("SELECT event_id, pnl FROM trades ORDER BY id")])
@@ -31,7 +32,7 @@ class Atif(unittest.TestCase):
         p.record_buy("b1", "w", "BTC", 20.0, 2_000_000, 8)
         p.db.execute("UPDATE positions SET alis_ucreti=NULL"); p.db.commit()     # eski şema satırını taklit
         p.record_sell("s1", "w", "BTC", 22.0)
-        r = p.db.execute("SELECT pnl, pnl_ucret_dahil FROM trades WHERE event_id='s1'").fetchone()
+        r = p.db.execute("SELECT pnl, pnl_ucretli FROM trades WHERE event_id='s1'").fetchone()
         self.assertAlmostEqual(r[0], 22.0 - fee - 20.0); self.assertIsNone(r[1])
         satir, nakit = B.oku(yol); a = B.atif(satir, p.start_cash, nakit)
         self.assertAlmostEqual(a["ucret_dahil_pnl"], 22.0 - 2 * fee - 20.0); self.assertTrue(a["mutabik"], a)
