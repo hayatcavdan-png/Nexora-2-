@@ -16,6 +16,7 @@ from collections import deque
 
 from nexora import hl, scalp, scalp_master as M, scalp_robot
 from nexora.scalp_motor import CoinMotor
+from nexora.v8 import durum as DUR
 from nexora.scalp_mum import DakikaMum
 from nexora.scalp_strateji import TF_SN
 from nexora.ws_client import WSClient, WSClosed
@@ -33,6 +34,8 @@ BAYAT_KARAR_SN = 12               # karar anından bu kadar sonra işlenen mumla
 BBO_BAYAT_SN = 15
 SAAT_ILERI_SN = 2.0                # borsa zaman damgası yerel saatten en çok bu kadar ileride olabilir (M.SAAT_SAPMA_SN)
 SESSIZ_WS_SN = 20
+V8_CHECKPOINT_SN = 300            # v2 gösterge durumu (madde 1) bu aralıkla diske; üretim veritabanına değil
+V8_DURUM_KLASORU = os.getenv("NEXORA_V8_DURUM") or None   # None → nexora/veri/v8_durum
 
 
 def kotasyon_reddi(bp, ap, bs, as_, ts, alinma, son_ts=None):
@@ -81,7 +84,7 @@ class Servis:
         self.red = {}                                       # kotasyon red sayaçları (ters/bozuk/bayat/gelecek/sirasiz)
         self.eski = scalp.Scalp(eski_db) if eski_db is not None else None
         self.robot = scalp_robot.Robot(eski_db) if eski_db is not None else None
-        self._son = dict(nabiz=0.0, likidite=0.0, saatlik=saat(), ping=0.0, gosterge=0.0)
+        self._son = dict(nabiz=0.0, likidite=0.0, saatlik=saat(), ping=0.0, gosterge=0.0, v8_cp=saat())
         self.arsiv_bitti = self.eski is None
 
     # ------------------------------------------------------------ likidite süzgeci
@@ -114,6 +117,7 @@ class Servis:
         bas = son_dk - (TOHUM_DK - 1) * 60
         if c.motor.son_t is None or c.motor.son_t < bas - 60:
             c.motor = CoinMotor(c.ad, c.motor.modeller, c.motor.kombolar, c.motor.havuz)
+            self._v8_yukle(c)
             eski = [m for m in self._onbellek(c.ad) if bas <= m[0] <= son_dk]
             # önbellek kesintisizse onu kullan
             if eski and eski[0][0] == bas and all(b[0] - a[0] == 60 for a, b in zip(eski, eski[1:])):
@@ -248,6 +252,7 @@ class Servis:
         self._arsiv(now)
         self.dolgu(now)
         if now - self._son["gosterge"] >= 60: self._gosterge_yaz(now); self._son["gosterge"] = now
+        if now - self._son["v8_cp"] >= V8_CHECKPOINT_SN: self._v8_kaydet(); self._son["v8_cp"] = now
         if now - self._son["nabiz"] >= NABIZ_SN:
             self.m.nabiz(now, dict(ws_ok=now - self.son_mesaj < SESSIZ_WS_SN, saat_ok=self.saat_ok(),
                                    gecikme_ms=round(1000 * sorted(self.gecikme)[len(self.gecikme) // 2]) if self.gecikme else None,
@@ -258,6 +263,26 @@ class Servis:
         if now - self._son["saatlik"] >= SAATLIK_SN:
             degisen = self.m.saatlik(now); self._son["saatlik"] = now
             if degisen: print(f"saatlik değerlendirme: {degisen}", flush=True)
+
+    def _v8_yukle(self, c):
+        """Madde 1: soğuk motor checkpoint'i bekler; sıradaki tf-mumu kesintisizse devralır (değilse soğuk + yakınsama kapısı)."""
+        if not c.motor.gos2: return
+        surum = next(iter(c.motor.gos2.values())).surum
+        try:
+            kayit, red = DUR.oku(DUR.yol(c.ad, V8_DURUM_KLASORU), surum)
+        except Exception as e:                                  # bozuk checkpoint motoru durdurmaz: soğuk başlangıç
+            print(f"{c.ad} v8 checkpoint okunamadı: {type(e).__name__}", flush=True); return
+        if red: print(f"{c.ad} v8 checkpoint reddi: {red}", flush=True)
+        c.motor.v8_durum_yukle(kayit)
+
+    def _v8_kaydet(self):
+        for c in self.coin.values():
+            d = c.motor.v8_durum() if c.hazir else {}
+            if not d: continue
+            try:
+                DUR.kaydet(DUR.yol(c.ad, V8_DURUM_KLASORU), d)
+            except OSError as e:
+                print(f"{c.ad} v8 checkpoint yazılamadı: {type(e).__name__}", flush=True)
 
     def _gosterge_yaz(self, now):
         out = {}

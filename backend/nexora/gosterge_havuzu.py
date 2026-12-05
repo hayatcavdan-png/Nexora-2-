@@ -27,6 +27,7 @@ from nexora.scalp_gosterge import AILELER as _AILELER_73, GOSTERGELER
 
 EN_AZ_GOSTERGE = 10
 EN_AZ_KUME = 3                       # v2 kuralı: en az bu kadar küme (bağımsız bilgi grubu) dolu olmalı
+EN_AZ_AILE = 10                      # v2 kuralı: okunan model girdileri en az bu kadar BAĞIMSIZ bilgi ailesinden gelmeli (dolu küme ≠ aile)
 HAVUZ_BOYU = 100
 AILELER = {**_AILELER_73, **EK_AILELER}
 _KRIPTON = {k for k, *_ in GOSTERGELER[30:]}
@@ -35,6 +36,7 @@ ADAYLAR = tuple((k, ad, aile, veri, canli, "Kripton Gezegeni (7.4)" if k in _KRI
                 for k, ad, aile, veri, canli in GOSTERGELER) + \
           tuple((k, ad, aile, veri, False, f"Standart gösterge (8.0.1) · {kaynak}") for k, ad, aile, veri, kaynak, _ in EK_GOSTERGELER)
 GOSTERGE_AD = {k: ad for k, ad, *_ in ADAYLAR}
+AILE = {k: aile for k, _, aile, *_ in ADAYLAR}
 KARNE_YOLU = os.path.join(os.path.dirname(os.path.abspath(__file__)), "veri", "havuz_karne.json")
 
 
@@ -215,6 +217,33 @@ class HavuzModeli:
                 out.append(sum(xs) / len(xs) if xs else 0.0)
         return out
 
+    def v2_kapi(self, girdi, dolu, kume_n, n_mum, aile_kapisi=True, sn=None):
+        """v2 ABSTAIN kuralı (canlı ve laboratuvar aynı): (1) model girdisi ≥ EN_AZ_GOSTERGE, (2) dolu küme ≥ min(küme, 3),
+        (3) okunan girdiler ≥ EN_AZ_AILE bağımsız aileden (dolu küme sayısı aile sayısı DEĞİLDİR), (4) restart/boşluk sonrası
+        bütün model üyeleri ölçülmüş yakınsama mum sayısına ulaşmış. Dönüş: red nedeni ya da None."""
+        from nexora.v8 import durum as DUR
+        if len(girdi) < EN_AZ_GOSTERGE: return f"model girdisi {len(girdi)} < {EN_AZ_GOSTERGE}"
+        if dolu < min(kume_n, EN_AZ_KUME): return f"dolu küme {dolu} < {min(kume_n, EN_AZ_KUME)}"
+        aile = len({AILE.get(k) for k in girdi})
+        if aile_kapisi and aile < EN_AZ_AILE: return f"bağımsız aile {aile} < {EN_AZ_AILE}"
+        yk = DUR.yakinsamamis(self.uyeler, n_mum, sn)
+        if yk: return f"yakınsamamış üye: {', '.join(yk[:3])} (n={n_mum})"
+        return None
+
+    def gosterge_katki(self, v, en_cok=12):
+        """AUDIT-08: işlem başına gösterge katkısı (logit birimi). v2 küme oyu = verisi olan üyelerin ortalaması olduğundan
+        üye k'nın katkısı w_küme · oy_k / okunan_üye_sayısı; toplamları + sabit = logit (tam ayrışım, yaklaşık değil)."""
+        out = []
+        for w, uy in zip(self.w, self.kumeler):
+            xs = [k for k in uy if v.get(k) is not None]
+            out.extend((k, w * v[k] / len(xs)) for k in xs)
+        out.sort(key=lambda z: -abs(z[1]))
+        return [dict(gosterge=k, katki=round(c, 5)) for k, c in out[:en_cok] if c]
+
+    @property
+    def uyeler(self):
+        return {k for uy in self.kumeler for k in uy}
+
     def olasilik(self, v):
         x = self.kume_oylari(v)
         return _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x) if xi is not None))
@@ -222,15 +251,21 @@ class HavuzModeli:
     def karar(self, g):
         """Dönüş: None (havuzdaki göstergelerden 10'dan azı okunduysa) ya da dict(yon, p, okunan, kumeler, kullanilan).
         yon 0 = eşik geçilmedi."""
-        v = oylar(g)
+        return self.karar_oylar(oylar(g), g.get("n"), g.get("sn"))
+
+    def karar_oylar(self, v, n_mum=None, sn=None, aile_kapisi=True):
+        """karar'ın oy sözlüğünden çalışan çekirdeği (laboratuvar paritesi bunu kullanır: aynı serileştirilmiş artefakt).
+        aile_kapisi=False YALNIZ laboratuvarın araştırma paritesi içindir; canlı `karar` her zaman aile kapısını uygular."""
+        self.son_red = None
         okunan = [k for k, x in v.items() if x is not None and (self.havuz is None or k in self.havuz)]
-        if len(okunan) < EN_AZ_GOSTERGE: return None
+        if len(okunan) < EN_AZ_GOSTERGE: self.son_red = "okunan < 10"; return None
         uye = {k for uy in self.kumeler for k in uy}
         girdi = [k for k in okunan if k in uye]                    # P1-COVERAGE: modele GERÇEKTEN giren, verisi olan göstergeler
         x = self.kume_oylari(v)
         dolu = sum(1 for xi in x if xi is not None)
-        if self.kural == "v2" and (len(girdi) < EN_AZ_GOSTERGE or dolu < min(len(x), EN_AZ_KUME)):
-            return None                                            # ABSTAIN: okuma sayısı seçili havuzdan değil model girdisinden
+        if self.kural == "v2":
+            red = self.v2_kapi(girdi, dolu, len(x), n_mum, aile_kapisi, sn)
+            if red: self.son_red = red; return None                # ABSTAIN: lab (havuz_lab.canli_kapi) ile aynı kural
         p = _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x) if xi is not None))
         d = p - 0.5                                    # yön için sıfırdan kesin ayrılma + eşik (oylar boşsa p = 0,5 → yön yok)
         yon = 1 if d > 0 and d >= self.esik else -1 if d < 0 and -d >= self.esik else 0
@@ -238,6 +273,7 @@ class HavuzModeli:
         return dict(yon=yon, p=round(p, 4), okunan=len(okunan), model_girdi=len(girdi), kume_dolu=dolu, model_hash=self.hash,
                     skor_olasilik_degil=True, oylar={k: v[k] for k in okunan},
                     katki=[dict(kume=a, katki=round(c, 4)) for c, a in katki[:6]],
+                    gosterge_katki=self.gosterge_katki(v) if self.kural == "v2" else None,
                     kullanilan=tuple(k for k in okunan if any(k in uy for uy in self.kumeler)))
 
 

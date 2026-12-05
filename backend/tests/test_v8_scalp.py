@@ -1,6 +1,7 @@
 """NEW-SC-GAPS: kesinti geçmişi (sonuncusu öncekini silmez), kesinti aralığı (son mesajdan yeniden bağlanmaya), BBO kabul kuralı
 (ters / bozuk / bayat / gelecek saat / sırasız) ve sessiz piyasanın kesinti sayılmaması."""
 import sqlite3, unittest
+from unittest import mock
 
 from nexora import scalp_master as M
 import scalp_takip as T
@@ -75,7 +76,7 @@ class V8Kapi(unittest.TestCase):
 
     def test_kanit_model_hashe_bagli_ve_manuel_onay_ister(self):
         from nexora.v8 import sozlesme as SOZ
-        g = SOZ.GOLGE_SOZLESMESI["scalping"].hash()
+        g = SOZ.sc_golge(M.ODEME[60]).hash()
         m, mh = self._havuz(g)
         izin, neden = m.aktif_izin("havuz", 60, "BTC")
         self.assertFalse(izin); self.assertIn("v8 gölge kanıtı bekleniyor (0/", neden)       # 600/400 eski sayaç aktarılmaz
@@ -89,12 +90,28 @@ class V8Kapi(unittest.TestCase):
     def test_golge_islem_model_hash_ile_kanit_biriktirir(self):
         from nexora.v8 import sozlesme as SOZ
         from nexora.scalp_strateji import Sinyal
-        m, mh = self._havuz(SOZ.GOLGE_SOZLESMESI["scalping"].hash())
+        m, mh = self._havuz(SOZ.sc_golge(M.ODEME[60]).hash())
         k = karar(coin="BTC", oylar={"havuz": Sinyal(1, 1.0, "havuz", ["rsi"])})
         m.karar([k], {"BTC": dict(ok=True)}, NOW)
         m.fiyat("BTC", NOW + 0.5, 100.0); m.fiyat("BTC", NOW + 45, 101.0); m.fiyat("BTC", NOW + 61, 101.0)
         r = self.db.execute("SELECT model_hash, kazandi FROM sm_kanit").fetchall()
         self.assertEqual([tuple(x) for x in r], [(mh, 1)])
+
+
+    def test_env_ile_v8_kapisi_kapatilamaz(self):
+        import inspect
+        self.assertIs(M.V8_KAPI, True)
+        self.assertNotIn('getenv("SCALP_V8_KAPI"', inspect.getsource(M))
+
+    def test_odeme_degisirse_kanit_kimligi_degisir(self):
+        from nexora.v8 import sozlesme as SOZ
+        m, mh = self._havuz(SOZ.sc_golge(M.ODEME[60]).hash())
+        a = m._kimlik("havuz", 60)
+        with mock.patch.dict(M.ODEME, {60: M.ODEME[60] + 0.05}):
+            b = m._kimlik("havuz", 60)
+            izin, neden = m.aktif_izin("havuz", 60, "BTC")
+        self.assertEqual(a[0], b[0]); self.assertNotEqual(a[1], b[1])
+        self.assertFalse(izin); self.assertIn("sözleşmesi farklı", neden)
 
 
 class Kotasyon(unittest.TestCase):

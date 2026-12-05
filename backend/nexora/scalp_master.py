@@ -66,7 +66,7 @@ SEMA_V8 = """
 CREATE TABLE IF NOT EXISTS sm_kanit(model_hash TEXT, sozlesme TEXT, tf INTEGER, kazandi INTEGER DEFAULT 0, kaybetti INTEGER DEFAULT 0,
   berabere INTEGER DEFAULT 0, gecersiz INTEGER DEFAULT 0, ilk_ts REAL, son_ts REAL, PRIMARY KEY(model_hash, sozlesme, tf));
 """
-V8_KAPI = os.getenv("SCALP_V8_KAPI", "1") != "0"       # aktif izin için v8 kanıtı (model hash + sözleşme + manuel onay)
+V8_KAPI = True        # aktif izin için v8 kanıtı (model hash + sözleşme + manuel onay). Ortam değişkeniyle KAPATILAMAZ (eski SCALP_V8_KAPI=0 yok sayılır)
 
 
 def basabas(tf):
@@ -291,7 +291,7 @@ class Master:
     def _kimlik(self, strateji, tf):
         """Gölge işlem satırının model kimliği: (model_hash, gölge sözleşme hash'i) — yalnız İndikatör Havuzu modeli için."""
         if strateji != HAVUZ or tf not in self.havuz: return None, None
-        return self.havuz[tf].hash, SOZ.GOLGE_SOZLESMESI["scalping"].hash()
+        return self.havuz[tf].hash, SOZ.sc_golge(ODEME[tf]).hash()      # gerçek ödeme oranı hash'e girer (ödeme değişirse sayaç sıfır)
 
     def v8_kanit(self, model_hash, sozlesme, tf):
         r = self.db.execute("SELECT kazandi, kaybetti FROM sm_kanit WHERE model_hash=? AND sozlesme=? AND tf=?",
@@ -305,7 +305,7 @@ class Master:
         if not mh: return False, "8.0.1 karne hücresi: model hash / ürün sözleşmesi yok → v8 kanıtı değil (manuel v8 onayı gerekir)"
         if strateji != HAVUZ or tf not in self.havuz: return False, "v8 kanıt kaydı yalnız İndikatör Havuzu modeli için tutulur"
         if self.havuz[tf].hash != mh: return False, "karnedeki model hash'i ile yüklü model farklı"
-        golge = SOZ.GOLGE_SOZLESMESI["scalping"]
+        golge = SOZ.sc_golge(ODEME[tf])
         if (h.get("model") or {}).get("sozlesme") != golge.hash():
             return False, f"lab ve gölge ürün sözleşmesi farklı ({SOZ.LAB_SOZLESMESI['scalping'].kod} ≠ {golge.kod}): gölge teyit sayılmaz"
         k, n = self.v8_kanit(mh, golge.hash(), tf)

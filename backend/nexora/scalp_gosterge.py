@@ -169,6 +169,9 @@ class Gostergeler:
         t, o, h, l, c, v, vb = mum
         self.say += 1
         g = dict(t=t, o=o, h=h, l=l, c=c, v=v, n=self.say)
+        if self.v2:                                             # madde 1: son sıfırlamadan bu yana süre (oturum hazırlığı)
+            if self.say == 1: self.t0 = t
+            g["sn"] = t - self.t0
         once = self.g
         e = {n: x.ekle(c) for n, x in self.e.items()}
         g.update(ema5=e[5], ema8=e[8], ema9=e[9], ema13=e[13], ema21=e[21], ema50=e[50], ema200=e[200])

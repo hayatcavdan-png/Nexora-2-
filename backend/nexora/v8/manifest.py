@@ -61,6 +61,23 @@ def _kaydet_kilitli(klasor, dosya, anahtar, satir, t_ilk, t_son, ustune_yaz):
     return yeni
 
 
+def kurtar(klasor, uzanti=".npz"):
+    """Süreç ölümü kurtarma: NPZ yayımlandı (os.link) ama manifest yazılmadan süreç öldüyse dosya YETİM kalır. Yetim dosya
+    doğrulanamaz (hash'i hiçbir kayıtta yok) → otomatik manifeste EKLENMEZ, `_yetim/` klasörüne taşınır; aynı ad yeniden
+    üretilebilir. Ayrıca kalmış geçici manifest dosyası silinir. Dönüş: taşınan dosya adları."""
+    with open(os.path.join(klasor, MANIFEST_AD + ".lock"), "a") as kilit:
+        fcntl.flock(kilit, fcntl.LOCK_EX)
+        m = oku(klasor) or dict(girdiler={})
+        tasinan = []
+        for f in sorted(os.listdir(klasor)):
+            if not f.endswith(uzanti) or f in m["girdiler"]: continue
+            hedef = os.path.join(klasor, "_yetim"); os.makedirs(hedef, exist_ok=True)
+            os.replace(os.path.join(klasor, f), os.path.join(hedef, f)); tasinan.append(f)
+        gecici = os.path.join(klasor, MANIFEST_AD + ".tmp")
+        if os.path.exists(gecici): os.remove(gecici)
+        return tasinan
+
+
 def dogrula(klasor, dosyalar, grup, mum_sn, hash_kontrol=True):
     """Hücrenin dosyaları: hepsi manifestte, aynı grup / venue / ürün / veri ve formül sürümü / mum / vade, hash tutuyor.
     BTC hücresinde tek sembol. Dönüş: ortak anahtar alanları (dict). Hata: ValueError."""
