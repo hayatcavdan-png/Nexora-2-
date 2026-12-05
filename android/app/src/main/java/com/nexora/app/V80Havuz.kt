@@ -45,8 +45,20 @@ private val AILE_KISA = mapOf("trend" to "Trend", "trend_guc" to "Trend gücü",
                               "hacim" to "Hacim", "deger" to "Değer bölgesi", "akis" to "Emir akışı",
                               "fiyat" to "Fiyat hareketi")
 
-private fun durumRengi(d: String): Color = when (d) { "onay" -> Nx.Nane; "golge" -> Nx.Kehribar; "elendi" -> Nx.Kirmizi; else -> Nx.Soluk }
-private fun durumKisa(d: String): String = when (d) { "onay" -> "Onaylı"; "golge" -> "Gölgede"; "elendi" -> "Elendi"; else -> d.ifEmpty { "—" } }
+private fun durumRengi(d: String): Color = when (d) { "onay" -> Nx.Nane; "golge" -> Nx.Kehribar; "elendi" -> Nx.Kirmizi; "karantina" -> Nx.Kirmizi; else -> Nx.Soluk }
+private fun durumKisa(d: String): String = when (d) { "onay" -> "Onaylı"; "golge" -> "Gölgede"; "elendi" -> "Elendi"; "karantina" -> "Karantina"; else -> d.ifEmpty { "—" } }
+
+/** 8.0.2 profil durumu (kanıta bağlı; sunucu nexora/v8/profiller). APPROVED dışındaki hiçbir durum onay anlamına gelmez. */
+private fun profilRengi(d: String): Color = when (d) {
+    "APPROVED" -> Nx.Nane; "VALIDATED", "SHADOW" -> Nx.Kehribar; "RESEARCH" -> Nx.Gok
+    "DATA_BLOCKED", "QUARANTINED", "REJECTED" -> Nx.Kirmizi; else -> Nx.Soluk }
+private fun profilKisa(d: String): String = when (d) {
+    "APPROVED" -> "Onaylı"; "VALIDATED" -> "Doğrulandı"; "SHADOW" -> "Gölge"; "RESEARCH" -> "Araştırma"; "DATA_BLOCKED" -> "Veri engeli"
+    "QUARANTINED" -> "Karantina"; "REJECTED" -> "Reddedildi"; "MISSING" -> "Yok"; else -> d.ifEmpty { "—" } }
+
+/** Bu APK'nın imzası (build.gradle.kts → BuildConfig.IMZA). Debug imzası üretim imzası gibi gösterilmez. */
+private fun imzaMetni(): Pair<String, Color> = if (BuildConfig.IMZA == "uretim") "Üretim imzası" to Nx.Nane
+    else "Debug imzası (test) — üretim imzası değil" to Nx.Kehribar
 
 /** Getiri: işaretli yüzde, ondalık sayısı değişken (−0,0033%). */
 private fun yzIsaret(x: Double?, o: Int = 4): String =
@@ -79,6 +91,7 @@ fun LazyListScope.indikatorHavuzu(d: UcDurum, grup: String? = null, tumHavuz: ((
         return
     }
     item(key = "ih_ozet") { HavuzOzeti(x, grup) }   // grup sekmesinde sayaçlar yalnız o grubun hücreleri
+    x.optJSONObject("v8")?.takeIf { it.optBoolean("var") }?.let { v8 -> item(key = "ih_v8") { ProfilKarti(v8, grup) } }
     if (!x.optBoolean("karne_var")) item(key = "ih_karne_yok") {
         CamKart(vurgu = Nx.Kehribar) {
             KartBasligi(Ik.UYARI, "Laboratuvar karnesi yok", "Havuz kararı karne olmadan verilmez", Nx.Kehribar)
@@ -101,6 +114,32 @@ fun LazyListScope.indikatorHavuzu(d: UcDurum, grup: String? = null, tumHavuz: ((
 }
 
 private fun grupUygulamaKodu(kod: String): String = when (kod) { "scalping" -> "scalp"; else -> kod }
+
+/** 8.0.2: 27 uzman profil (HL / BTC / Scalping × 1–240 dk). Durum sunucudan gelir; uygulama durum üretmez ve yükseltmez. */
+@Composable
+private fun ProfilKarti(v8: JSONObject, grup: String?) {
+    val ps = v8.optJSONArray("profiller").nesneler().filter { grup == null || it.str("grup") == grup }
+    val sayac = v8.optJSONObject("sayac")
+    val (imza, imzaRenk) = imzaMetni()
+    CamKart(vurgu = Nx.Gok) {
+        KartBasligi(Ik.KATMAN, "Uzman profiller (8.0.2)", "Kanıta bağlı durum · otomatik PAPER yok · terfi manuel onay ister", Nx.MorAcik) {
+            HavuzEtiket("${v8.tam("onayli") ?: 0} onaylı", if ((v8.tam("onayli") ?: 0) > 0) Nx.Nane else Nx.Soluk)
+        }
+        if (grup == null && sayac != null) Text(
+            sayac.keys().asSequence().filter { (sayac.tam(it) ?: 0) > 0 }.joinToString(" · ") { "${profilKisa(it)} ${sayac.tam(it)}" },
+            color = Nx.Metin, fontSize = 12.sp)
+        Column(Modifier.horizontalScroll(rememberScrollState())) {
+            for (p in ps) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                              modifier = Modifier.padding(vertical = 2.dp)) {
+                Text(p.str("id"), color = Nx.Metin, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp))
+                HavuzEtiket(profilKisa(p.str("durum")), profilRengi(p.str("durum")), dolu = p.str("durum") == "APPROVED")
+                Text(p.str("neden").ifEmpty { "—" }, color = Nx.Soluk, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                     modifier = Modifier.width(360.dp))
+            }
+        }
+        Text("Karne formülü ${v8.str("karne_formul").ifEmpty { "—" }} · uygulama: $imza", color = imzaRenk, fontSize = 11.sp)
+    }
+}
 
 @Composable
 private fun HavuzOzeti(x: JSONObject, grup: String?) {

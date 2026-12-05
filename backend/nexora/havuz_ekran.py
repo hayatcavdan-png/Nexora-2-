@@ -49,6 +49,22 @@ def scalp_canli(yol=None):
             for tf, k, l in sorted(rows)]
 
 
+def v8_ozet(karne):
+    """8.0.2 ek alanı (Android 27 profil bölümü). Mevcut alanlar değişmez. Hata olursa ekran düşmez, nedeni yazılır."""
+    try:
+        from nexora.v8 import DURUMLAR, profiller as PR, sozlesme as SOZ
+        p = PR.ozet(karne)
+        return dict(var=True, durum_surum=p["surum"], durumlar=list(DURUMLAR), sayac=p["sayac"], onayli=p["onayli"],
+                    profiller=[{k: x[k] for k in ("id", "grup", "grup_ad", "mum_dk", "tahmin_ufku_dk", "karar_sikligi_dk", "vade_dk",
+                                                  "hizalama", "durum", "neden", "pilot", "aday")} |
+                               dict(sozlesme_esit=x["urun"]["esit"], eski_model=(x["eski_model"] or {}).get("durum"),
+                                    bagimsiz_aile=(x["eski_model"] or {}).get("bagimsiz_aile")) for x in p["profiller"]],
+                    sozlesmeler={k: dict(kod=v.kod, durum=v.durum()[0], neden=v.durum()[1], hash=v.hash()) for k, v in SOZ.HEPSI.items()},
+                    kurallar=p["kural"], karne_formul=(karne or {}).get("formul_surum", "8.0.1"), otomatik_paper=False)
+    except Exception as e:                                       # pragma: no cover — ekran hiçbir koşulda düşmesin
+        return dict(var=False, hata=f"{type(e).__name__}: {str(e)[:120]}")
+
+
 def ekran(now=None, karne=None, havuz_db=None, scalp_db=None):
     now = now or time.time()
     karne = GH.karne_yukle() if karne is None else karne
@@ -75,7 +91,7 @@ def ekran(now=None, karne=None, havuz_db=None, scalp_db=None):
                 en_az_gosterge=GH.EN_AZ_GOSTERGE, gosterge_sayisi=len(kart), yon_oyu=len(GH.YON_SIRA), hucre_sayac=sayac,
                 havuz_boyu=GH.HAVUZ_BOYU, aday_sayisi=len(GH.YON_SIRA), secilen_sayisi=None if secilen is None else len(secilen),
                 secim=dict(yontem=sec.get("yontem"), donem=sec.get("donem")) if secilen else None,
-                kartlar=kart, gruplar=gruplar,
+                kartlar=kart, gruplar=gruplar, v8=v8_ozet(karne),
                 canli=dict(scalping=scalp_canli(scalp_db), btc=golge.get("btc"), hl=golge.get("hl"), servis_var=golge.get("var"),
                            nabiz=golge.get("nabiz"), veri_yasi_sn=golge.get("veri_yasi_sn"), son_hata=golge.get("son_hata")),
                 kurallar=[
