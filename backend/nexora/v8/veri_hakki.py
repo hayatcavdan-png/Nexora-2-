@@ -56,6 +56,9 @@ def manifest_hakki(klasor, grup):
     yol = os.path.join(klasor, os.path.basename(h["belge"]))
     if not os.path.exists(yol): return False, f"hak belgesi yok: {h['belge']}"
     if MAN.sha256_dosya(yol) != h["belge_sha256"]: return False, "hak belgesi SHA256 tutmuyor"
+    if grup == "btc":                                    # BTC/USD grubu uyumsuz perpetual veriyle EĞİTİLMEZ
+        perp = [f for f, g in (m.get("girdiler") or {}).items() if "perp" in str(g["anahtar"].get("urun", "")).lower()]
+        if perp: return False, f"BTC/USD grubu perpetual veriyle eğitilmez: {perp[:3]}"
     return True, f"{h['kaynak']}: belge {h['belge_sha256'][:12]} · {h['onaylayan']} · {h['tarih']}"
 
 
@@ -63,3 +66,26 @@ def grup_engeli(grup):
     """Repo/oturum durumunda bu grup için gerçek veri engeli (tablo için)."""
     ilgili = [f"{k}: {v['neden']}" for k, v in KAYNAKLAR.items() if grup in v["gruplar"] or v.get("ayni_urun_degil") == grup]
     return "; ".join(ilgili) or "kayıtlı kaynak yok"
+
+
+# --------------------------------------------------------------------------------------- Scalping: iki ayrı aşama
+MALIYET_KALEMLERI = ("fonlama", "bbo", "kayma")
+
+
+def scalping_asamalari(klasor):
+    """Normal kripto Scalping (HL perp) için iki AYRI aşama:
+      on_egitim : fiyat YÖNÜ ön eğitimi — yalnız kullanım hakkı doğrulanmış AYNI ürün (HL perp) mumlarıyla, ARAŞTIRMA amaçlı.
+      maliyet   : gerçekçi işlem maliyeti doğrulaması — manifestte `maliyet_kaniti` {fonlama, bbo, kayma: dosya + sha256}.
+    Ön eğitim yapılabilir olsa da maliyet kanıtı eksikse PAPER onayı YOK. Dönüş: dict(on_egitim=(izin, neden), maliyet=(izin, eksik))."""
+    izin, neden = manifest_hakki(klasor, "scalping")
+    m = MAN.oku(klasor) or {}
+    if izin:
+        urunler = {str(g["anahtar"].get("venue")) + "/" + str(g["anahtar"].get("urun")) for g in (m.get("girdiler") or {}).values()}
+        if urunler != {"hyperliquid/perp"}: izin, neden = False, f"ürün sözleşmesi HL perp değil: {sorted(urunler)}"
+    mk = m.get("maliyet_kaniti") or {}; eksik = []
+    for k in MALIYET_KALEMLERI:
+        x = mk.get(k) or {}; yol = os.path.join(klasor, os.path.basename(str(x.get("dosya", ""))))
+        if not x.get("dosya") or not os.path.exists(yol): eksik.append(f"{k}: yok")
+        elif MAN.sha256_dosya(yol) != x.get("sha256"): eksik.append(f"{k}: SHA-256 tutmuyor")
+    return dict(on_egitim=(izin, neden if not izin else "araştırma amaçlı yön ön eğitimi (PAPER kanıtı değil)"),
+                maliyet=(not eksik, eksik))

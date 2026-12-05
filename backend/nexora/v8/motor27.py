@@ -67,7 +67,7 @@ def _onay_var(klasor, pid, mh):
     finally: db.close()
 
 
-def durum_belirle(veri, egitim, yaris, golge_kanit=None, onay=False, aile_esik=E.EN_AZ_AILE, sozlesme_esit=True):
+def durum_belirle(veri, egitim, yaris, golge_kanit=None, onay=False, aile_esik=E.EN_AZ_AILE, sozlesme_esit=True, maliyet_kaniti=True):
     """Saf işlev: (durum, engel). FIXTURE verisi gerçek durumu yükseltmez."""
     veri = veri or {}
     if veri.get("durum") in (None, "DATA_BLOCKED", "FIXTURE"):
@@ -89,6 +89,7 @@ def durum_belirle(veri, egitim, yaris, golge_kanit=None, onay=False, aile_esik=E
     if len(eg.get("aileler") or []) < aile_esik: return "VALIDATION_PENDING", f"bağımsız aile < {aile_esik}"
     if not sozlesme_esit: return "VALIDATION_PENDING", "LAB ≠ GÖLGE sözleşmesi"
     if not (golge_kanit or {}).get("kabul"): return "SHADOW_READY", "olgun gölge kanıtı yok"
+    if not maliyet_kaniti: return "SHADOW_READY", "fonlama / BBO / kayma kanıtı eksik → PAPER onayı yok"
     if not onay: return "SHADOW_READY", "manuel onay kaydı yok"
     return "PAPER_APPROVED", None
 
@@ -119,7 +120,8 @@ def motorlar(klasor=None, karne=None):
         fixture = (veri or {}).get("durum") == "FIXTURE"
         mh = eg.get("model_hash")
         durum, engel = durum_belirle(veri, eg, yr, golge_kanit=None, onay=_onay_var(klasor, pid, mh),
-                                     sozlesme_esit=p["urun"]["esit"])
+                                     sozlesme_esit=p["urun"]["esit"],
+                                     maliyet_kaniti=(prof.grup != "scalping") or bool((veri or {}).get("maliyet_kaniti")))
         if durum == "DATA_BLOCKED": engel = f"{engel or ''}{' · ' if engel else ''}{VH.grup_engeli(prof.grup)}"
         ufuk, karar, tutma = _ufuk_tutma(p, prof)
         secim = [(x["kod"], x["p"]) for x in eg.get("secim") or []] or [(k, E.VARSAYILAN[k]) for k, *_ in E.OZELLIKLER]

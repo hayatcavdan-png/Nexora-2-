@@ -281,7 +281,7 @@ def _optuna_var():
     return u.find_spec("optuna") is not None
 
 
-def ara(a, y, karar, etiket, gel, kod, butce, tohum, embargo, maliyet, yontem_zorla=None):
+def ara(a, y, karar, etiket, gel, kod, butce, tohum, embargo, maliyet, yontem_zorla=None, depo=None, calisma=None):
     """Bir özelliğin parametresini YALNIZ geliştirme iç katlarında seçer. Amaç: katdışı yön isabetinin baz orandan farkı (|z|);
     ters bilgi de bilgidir (işaret modelde öğrenilir). Dönüş: (en iyi p, deneme listesi, yöntem)."""
     uzay = OZ[kod][1]
@@ -305,8 +305,18 @@ def ara(a, y, karar, etiket, gel, kod, butce, tohum, embargo, maliyet, yontem_zo
         def obj(tr):
             p = {k: (tr.suggest_int(k, int(lo), int(hi)) if tam else tr.suggest_float(k, lo, hi)) for k, (lo, hi, tam) in uzay.items()}
             s = puan(p); denemeler.append(dict(p=p, puan=s)); return -1e9 if s is None else s
-        optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=tohum)).optimize(obj, n_trials=butce)
-        yontem = "optuna-tpe"
+        if depo:                                   # kalıcı Optuna kontrol noktası: tamamlanan denemeler TEKRAR çalıştırılmaz
+            st = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=tohum), storage=depo,
+                                     study_name=f"{calisma}:{kod}", load_if_exists=True)
+            biten = [t for t in st.trials if t.state.name == "COMPLETE"]
+            kalan = max(0, butce - len(biten))
+            if kalan: st.optimize(obj, n_trials=kalan)
+            denemeler[:] = [dict(p=t.params, puan=None if t.value is None or t.value <= -1e8 else float(t.value))
+                            for t in st.trials if t.state.name == "COMPLETE"][:max(butce, len(biten))]
+            yontem = f"optuna-tpe (kalıcı; önceki {len(biten)}, yeni {kalan})"
+        else:
+            optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=tohum)).optimize(obj, n_trials=butce)
+            yontem = "optuna-tpe"
     else:
         g = _Rastgele(tohum); yontem = g.ad
         aday = [VARSAYILAN[kod]] + [g.oner(uzay) for _ in range(butce - 1)]
@@ -329,7 +339,8 @@ def _degerlendir(p, y01, ret, yon_esik, prof, maliyet):
     return yon, r
 
 
-def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=0.2, aile_esik=EN_AZ_AILE, arama_yontemi="otomatik"):
+def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=0.2, aile_esik=EN_AZ_AILE, arama_yontemi="otomatik",
+         optuna_depo=None, calisma=None):
     """Bir profilin uçtan uca eğitimi. Dönüş: artefakt dict (model_hash dahil). Ağ yok, dosya yazmaz."""
     bas = time.time()
     b = utc_birlestir(mumlar_1dk, prof.mum_dk)
@@ -344,7 +355,7 @@ def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=
     for kod, aile, *_ in OZELLIKLER:
         try:
             p, den, yontem = ara(a, y, karar, etiket, gel, kod, butce, tohum, emb, maliyet,
-                                 None if arama_yontemi == "otomatik" else arama_yontemi)
+                                 None if arama_yontemi == "otomatik" else arama_yontemi, depo=optuna_depo, calisma=calisma or prof.id)
         except Exception as e:                          # AdaptorYok (optuna zorlandı) → açık engel, sessiz geçiş yok
             from nexora.v8.ml_adaptor import AdaptorYok
             if isinstance(e, AdaptorYok):

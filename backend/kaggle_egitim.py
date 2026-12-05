@@ -1,0 +1,192 @@
+"""NEXORA 8 — Kaggle eğitim koşucusu (4 CPU / 30 GiB). Üretim sunucusunda ÇALIŞTIRILMAZ; ağ, emir, üretim DB'si yok.
+
+Ne yapar (coin × profil başına, ör. BTC:HL_001):
+  1. Veri: <veri>/<COIN>.(npz|csv|parquet) 1 dk UTC mum (t[s|ms], o, h, l, c, v). Kullanım hakkı: --hak JSON
+     (kaynak, belge, onaylayan, tarih, [venue, urun]) → V8_MANIFEST.json `kullanim_hakki`; veri_hakki.manifest_hakki geçmezse
+     DATA_BLOCKED. BTC/USD grubu perpetual veriyle eğitilmez. Scalping: yön ön eğitimi ile maliyet doğrulaması ayrı aşamadır.
+  2. Kapsam: tarih defterindeki BÜTÜN dış pencereler eğitim/optimizasyondan çıkarılır (veri_kapsami); dış blok yeni holdout
+     sayılmaz → en fazla VALIDATION_PENDING. Hiçbir model PAPER_APPROVED yapılmaz.
+  3. Eğitim: egitim.egit (12 parametrik aile; Optuna kalıcı SQLite deposu → kesilen çalışma kaldığı denemeden sürer) →
+     model_yarisi.profil_yarisi (8 aday + 121 nedensel kart, veri güdümlü aile) → yerel artefakt + taşınabilir JSON paket.
+  4. Kontrol noktası: <cikti>/kontrol.sqlite — aynı (iş, kod sürümü, ayar, veri imzası) TAMAM ise tekrar eğitilmez;
+     --atla ile önceki başarılı modeller (ör. Dot'un 11 araştırma modeli) korunur ve hiç çalıştırılmaz. Hata kaydı silinmez.
+  5. Kaynak: süreç havuzu (en çok 4 işçi), işçi başına RLIMIT_AS (--bellek-gib, varsayılan 7) → 4 × 7 GiB < 30 GiB.
+
+Örnek (Kaggle):
+  python kaggle_egitim.py --veri /kaggle/input/nexora-hl --hak /kaggle/input/nexora-hl/hak.json \
+     --cikti /kaggle/working/nexora --sadece BTC:HL_001,SOL:HL_001,SOL:HL_005,SOL:HL_030
+"""
+import argparse, hashlib, json, os, resource, shutil, sqlite3, sys, time, traceback
+from concurrent.futures import ProcessPoolExecutor, as_completed
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+KOSUCU_SURUM = "nexora-kaggle-1"
+YENIDEN_EGITIM = ("BTC:HL_001", "SOL:HL_001", "SOL:HL_005", "SOL:HL_030")
+SEMA = """CREATE TABLE IF NOT EXISTS is_(anahtar TEXT PRIMARY KEY, is_adi TEXT, durum TEXT, ts REAL, sure_sn REAL, sonuc TEXT, hata TEXT);"""
+PAKETLENIR = ("lojistik", "lightgbm", "xgboost", "optuna_lightgbm")
+
+
+# ------------------------------------------------------------------------------------------------------------ veri
+def mum_oku(yol):
+    """npz / csv / parquet → [(t_sn, o, h, l, c, v)] sıralı; tekrar, dakikaya hizasız ve bozuk satır elenir."""
+    import numpy as np
+    if yol.endswith(".npz"):
+        z = np.load(yol); t, o, h, l, c, v = (z[k] for k in ("t", "o", "h", "l", "c", "v"))
+    else:
+        import pandas as pd
+        df = pd.read_parquet(yol) if yol.endswith(".parquet") else pd.read_csv(yol)
+        ad = {k.lower(): k for k in df.columns}
+        al = lambda *s: df[next(ad[x] for x in s if x in ad)].to_numpy()
+        t = al("t", "time", "timestamp", "open_time"); o = al("o", "open"); h = al("h", "high"); l = al("l", "low")
+        c = al("c", "close"); v = al("v", "volume")
+        if not np.issubdtype(t.dtype, np.number): t = pd.to_datetime(t, utc=True).astype("int64") // 10**9
+    t = np.asarray(t, np.int64); t = np.where(t > 10**12, t // 1000, t)
+    c = np.asarray(c, float); h = np.asarray(h, float); l = np.asarray(l, float)
+    ok = (t % 60 == 0) & np.isfinite(c) & (h >= l) & (c > 0)
+    sira = np.argsort(t[ok], kind="stable"); T = t[ok][sira]; tek = np.r_[True, T[1:] != T[:-1]]
+    sec = lambda a: np.asarray(a, float)[ok][sira][tek]
+    return list(zip(T[tek].tolist(), sec(o).tolist(), sec(h).tolist(), sec(l).tolist(), sec(c).tolist(), sec(v).tolist()))
+
+
+def dis_pencere_disinda(mumlar):
+    """Defterdeki bütün dış (test) pencereleri çıkarılır — önceki testlerin bağımsızlığı korunur."""
+    from nexora.v8 import veri_kapsami as VK
+    dis = VK.dis_pencereler(VK.defter())
+    return [m for m in mumlar if not any(a <= m[0] < b for a, b in dis)]
+
+
+def veri_hazirla(veri, coin, grup, hak, calisma):
+    """Coin dosyasını manifestli npz'ye çevirir ve hak kapısından geçirir. Dönüş: (mumlar, sha256, neden)."""
+    import numpy as np
+    from nexora.v8 import manifest as MAN, veri_hakki as VH
+    yol = next((os.path.join(veri, f"{coin}{u}") for u in (".npz", ".parquet", ".csv") if os.path.exists(os.path.join(veri, f"{coin}{u}"))), None)
+    if yol is None: return None, None, f"{coin}: veri dosyası yok"
+    m = dis_pencere_disinda(mum_oku(yol))
+    if len(m) < 1000: return None, None, f"{coin}: dış pencereler çıkarıldıktan sonra yetersiz mum ({len(m)})"
+    d = os.path.join(calisma, "veri", grup, coin); os.makedirs(d, exist_ok=True)
+    a = np.array(m, float); f = f"{coin}.npz"
+    np.savez(os.path.join(d, f), t=a[:, 0].astype(np.int64), o=a[:, 1], h=a[:, 2], l=a[:, 3], c=a[:, 4], v=a[:, 5])
+    MAN.kaydet(d, f, MAN.Anahtar(grup, hak.get("venue", "hyperliquid"), hak.get("urun", "perp"), coin, "dot-arsiv", "v8", 60, 0, 60),
+               len(m), int(a[0, 0]), int(a[-1, 0]), ustune_yaz=True)
+    if hak.get("belge") and os.path.exists(hak["belge"]):
+        hedef = os.path.join(d, os.path.basename(hak["belge"])); shutil.copy(hak["belge"], hedef)
+        mm = MAN.oku(d); mm["kullanim_hakki"] = dict(kaynak=hak.get("kaynak"), belge=os.path.basename(hedef),
+                                                     belge_sha256=MAN.sha256_dosya(hedef), onaylayan=hak.get("onaylayan"),
+                                                     tarih=hak.get("tarih"), amac="egitim")
+        with open(os.path.join(d, MAN.MANIFEST_AD), "w", encoding="utf-8") as fh: json.dump(mm, fh, ensure_ascii=False, indent=1)
+    izin, neden = VH.manifest_hakki(d, grup)
+    if not izin: return None, None, f"DATA_BLOCKED — {neden}"
+    return m, MAN.sha256_dosya(os.path.join(d, f)), None
+
+
+# ------------------------------------------------------------------------------------------------------------ tek iş
+def is_calistir(is_adi, ayar):
+    resource.setrlimit(resource.RLIMIT_AS, (ayar["bellek_gib"] << 30, ayar["bellek_gib"] << 30))
+    from nexora.v8 import egitim as E, model_yarisi as Y
+    coin, pid = is_adi.split(":"); bas = time.time()
+    prof = next(p for p in E.profil_listesi() if p.id == pid)
+    m, sha, neden = veri_hazirla(ayar["veri"], coin, prof.grup, ayar["hak"], ayar["cikti"])
+    if m is None: return dict(is_adi=is_adi, durum="DATA_BLOCKED", neden=neden)
+    if prof.mum_dk == 1 and ayar.get("bir_dk_son"): m = m[-ayar["bir_dk_son"]:]
+    depo = "sqlite:///" + os.path.join(ayar["cikti"], "optuna.sqlite")
+    a = E.egit(m, prof, butce=ayar["butce"], optuna_depo=depo, calisma=f"{coin}:{pid}:{sha[:12]}")
+    if a.get("durum") != "RESEARCH": return dict(is_adi=is_adi, durum="TRAINING_FAILED", neden=a.get("neden") or a.get("durum"))
+    secim = [(x["kod"], x["p"]) for x in a["secim"]]
+    k = os.path.join(ayar["cikti"], "modeller", coin, pid, a["model_hash"])
+    y = Y.profil_yarisi(m, prof, secim, klasor=k, butce=ayar["butce"], havuz=ayar["havuz"])
+    model_var = y.get("politika") == "model"
+    out = dict(is_adi=is_adi, coin=coin, profil=pid, grup=prof.grup, veri_sha256=sha, egitim_hash=a["model_hash"],
+               secim=a["secim"], kombinasyon=a.get("kombinasyon"), dis_egitim=a.get("dis"),
+               yaris={kk: y.get(kk) for kk in ("adaylar", "secilen", "politika", "politika_neden", "rapor_modeli", "dis", "artefakt",
+                                                "isinma", "veri", "havuz")},
+               sure_sn=round(time.time() - bas, 1), durum="VALIDATION_PENDING" if model_var else "REJECTED",
+               neden="dış blok yeni bağımsız test değil; PAPER_APPROVED yok" if model_var else y.get("politika_neden"))
+    if y.get("rapor_modeli") in PAKETLENIR and not ayar["havuz"]:
+        out["paket"] = paket_yaz(m, prof, secim, y["rapor_modeli"], ayar, k)
+    elif y.get("rapor_modeli"):
+        out["paket"] = dict(durum="yerel artefakt", neden="havuz aile özellikli model taşınabilir pakette henüz yok; yerel artefakt kullanılır")
+    return out
+
+
+def paket_yaz(m, prof, secim, ad, ayar, klasor):
+    """Rapor modelini yarıştaki geliştirme satırlarıyla yeniden kurup taşınabilir pakete yazar (Android / hafif motor)."""
+    import numpy as np
+    from nexora.v8 import egitim as E, isinma as IS, model_paketi as PK, model_yarisi as Y
+    b = E.utc_birlestir(m, prof.mum_dk)
+    A = dict(t=b[:, 0].astype(np.int64), o=b[:, 1], h=b[:, 2], l=b[:, 3], c=b[:, 4], v=b[:, 5])
+    yv, _, karar, etiket = E.etiketle(A, prof); gm, _ = E.bolumle(karar, etiket, 0.2)
+    gel = np.flatnonzero(gm & (yv != 0)); gel = gel[gel >= IS.profil_isinma(secim, prof.mum_dk)["bar"]]
+    X = E._X(A, secim); model = Y._olustur(ad, ayar["butce"]).fit(X[gel], (yv[gel] > 0).astype(float))
+    p = PK.paketle(model, prof.id, prof.mum_dk, secim, ufuk_dk=prof.ufuk_bar * prof.mum_dk,
+                   egitim=dict(kosucu=KOSUCU_SURUM, model=ad, gelistirme=int(len(gel)), durum_tavani="VALIDATION_PENDING"))
+    yol = os.path.join(klasor, f"{prof.id}.nexora-model.json"); h = PK.yaz(p, yol)
+    return dict(dosya=os.path.relpath(yol, ayar["cikti"]), sha256=h, govde_sha256=p["sha256"])
+
+
+# ------------------------------------------------------------------------------------------------------------ ana
+def kod_surumu():
+    from nexora.v8 import egitim as E, havuz_ozellik as H, model_paketi as P, model_yarisi as Y
+    return "|".join([KOSUCU_SURUM, E.EGITIM_SURUM, Y.YARIS_SURUM, H.HAVUZ_SURUM, P.PAKET_SURUM])
+
+
+def veri_imzasi(veri):
+    h = hashlib.sha256()
+    for f in sorted(os.listdir(veri)):
+        p = os.path.join(veri, f)
+        if os.path.isfile(p): h.update(f.encode()); h.update(str(os.path.getsize(p)).encode())
+    return h.hexdigest()
+
+
+def anahtar(is_adi, ayar, kod_surum):
+    g = {k: ayar[k] for k in ("butce", "havuz", "bir_dk_son", "veri_imza")}
+    return hashlib.sha256(json.dumps([is_adi, kod_surum, g], sort_keys=True).encode()).hexdigest()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(); ap.add_argument("--veri", required=True); ap.add_argument("--cikti", required=True)
+    ap.add_argument("--hak", help="kullanım hakkı JSON: kaynak, belge, onaylayan, tarih (yoksa DATA_BLOCKED)")
+    ap.add_argument("--sadece", help="COIN:PROFIL,… (varsayılan: yeniden eğitilecek 4 model)", default=",".join(YENIDEN_EGITIM))
+    ap.add_argument("--atla", help="korunacak başarılı işler: COIN:PROFIL,… ya da JSON liste dosyası")
+    ap.add_argument("--butce", type=int, default=24); ap.add_argument("--isci", type=int, default=4)
+    ap.add_argument("--bellek-gib", type=int, default=7)
+    ap.add_argument("--havuzsuz", action="store_true", help="121 kart aile özelliklerini kapat (taşınabilir paket üretilir)")
+    ap.add_argument("--bir-dk-son", type=int, default=0, help="1 dk profillerde son N mum (0 = hepsi)")
+    a = ap.parse_args(argv); os.makedirs(a.cikti, exist_ok=True)
+    hak = {}
+    if a.hak:
+        with open(a.hak, encoding="utf-8") as fh: hak = json.load(fh)
+        if hak.get("belge") and not os.path.isabs(hak["belge"]): hak["belge"] = os.path.join(os.path.dirname(os.path.abspath(a.hak)), hak["belge"])
+    ayar = dict(veri=a.veri, cikti=a.cikti, hak=hak, butce=a.butce, bellek_gib=a.bellek_gib, havuz=not a.havuzsuz,
+                bir_dk_son=a.bir_dk_son, veri_imza=veri_imzasi(a.veri))
+    atla = set()
+    if a.atla:
+        if os.path.exists(a.atla):
+            with open(a.atla, encoding="utf-8") as fh: atla = set(json.load(fh))
+        else: atla = {x.strip() for x in a.atla.split(",") if x.strip()}
+    isler = [x.strip() for x in a.sadece.split(",") if x.strip() and x.strip() not in atla]
+    db = sqlite3.connect(os.path.join(a.cikti, "kontrol.sqlite")); db.executescript(SEMA); ks = kod_surumu(); yap = []
+    for i in isler:
+        r = db.execute("SELECT durum FROM is_ WHERE anahtar=?", (anahtar(i, ayar, ks),)).fetchone()
+        if r and r[0] != "HATA": print(f"ATLANDI (kontrol noktası: {r[0]}): {i}", flush=True); continue
+        yap.append(i)
+    print(json.dumps(dict(surum=ks, korunan=sorted(atla), calisacak=yap), ensure_ascii=False), flush=True)
+    with ProcessPoolExecutor(max_workers=max(1, min(a.isci, 4))) as ex:
+        fut = {ex.submit(is_calistir, i, ayar): i for i in yap}
+        for f in as_completed(fut):
+            i = fut[f]
+            try: s = f.result(); durum, hata = s["durum"], None
+            except Exception as e: s, durum, hata = None, "HATA", f"{type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}"
+            with db:
+                db.execute("INSERT OR REPLACE INTO is_ VALUES(?,?,?,?,?,?,?)", (anahtar(i, ayar, ks), i, durum, time.time(),
+                           (s or {}).get("sure_sn"), json.dumps(s, ensure_ascii=False, default=str) if s else None, hata))
+            print(f"{i}: {durum} {(s or {}).get('neden') or hata or ''}"[:400], flush=True)
+    ozet = [dict(is_adi=r[0], durum=r[1], sure_sn=r[2]) for r in db.execute("SELECT is_adi, durum, sure_sn FROM is_ ORDER BY is_adi")]
+    with open(os.path.join(a.cikti, "ozet.json"), "w", encoding="utf-8") as fh:
+        json.dump(dict(surum=ks, korunan=sorted(atla), isler=ozet, kural="PAPER_APPROVED yok: bağımsız dış test yapılmadı"), fh,
+                  ensure_ascii=False, indent=1)
+    return 0 if all(x["durum"] != "HATA" for x in ozet) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
