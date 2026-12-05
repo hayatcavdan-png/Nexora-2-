@@ -82,12 +82,28 @@ def _kaydet(yol, t, v, ok, tam, y, ret):
              tam=np.asarray(tam, np.bool_), y=np.asarray(y, np.int8), ret=np.asarray(ret, np.float32))
 
 
+def _etiket_indeksleri(t_arr, karar, vade):
+    """Find real UTC rows, never assume day-array index equals elapsed minutes.
+    Caller validates the strictly ordered, minute-aligned timeline once.
+    """
+    dakika = vade // 60
+    ei = int(np.searchsorted(t_arr, karar))
+    xi = ei + dakika - 1
+    if xi >= len(t_arr) or int(t_arr[ei]) != karar:
+        return None
+    if int(t_arr[xi]) != karar + (dakika - 1) * 60:
+        return None
+    return ei, xi
+
+
 def uret(yol, cikti):
     coin = os.path.basename(yol).split("USDT")[0]
     d = np.load(yol)
     sut = {k: d[k].tolist() for k in ("t", "o", "h", "l", "c", "v", "vb")}
     o_arr, c_arr, t_arr = d["o"], d["c"], d["t"]
-    n = len(t_arr); t0 = int(t_arr[0])
+    n = len(t_arr)
+    if n == 0 or np.any(t_arr % 60) or np.any(np.diff(t_arr) <= 0):
+        raise ValueError("1 dk arşiv zamanları boş, plansız, tekrarlı veya sırasız")
     bir = {tf: Birlestirici(tf // 60) for tf in TF_1DK}
     gos = {tf: Gostergeler() for tf in TF_1DK}
     A = {tf: dict(t=[], v=[], ok=[], tam=[], y=[], ret=[]) for tf in TF_1DK}
@@ -100,8 +116,10 @@ def uret(yol, cikti):
             if r is None: continue
             mum, tam = r
             g = gos[tf].ekle(mum)
-            T = mum[0] + tf; ei = (T - t0) // 60; xi = ei + VADE[tf] // 60 - 1
-            if xi >= n or int(t_arr[ei]) != T or int(t_arr[xi]) != T + VADE[tf] - 60: continue
+            T = mum[0] + tf
+            ind = _etiket_indeksleri(t_arr, T, VADE[tf])
+            if ind is None: continue
+            ei, xi = ind
             ov = H.oylar(g)
             a = A[tf]; giris, vade = float(o_arr[ei]), float(c_arr[xi])
             a["t"].append(T); a["v"].extend(EKSIK if ov[k] is None else ov[k] for k in H.YON_SIRA)
@@ -151,7 +169,13 @@ def btc(klasor, cikti):
 def yukle(klasor, grup, tf, havuz=None):
     """Hücrenin oy dizileri. ok = okunan gösterge sayısı: havuz verilirse YALNIZ havuzdaki göstergeler sayılır (canlı
     HavuzModeli.karar ile aynı kural); en az EN_AZ_GOSTERGE okunmayan karar dışarıda kalır. Eksik oy sayıldıktan sonra 0 olur."""
-    dosyalar = sorted(f for f in os.listdir(klasor) if f.endswith(f"_{tf}.npz"))     # BTC grubu: yalnız BTC_14400 / BTC_86400
+    if grup not in GRUPLAR or tf not in GRUPLAR[grup]["tfler"]:
+        raise ValueError(f"Desteklenmeyen laboratuvar hücresi: {grup}/{tf}")
+    dosyalar = sorted(f for f in os.listdir(klasor) if f.endswith(f"_{tf}.npz"))
+    if grup == "btc" and dosyalar != [f"BTC_{tf}.npz"]:
+        raise ValueError(f"BTC hücresi yalnız BTC_{tf}.npz kabul eder: dosya eksik veya karışık")
+    if not dosyalar:
+        raise ValueError(f"Veri dosyası yok: {grup}/{tf}")
     sut = None if havuz is None else np.array([H.YON_I[k] for k in havuz])
     parca = []
     for i, f in enumerate(dosyalar):

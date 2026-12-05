@@ -57,6 +57,12 @@ def uygun(oz):
     return oz["n"] >= MIN_OLCUM and (oz["toplam_ort"] or 0) > 0 and (oz["kapanan_ort"] or 0) > 0
 
 
+def _acik_varlik_payi(p):
+    """Entry fee is already debited in cash; stored marked PnL includes it for display."""
+    pnl = p["anlik_pnl"]
+    return p["teminat"] + (pnl + p["ucret"] if pnl is not None else 0.0)
+
+
 class HlPaper:
     def __init__(self, db, saat=time.time):
         """db: hl.Olcer'in sqlite bağlantısı (row_factory = sqlite3.Row)."""
@@ -78,7 +84,7 @@ class HlPaper:
         return self.db.execute("SELECT * FROM hlp_poz WHERE durum='acik'").fetchall()
 
     def varlik(self):
-        return self._al("nakit") + sum(p["teminat"] + (p["anlik_pnl"] or 0) for p in self._acik())
+        return self._al("nakit") + sum(_acik_varlik_payi(p) for p in self._acik())
 
     def _trader(self, wallet, now):
         rows = self.db.execute("SELECT durum, getiri_pct, getiri_net_pct, anlik_pct FROM hl_sinyal WHERE wallet=? AND giris_ts>=?",
@@ -119,7 +125,7 @@ class HlPaper:
 
     def _kapat(self, p, px, now, fon_pct, neden, tasfiye=False):
         hareket = p["yon"] * (px / p["giris_px"] - 1)
-        cikis_ucret = p["buyukluk"] * (1 + hareket) * TAKER_PCT / 100
+        cikis_ucret = p["buyukluk"] * (px / p["giris_px"]) * TAKER_PCT / 100
         fon = p["buyukluk"] * (fon_pct or 0.0) / 100
         brut = p["buyukluk"] * hareket + fon - cikis_ucret
         geri = 0.0 if tasfiye else max(0.0, p["teminat"] + brut)   # izole teminat: kayıp teminatla sınırlı; tasfiyede kalan pay da gider
@@ -181,7 +187,7 @@ def ozet(db_yol, now=None):
     finally:
         c.close()
     acik = [p for p in poz if p["durum"] == "acik"]; kap = [p for p in poz if p["durum"] == "kapandi"]
-    varlik = d.get("nakit", BASLANGIC) + sum(p["teminat"] + (p["anlik_pnl"] or 0) for p in acik)
+    varlik = d.get("nakit", BASLANGIC) + sum(_acik_varlik_payi(p) for p in acik)
     uy = []
     c = sqlite3.connect(f"file:{db_yol}?mode=ro", uri=True); c.row_factory = sqlite3.Row
     try:                                                          # 5.37: kopyalanan = kadroda 'kopya' olanlar

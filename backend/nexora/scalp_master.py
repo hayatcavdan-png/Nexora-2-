@@ -358,6 +358,9 @@ class Master:
                 if r["durum"] == "acik" and r["vade_ts"] < ts: n += self._vade(r, son, ts)
             for r in L:
                 if r["durum"] == "bekliyor" and r["karar_ts"] <= ts:
+                    if ts - r["karar_ts"] > GIRIS_BEKLE_SN:
+                        n += self._gecersiz(r, "giriş fiyatı alınamadı: iade", ts)
+                        continue
                     r.update(durum="acik", giris_ts=ts, giris_px=px, vade_ts=ts + r["tf"])
                     self.db.execute("UPDATE sm_islem SET durum='acik', giris_ts=?, giris_px=?, vade_ts=? WHERE id=?", (ts, px, ts + r["tf"], r["id"]))
                     yaz = True
@@ -367,7 +370,9 @@ class Master:
         if G:
             kalan = []
             for g in G:
-                if g[3] is None and g[1] <= ts: g[3], g[4], g[5] = ts, px, ts + g[0]
+                if g[3] is None and g[1] <= ts:
+                    if ts - g[1] > GIRIS_BEKLE_SN: continue
+                    g[3], g[4], g[5] = ts, px, ts + g[0]
                 if g[5] is not None and g[5] < ts:
                     vpx, _ = self._gecerli_vade_fiyati(coin, son, g[5], g[3])
                     if vpx is not None and vpx != g[4]: self._yz_ogren(g[0], g[2], 1 if vpx > g[4] else 0)
