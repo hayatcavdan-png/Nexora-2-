@@ -23,7 +23,7 @@ def atif(satirlar, baslangic=None, nakit=None, tol=1e-6):
         pay = min(1.0, r["qty"] / a["qty"]) if a["qty"] > 0 else 1.0
         u = a["ucret"] * pay; m = a["cost"] * pay
         p = r["pnl"] or 0.0
-        kapanan.append(dict(ts=r["ts"], token=r["token"], kayitli_pnl=p, alis_ucreti=u, ucret_dahil_pnl=p - u))
+        kapanan.append(dict(id=r.get("id"), ts=r["ts"], token=r["token"], kayitli_pnl=p, alis_ucreti=u, ucret_dahil_pnl=p - u))
         kayitli += p; dahil += p - u
         a["qty"] -= r["qty"] if pay < 1.0 else a["qty"]; a["cost"] -= m; a["ucret"] -= u
         if a["qty"] <= 1e-12: acik.pop(r["token"])
@@ -46,3 +46,12 @@ def oku(db_yol, token=None):
     finally:
         k.close()
     return rows, (float(st["cash"]) if st.get("cash") is not None else None)
+
+
+def ucret_dahil(paper):
+    """Tüketiciler için (btc_ongoru.ozet): satış id → alış ücreti dağıtılmış K/Z ve mutabakat. SALT OKUNUR: tüm KOPYALANDI satırları
+    okunur, hiçbir satır yazılmaz / güncellenmez (geçmiş kayıt korunur; `trades.pnl` yalnız 'kayıtlı' olarak gösterilir)."""
+    rows = [dict(r) for r in paper.db.execute("SELECT id, ts, token, side, qty, price, fee, pnl, decision FROM trades "
+                                               "WHERE decision='KOPYALANDI' ORDER BY ts, id")]
+    a = atif(rows, paper.start_cash, paper.cash())
+    return {r["id"]: r["ucret_dahil_pnl"] for r in a["satirlar"]}, a

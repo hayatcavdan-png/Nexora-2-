@@ -16,11 +16,11 @@ import hashlib, json, math, os, time
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view as _sw
 
-from nexora.v8 import istatistik as IST, kalibrasyon as KAL
+from nexora.v8 import istatistik as IST, kalibrasyon as KAL, maliyet as MAL
 
 EN_AZ_AILE = 10
 ABLASYON_K = (2, 3, 5, 7, 10, 15)
-MALIYET_PCT = dict(hl=0.13, btc=0.20)                         # gidiş-dönüş % (havuz_lab ile aynı)
+MALIYET_PCT = dict(hl=MAL.gidis_donus_pct("hl"), btc=MAL.gidis_donus_pct("btc"))   # tek maliyet sözleşmesi (lab = paper)
 ODEME = 0.85                                                  # scalping ikili ödeme (havuz_lab ile aynı)
 BUTCE = dict(deneme=40, sure_sn=600, satir=400_000, ic_kat=3)  # varsayılan kaynak bütçesi
 UST_SINIR = dict(deneme=500, sure_sn=7200, satir=5_000_000, ic_kat=6)

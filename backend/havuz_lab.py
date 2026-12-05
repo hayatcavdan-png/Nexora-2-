@@ -42,7 +42,7 @@ from nexora.scalp_gosterge import Gostergeler
 from nexora.scalp_lab import binom_p, holm, wilson
 from nexora.scalp_mum import Birlestirici
 from nexora.v8 import FORMUL_YENI, istatistik as IST, kalibrasyon as KAL, manifest as MAN, sozlesme as SOZ
-from nexora.v8 import dogrulama as DOG
+from nexora.v8 import dogrulama as DOG, maliyet as MAL
 from nexora.v8.zaman import ISINMA_MUM
 from nexora.v8 import durum as DUR
 
@@ -53,7 +53,7 @@ TF_1DK = (60, 180, 300, 900)
 VADE = {60: 60, 180: 180, 300: 300, 900: 3600, 14400: 14400, 86400: 86400}
 ODEME = 0.85
 BASABAS = 1 / (1 + ODEME)
-MALIYET_PCT = dict(hl=0.13, btc=0.20)            # gidiş-dönüş: HL 2 × %0,065 (hl.UCRET_PCT); BTC %0,2 (btc_trend.MALIYET)
+MALIYET_PCT = dict(hl=MAL.gidis_donus_pct("hl"), btc=MAL.gidis_donus_pct("btc"))   # tek maliyet sözleşmesi (nexora.v8.maliyet)
 ESIK_SECENEK = (0.0, 0.0025, 0.005, 0.01, 0.02, 0.03, 0.05, 0.08)
 KUME_KOR = 0.6
 ELEME_P = 0.01

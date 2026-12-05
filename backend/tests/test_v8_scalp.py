@@ -83,9 +83,11 @@ class V8Kapi(unittest.TestCase):
         self.db.execute("INSERT INTO sm_kanit(model_hash, sozlesme, tf, kazandi, kaybetti) VALUES(?,?,60,70,30)", ("baska", g))
         self.assertIn("(0/", m.aktif_izin("havuz", 60, "BTC")[1])                             # başka modelin kanıtı sayılmaz
         self.db.execute("INSERT INTO sm_kanit(model_hash, sozlesme, tf, kazandi, kaybetti) VALUES(?,?,60,70,30)", (mh, g))
-        self.assertIn("manuel onay yok", m.aktif_izin("havuz", 60, "BTC")[1])
-        m._yaz(f"v8_onay:{mh}", 1)
-        self.assertEqual(m.aktif_izin("havuz", 60, "BTC"), (True, None))
+        self.assertIn("DATA_BLOCKED: ürün sözleşmesi", m.aktif_izin("havuz", 60, "BTC")[1])   # sabit vadeli ürün doğrulanmadı
+        with mock.patch.object(M, "urun_eksik", return_value=""):                          # ürün + maliyet doğrulanmış varsayımı
+            self.assertIn("manuel onay yok", m.aktif_izin("havuz", 60, "BTC")[1])
+            m._yaz(f"v8_onay:{mh}", 1)
+            self.assertEqual(m.aktif_izin("havuz", 60, "BTC"), (True, None))
 
     def test_golge_islem_model_hash_ile_kanit_biriktirir(self):
         from nexora.v8 import sozlesme as SOZ

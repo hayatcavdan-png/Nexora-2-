@@ -20,7 +20,7 @@ import json, math, os, sqlite3, time
 from nexora import gosterge_havuzu as GH, scalp_lab
 from nexora.scalp_gosterge import aile_teyidi, ozet_degerler, sinyal_skoru
 from nexora.scalp_strateji import HAVUZ, OZELLIKLER, STRATEJILER, TERS, TF_SN, lojistik, strateji_ad
-from nexora.v8 import sozlesme as SOZ
+from nexora.v8 import maliyet as MAL, portfoy as PF, sozlesme as SOZ
 
 DB = os.getenv("SCALP_MASTER_DB", "nexora_scalp_master.db")
 BASLANGIC = 1000.0
@@ -113,6 +113,16 @@ def karne_kombolari(karne):
 
 
 # ---------------------------------------------------------------- Risk Koruyucu
+def v8_anahtar(coin, tf, karar_ts):
+    """Ortak portföy mükerrer giriş anahtarı: aynı coin + tf + karar anı ikinci kez açılamaz (süreçler arası)."""
+    return f"sc:{coin}:{int(tf)}:{int(karar_ts)}"
+
+
+def urun_eksik(soz):
+    """Sabit vadeli ürün için PAPER ön koşulu: ürün (vade / ödeme / iade) VE maliyet doğrulanmış olmalı. Eksikler (boş → tamam)."""
+    return ", ".join(a for a, ok in (("ürün", soz.urun_dogrulandi), ("maliyet", soz.maliyet_dogrulandi)) if not ok)
+
+
 class RiskKoruyucu:
     """Yeni AKTİF işlem için tek karar noktası. Dönüş: (izin, tutar, neden)."""
 
@@ -193,7 +203,7 @@ class CevrimiciModel:
 
 # ---------------------------------------------------------------- hesap ve işlemler
 class Master:
-    def __init__(self, db, saat=time.time, karne=None, havuz_karne=None):
+    def __init__(self, db, saat=time.time, karne=None, havuz_karne=None, portfoy=None):
         self.db, self.saat = db, saat
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SEMA); self.db.executescript(SEMA_V8)
@@ -211,6 +221,7 @@ class Master:
         self.havuz = GH.modeller(self.havuz_karne, "scalping")
         for tf, h in GH.onayli(self.havuz_karne, "scalping").items(): self.onayli[(HAVUZ, tf, None)] = h
         self.risk = RiskKoruyucu()
+        self._v8p = portfoy                         # nexora.v8.portfoy.Portfoy (None → ilk v8 girişinde varsayılan dosya)
         self.son = {}                               # coin → (ts, px) son geçerli fiyat
         self.kesinti = {}                           # coin → [(baş, bitiş)] kesinti aralıkları (yalnız SONUNCU değil: NEW-SC-GAPS)
         self.gozlemler = {}                         # AI gözlemleri: coin → [[tf, karar_ts, x, giris_ts, giris_px, vade_ts]]
@@ -311,6 +322,8 @@ class Master:
         k, n = self.v8_kanit(mh, golge.hash(), tf)
         if n < max(1, CANLI_TEYIT_N): return False, f"v8 gölge kanıtı bekleniyor ({n}/{CANLI_TEYIT_N}, model {mh})"
         if k / n < basabas(tf): return False, "v8 gölge kanıtı başa başın altında"
+        urun = urun_eksik(golge)
+        if urun: return False, f"DATA_BLOCKED: ürün sözleşmesi doğrulanmadı ({urun}) — vade / kota / ödeme / iade kuralı kesin değil"
         if not self._al(f"v8_onay:{mh}"): return False, f"manuel onay yok (model {mh})"
         return True, None
 
@@ -354,7 +367,19 @@ class Master:
                 ok, tutar, neden = self.risk.kontrol(f["coin"], f["yon"], d, now)
                 if not ok:
                     f["risk_neden"] = neden; continue
-                acilan.append(self._islem_yaz("aktif", f, tutar, now))
+                anahtar = None
+                if f["strateji"] == HAVUZ:                # v8 modeli: ortak atomik portföy (HL / BTC / Scalping tek kontrol)
+                    anahtar = v8_anahtar(f["coin"], f["tf"], now)
+                    tutar = min(tutar, round(self.v8_portfoy.sinir().islem_pct * d["deger"], 2))
+                    ok, neden = self.v8_portfoy.giris("scalping", f["coin"], f["yon"], tutar, anahtar, d["deger"],
+                                                      self._kimlik(f["strateji"], f["tf"])[0], rho=veri.get("_korelasyon"))
+                    if not ok:
+                        f["risk_neden"] = "v8 portföy: " + neden; continue
+                try:
+                    acilan.append(self._islem_yaz("aktif", f, tutar, now))
+                except Exception:
+                    if anahtar: self.v8_portfoy.geri_al(anahtar, "aktif işlem yazılamadı")      # rollback
+                    raise
                 self._yaz("nakit", self._al("nakit") - tutar)
         self._radar_yaz(firsat, now)
         self.db.commit()
@@ -432,18 +457,27 @@ class Master:
         px, neden = self._gecerli_vade_fiyati(r["coin"], son, r["vade_ts"], r["giris_ts"])
         if px is None: return self._gecersiz(r, f"vade fiyatı doğrulanamadı ({neden}): iade", now)
         tf = r["tf"]; tutar = r["tutar"]
-        if px == r["giris_px"]: d, kz, iade = "berabere", 0.0, tutar
-        elif (px > r["giris_px"]) == (r["yon"] > 0): d, kz, iade = "kazandi", round(tutar * ODEME[tf], 6), round(tutar * (1 + ODEME[tf]), 6)
-        else: d, kz, iade = "kaybetti", -tutar, 0.0
+        d, kz, iade = MAL.sc_sonuc(r["yon"], r["giris_px"], px, tutar, ODEME[tf])      # tek maliyet / ödeme sözleşmesi
         self.db.execute("UPDATE sm_islem SET durum=?, cikis_ts=?, cikis_px=?, kz=? WHERE id=?", (d, son[0], px, kz, r["id"]))
         r["durum"] = d; self._ozet(r, d, kz)
-        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + iade)
+        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + iade); self._v8_kapat(r, kz)
         return 1
+
+    def _v8_kapat(self, r, kz):
+        """v8 aktif işlem sonucu ortak portföyde de kapanır (iade / void → kz 0). v8 dışı işlem portföye girmez."""
+        if r.get("model_hash") and r.get("strateji") == HAVUZ:
+            self.v8_portfoy.kapat(v8_anahtar(r["coin"], r["tf"], r["karar_ts"]), kz)
+
+    @property
+    def v8_portfoy(self):
+        """Ortak v8 portföyü, ilk v8 aktif girişinde açılır (v8 aktif değilse dosya oluşmaz)."""
+        if self._v8p is None: self._v8p = PF.Portfoy()
+        return self._v8p
 
     def _gecersiz(self, r, neden, now):
         self.db.execute("UPDATE sm_islem SET durum='gecersiz', cikis_ts=?, kz=0, sonuc_neden=? WHERE id=?", (now, neden, r["id"]))
         r["durum"] = "gecersiz"; self._ozet(r, "gecersiz", 0.0)
-        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + r["tutar"])
+        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + r["tutar"]); self._v8_kapat(r, 0.0)
         return 1
 
     def _ozet(self, r, durum, kz):

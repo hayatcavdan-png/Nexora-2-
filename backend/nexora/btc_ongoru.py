@@ -19,6 +19,7 @@ import requests
 
 from nexora import btc_duygu as D, btc_golge, btc_gosterge as G, btc_haber, yz_xai
 from nexora.constants import USDC_MINT
+from nexora.v8 import btc_pnl as BTC_PNL
 
 BTC_MINT = os.getenv("BTC_MINT", "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij")   # Coinbase Wrapped BTC (Solana)
 BTC_DEC, USDC_DEC = 8, 6
@@ -402,7 +403,8 @@ def ozet(paper, son=12, agirlik_yolu=None):
     kiyas_f = paper._get("kiyas_fiyat")
     guncel = son_t[0]["fiyat"] if son_t else None
     kap = [t for t in paper.trades(500) if t["decision"] == "KOPYALANDI" and t["side"] == "sell"]
-    pnl = [t["pnl"] or 0 for t in kap]
+    net, mut = BTC_PNL.ucret_dahil(paper)                                   # alış ücreti dahil (salt okunur; kayıtlı pnl değişmez)
+    pnl = [net.get(t["id"], t["pnl"] or 0) for t in kap]
     return dict(
         acik=acik(), yz_islem=yz_islem_acik(), mod="PAPER", varlik="cbBTC (Solana)",
         toplam=round(p["equity"], 2), kz=round(p["pnl"], 2), kz_pct=round(p["pnl"] / paper.start_cash * 100, 2),
@@ -417,8 +419,10 @@ def ozet(paper, son=12, agirlik_yolu=None):
         kapanan=len(pnl), kazanma_pct=round(sum(x > 0 for x in pnl) * 100 / len(pnl), 1) if pnl else None,
         son_tahmin=son_t[0] if son_t else None, tahminler=son_t,
         son_gecerli=next((t for t in son_t if t.get("yon")), None),
-        islemler=[dict(ts=t["ts"], yon=t["side"], pnl=t["pnl"], neden=t["reason"]) for t in paper.trades(20)
-                  if t["decision"] == "KOPYALANDI"],
+        islemler=[dict(ts=t["ts"], yon=t["side"], pnl=net.get(t["id"], t["pnl"]), pnl_kayitli=t["pnl"], neden=t["reason"])
+                  for t in paper.trades(20) if t["decision"] == "KOPYALANDI"],
+        pnl_tanim="alış + satış ücreti dahil (kayıtlı satış pnl'i yalnız satış ücretini içerir; geçmiş satır yazılmadı)",
+        pnl_mutabakat=dict(fark=round(mut.get("mutabakat_farki", 0.0), 6), mutabik=mut.get("mutabik")),
         kurallar=dict(ufuk_saat=UFUK_SN // 3600, min_guven=MIN_GUVEN, zarar_kes_pct=ZARAR_KES_PCT, dusus_kapisi_pct=DUSUS_KAPISI,
                       poz_oran_pct=int(POZ_ORAN * 100)))
 
