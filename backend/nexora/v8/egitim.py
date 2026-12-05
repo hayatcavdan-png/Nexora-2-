@@ -281,6 +281,15 @@ def _optuna_var():
     return u.find_spec("optuna") is not None
 
 
+def optuna_deposu(url):
+    """Kalıcı Optuna deposu. SQLite: kilit beklemesi 60 sn (paralel işçiler). Şema yaratma yarışını önlemek için süreç havuzundan
+    ÖNCE bir kez çağrılmalıdır (kaggle_egitim.main)."""
+    import optuna
+    if isinstance(url, str) and url.startswith("sqlite"):
+        return optuna.storages.RDBStorage(url, engine_kwargs=dict(connect_args=dict(timeout=60)))
+    return url
+
+
 def ara(a, y, karar, etiket, gel, kod, butce, tohum, embargo, maliyet, yontem_zorla=None, depo=None, calisma=None):
     """Bir özelliğin parametresini YALNIZ geliştirme iç katlarında seçer. Amaç: katdışı yön isabetinin baz orandan farkı (|z|);
     ters bilgi de bilgidir (işaret modelde öğrenilir). Dönüş: (en iyi p, deneme listesi, yöntem)."""
@@ -306,7 +315,7 @@ def ara(a, y, karar, etiket, gel, kod, butce, tohum, embargo, maliyet, yontem_zo
             p = {k: (tr.suggest_int(k, int(lo), int(hi)) if tam else tr.suggest_float(k, lo, hi)) for k, (lo, hi, tam) in uzay.items()}
             s = puan(p); denemeler.append(dict(p=p, puan=s)); return -1e9 if s is None else s
         if depo:                                   # kalıcı Optuna kontrol noktası: tamamlanan denemeler TEKRAR çalıştırılmaz
-            st = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=tohum), storage=depo,
+            st = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=tohum), storage=optuna_deposu(depo),
                                      study_name=f"{calisma}:{kod}", load_if_exists=True)
             biten = [t for t in st.trials if t.state.name == "COMPLETE"]
             kalan = max(0, butce - len(biten))

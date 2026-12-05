@@ -66,6 +66,11 @@ def model_govdesi(model):
         a, t = _lgb_agaclar(model.m.booster_); return dict(tur="agac_toplami", kaynak="lightgbm", agaclar=a, taban=t)
     if ad == "XGBoost":
         a, t = _xgb_agaclar(model.m.get_booster()); return dict(tur="agac_toplami", kaynak="xgboost", agaclar=a, taban=t)
+    if ad in ("LGBMClassifier", "Booster") and type(model).__module__.startswith("lightgbm"):
+        a, t = _lgb_agaclar(getattr(model, "booster_", model)); return dict(tur="agac_toplami", kaynak="lightgbm", agaclar=a, taban=t)
+    if ad in ("XGBClassifier", "Booster") and type(model).__module__.startswith("xgboost"):
+        b = model.get_booster() if hasattr(model, "get_booster") else model
+        a, t = _xgb_agaclar(b); return dict(tur="agac_toplami", kaynak="xgboost", agaclar=a, taban=t)
     if ad == "Pipeline":
         sc, lr = model.steps[0][1], model.steps[-1][1]
         return dict(tur="lojistik", kaynak="sklearn", ort=[float(x) for x in sc.mean_], olcek=[float(x) for x in sc.scale_],

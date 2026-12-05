@@ -86,6 +86,23 @@ Temel olarak bu belge (A + B + E) kullanıldı; FIXED olup etkilenmeyen maddeler
 | F-18 | PR #54 birleştirme çakışması | ✅ | REST: mergeable=true, mergeable_state=clean (taban `audit/nexora-8-final-verification`); main'e dokunulmadı |
 | F-19 | Kaynak ölçümü / izolasyon | ✅ | 27 profil FIXTURE hattı: 489,7 sn, azami RSS 588 MB, CPU 568,6 sn (izole venv, üretim sunucusu değil); artefakt 3,4 MB, önbellek 2,6 MB |
 
+## G. Gerçek eğitim hatalarının kapatılması (Kaggle) — ayrıntı: `kaggle_egitim_duzeltme.md`
+
+| # | Konu | Durum | Kanıt |
+|---|---|---|---|
+| G-1 | `cannot pickle 'module' object` kök nedeni (adaptör modül tutuyordu) | Düzeltildi | `ml_adaptor` + `test_v8_kaggle_fix::KokNeden` |
+| G-2 | BTC HL_001, SOL HL_001/005/030 yeniden eğitim | Kod hazır; gerçek veri Kaggle'da | `kaggle_egitim.py`, Notebook |
+| G-3 | LightGBM/XGBoost/River/sklearn kaydet-yükle-tahmin eşitliği; modül koruması | Test edildi | `RunnerYamasi`, `ModelPaketi` |
+| G-4 | 4 CPU / 30 GiB yalıtımı; sunucu yalnız hafif çıkarım | Test edildi | `RLIMIT_AS` işçi başına; `sinirli_tahmin` `agir == []` |
+| G-5 | 60/120/180/240 dk örneklem (eşik ≥ 100 düşürülmedi) | Analiz edildi | `veri_kapsami.orneklem` |
+| G-6 | 323.903 açıklaması; +104 gün bağımsızlığı bozmayan veri | Analiz edildi | `veri_kapsami.kapsam` |
+| G-7 | 12 aday → 121 nedensel kart, veri güdümlü aile (kopya ≠ aile) | Bağlandı | `havuz_ozellik`, `profil_yarisi(havuz=True)` |
+| G-8 | Optuna kontrol noktası; başarılı iş tekrarlanmaz | Test edildi | `OptunaKontrolNoktasi`, `kontrol.sqlite`, `--atla` |
+| G-9 | Scalping: yön ön eğitimi ↔ maliyet doğrulaması ayrı; maliyet kanıtı yoksa PAPER yok | Uygulandı | `scalping_asamalari`, `durum_belirle(maliyet_kaniti)` |
+| G-10 | BTC/USD perp veriyle eğitilmez | Uygulandı | `manifest_hakki` |
+| G-11 | Android'e aktarılabilir sürümlü artefakt `nexora-model/1` | Uygulandı | `model_paketi` |
+| G-12 | Paralel Optuna şema yarışı (`alembic_version UNIQUE`) | Bulundu + düzeltildi | `egitim.optuna_deposu` |
+
 ## C. Bugünkü durum
 
 - Yeni motor kurulu ve gölgede ölçer; **PAPER pozisyon açmaz**, çünkü karnede kanıtlı hücre yok (E-1…E-4). Bu tasarım gereğidir.
@@ -116,3 +133,4 @@ Temel olarak bu belge (A + B + E) kullanıldı; FIXED olup etkilenmeyen maddeler
 | E-9 | Dot ham arşivi (1.576.425 mum) erişilebilir değil; kullanım hakkı belgesi yok | veri / hukuk | Arşiv + hak belgesi veri klasörüne `V8_MANIFEST.json` `kullanim_hakki` ile konursa `python3 backend/v8_ajan.py --master --yaris --veri <klasör> --cikti <çıktı>` |
 | E-10 | Çıkış vekili HL / Binance / Coinbase uçlarını engelliyor | ortam | Ortam ağ izin listesi (kullanıcı onayı) — hak doğrulaması yine gerekli |
 | E-11 | Yeni bağımsız test penceresi yok → gerçek veriyle eğitilse bile VALIDATION_PENDING | zaman | dondurma sonrası temiz pencere |
+| E-12 | `NEXORA_CHECKPOINT.zip` ve `research_runner.py` bu oturumdan erişilemedi (Drive 10 MB sınırı) | erişim | Notebook checkpoint'i Kaggle'da salt-okunur envanterler; yama kaynağı görmeden uygulanır |

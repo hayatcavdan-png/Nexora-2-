@@ -171,6 +171,12 @@ def main(argv=None):
         if r and r[0] != "HATA": print(f"ATLANDI (kontrol noktası: {r[0]}): {i}", flush=True); continue
         yap.append(i)
     print(json.dumps(dict(surum=ks, korunan=sorted(atla), calisacak=yap), ensure_ascii=False), flush=True)
+    if yap:                                       # Optuna şemasını işçilerden önce bir kez kur (paralel alembic yarışı → IntegrityError)
+        try:
+            from nexora.v8 import egitim as E
+            E.optuna_deposu("sqlite:///" + os.path.join(a.cikti, "optuna.sqlite"))
+        except ImportError:
+            pass
     with ProcessPoolExecutor(max_workers=max(1, min(a.isci, 4))) as ex:
         fut = {ex.submit(is_calistir, i, ayar): i for i in yap}
         for f in as_completed(fut):

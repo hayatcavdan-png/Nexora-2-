@@ -1,0 +1,216 @@
+"""Kaggle eğitim hatalarının kapatılması: 'cannot pickle module' kök nedeni, kaydet/yükle/tahmin eşitliği (LightGBM, XGBoost, River,
+sklearn), modül koruması, Android JSON model paketi + sınırlı süreçte hafif çıkarım, kalıcı Optuna kontrol noktası, veri kapsamı
+(dış pencereler hariç), örneklem yeterliliği, BTC perp koruması, scalping maliyet kapısı, havuz özellik nedenselliği, Kaggle koşucusu.
+Sentetik veri yalnız işlev testidir (performans kanıtı değil)."""
+import hashlib, importlib.util, json, os, pickle, subprocess, sys, tempfile, unittest
+
+KOK = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, KOK); sys.path.insert(0, os.path.join(KOK, "..", "kaggle"))
+import numpy as np
+
+from nexora.v8 import egitim as E, manifest as MAN, motor27 as M27, veri_hakki as VH, veri_kapsami as VK
+
+ML = all(importlib.util.find_spec(m) for m in ("sklearn", "lightgbm", "xgboost", "river", "optuna"))
+
+
+def _Xy(n=500, d=4, s=3):
+    r = np.random.RandomState(s); X = r.randn(n, d); y = (X[:, 0] - 0.5 * X[:, 1] + r.randn(n) * 0.7 > 0).astype(int)
+    return X, y
+
+
+def _river(X, y):
+    from nexora.v8 import ml_adaptor as MA
+    rv = MA.River(X.shape[1])
+    for i, (x, t) in enumerate(zip(X, y)): rv.ogren(list(x), int(t), karar_at=i, etiket_at=i + 1, simdi=i + 1)
+    return rv
+
+
+class _Eski:                                            # eski research_runner adaptörünün davranışı: modülü öznitelikte tutar
+    def __init__(self): self.lgb = np; self.w = [1.0]
+
+
+@unittest.skipUnless(ML, "ML kütüphaneleri yok (pip install -r backend/requirements-ml.txt)")
+class KokNeden(unittest.TestCase):
+    def test_hata_yeniden_uretilir_ve_adaptorler_modulsuz(self):
+        from nexora.v8 import ml_adaptor as MA
+        with self.assertRaisesRegex(TypeError, "module"): pickle.dumps(_Eski())
+        X, y = _Xy()
+        for m in (MA.LightGBM(n_estimators=20).fit(X, y), MA.XGBoost(n_estimators=20).fit(X, y), _river(X[:100], y[:100])):
+            self.assertEqual(MA.modul_ara(m), [], type(m).__name__); pickle.loads(pickle.dumps(m))
+
+    def test_modul_nesnesi_kaydedilmez(self):
+        from nexora.v8 import ml_adaptor as MA
+        self.assertEqual(MA.modul_ara(_Eski()), ["kok.lgb"])
+        d = tempfile.mkdtemp()
+        with self.assertRaises(MA.ModulNesnesi): MA.kaydet(_Eski(), d, "eski")
+        self.assertEqual(os.listdir(d), [], "yarım dosya kalmamalı")
+
+
+@unittest.skipUnless(ML, "ML kütüphaneleri yok")
+class RunnerYamasi(unittest.TestCase):
+    def setUp(self):
+        import research_runner_yamasi as Y; self.Y = Y
+
+    def test_dort_kutuphane_kaydet_yukle_tahmin_esit(self):
+        import lightgbm, xgboost
+        from sklearn.linear_model import LogisticRegression
+        from nexora.v8 import ml_adaptor as MA
+        X, y = _Xy(); d = tempfile.mkdtemp()
+        modeller = dict(lgb_ham=lightgbm.LGBMClassifier(n_estimators=25, verbose=-1).fit(X, y),
+                        xgb_ham=xgboost.XGBClassifier(n_estimators=25).fit(X, y),
+                        lgb_adaptor=MA.LightGBM(n_estimators=25).fit(X, y), xgb_adaptor=MA.XGBoost(n_estimators=25).fit(X, y),
+                        sklearn=LogisticRegression().fit(X, y), river=_river(X[:300], y[:300]))
+        turler = {}
+        for ad, m in modeller.items():
+            k = self.Y.guvenli_kaydet(m, d, ad, X_ornek=X[:128])
+            self.assertTrue(k["esitlik"]["tamam"], (ad, k)); turler[ad] = k["tur"]
+            p = self.Y.guvenli_yukle(os.path.join(d, f"{ad}.kayit.json"), d)(X[:8]); self.assertEqual(len(p), 8)
+        self.assertEqual(turler, dict(lgb_ham="lightgbm", xgb_ham="xgboost", lgb_adaptor="lightgbm", xgb_adaptor="xgboost",
+                                      sklearn="pickle", river="pickle"))
+
+    def test_sha_degisirse_yuklenmez(self):
+        from sklearn.linear_model import LogisticRegression
+        X, y = _Xy(); d = tempfile.mkdtemp(); k = self.Y.guvenli_kaydet(LogisticRegression().fit(X, y), d, "m")
+        with open(os.path.join(d, k["dosya"]), "ab") as f: f.write(b"x")
+        with self.assertRaisesRegex(ValueError, "SHA"): self.Y.guvenli_yukle(k, d)
+
+    def test_dump_korumasi_ac_kapa(self):
+        self.assertTrue(self.Y.yama_uygula())
+        try:
+            with self.assertRaises(self.Y.ModulNesnesi): pickle.dumps(_Eski())
+            self.assertEqual(pickle.loads(pickle.dumps([1, 2])), [1, 2])
+            self.assertFalse(self.Y.yama_uygula())                               # idempotent
+        finally:
+            self.assertTrue(self.Y.yama_kaldir())
+        with self.assertRaisesRegex(TypeError, "module"): pickle.dumps(_Eski())   # özgün davranış geri
+
+
+@unittest.skipUnless(ML, "ML kütüphaneleri yok")
+class ModelPaketi(unittest.TestCase):
+    def test_json_paket_esitlik_sinirli_surec_kurcalama(self):
+        import lightgbm, xgboost
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+        from nexora.v8 import model_paketi as P
+        X, y = _Xy()
+        secim = [("ema_x", E.VARSAYILAN["ema_x"]), ("rsi_aralik", E.VARSAYILAN["rsi_aralik"])]
+        for ad, m, tol in (("lgb", lightgbm.LGBMClassifier(n_estimators=30, verbose=-1).fit(X, y), 1e-9),
+                           ("xgb", xgboost.XGBClassifier(n_estimators=30).fit(X, y), 1e-6),
+                           ("skl", make_pipeline(StandardScaler(), LogisticRegression()).fit(X, y), 1e-9)):
+            p = P.paketle(m, "HL_015", 15, secim); self.assertTrue(P.dogrula(p))
+            self.assertGreater(p["isinma_bar"], 0)
+            yol = os.path.join(tempfile.mkdtemp(), f"{ad}.nexora-model.json"); P.yaz(p, yol)
+            ref = m.predict_proba(X[:64])[:, 1]
+            self.assertLess(np.max(np.abs(P.tahmin(P.oku(yol), X[:64]) - ref)), tol, ad)
+            ps, bilgi = P.sinirli_tahmin(yol, X[:16])
+            self.assertLess(np.max(np.abs(ps - ref[:16])), tol, ad)
+            self.assertEqual(bilgi["agir"], [], "sunucu çıkarımı ağır kütüphane yüklememeli")
+            j = json.load(open(yol)); j["esik"] = 0.9
+            with open(yol, "w") as f: json.dump(j, f)
+            with self.assertRaisesRegex(ValueError, "SHA"): P.oku(yol)
+
+
+@unittest.skipUnless(ML, "ML kütüphaneleri yok")
+class OptunaKontrolNoktasi(unittest.TestCase):
+    def test_ikinci_kosu_deneme_tekrarlamaz(self):
+        prof = E.Profil("HL_015", "hl", 15); m = E.sentetik_1dk(60 * 24 * 25, tohum=5)
+        depo = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "optuna.sqlite")
+        a1 = E.egit(m, prof, butce=3, arama_yontemi="optuna", optuna_depo=depo, calisma="t")
+        a2 = E.egit(m, prof, butce=3, arama_yontemi="optuna", optuna_depo=depo, calisma="t")
+        self.assertEqual(a1.get("model_hash"), a2.get("model_hash"))
+        s = json.dumps(a2, default=str, ensure_ascii=False)
+        self.assertIn("kalıcı", s); self.assertIn("yeni 0)", s)
+        self.assertNotIn("yeni 0)", json.dumps(a1, default=str, ensure_ascii=False))
+
+
+class VeriKapsami(unittest.TestCase):
+    def test_323903_aciklamasi_ve_ek_gun(self):
+        k = VK.kapsam()
+        self.assertEqual(k["v06_gelistirme_gun"], 75); self.assertEqual(k["v06_gelistirme_dk_3coin"], 324000)
+        self.assertAlmostEqual(k["kullanilabilir_gun"], 179, delta=0.5); self.assertAlmostEqual(k["ek_gun"], 104, delta=0.5)
+        for bas, bit, _ in k["kullanilabilir"]:                         # hiçbir dış pencereyle kesişmez
+            for db, dbt, _ in k["dis_pencereler"]: self.assertTrue(bit <= db or bas >= dbt, (bas, bit, db, dbt))
+
+    def test_orneklem_esikleri_dusurulmez(self):
+        r = {dk: VK.orneklem(75, dk, 4 * dk, dk)["dis_bagimsiz"] for dk in (60, 120, 180, 240)}
+        self.assertEqual(r, {60: 82, 120: 37, 180: 22, 240: 14})
+        self.assertFalse(any(VK.orneklem(75, dk, 4 * dk, dk)["dis_yeterli"] for dk in r))
+        self.assertTrue(VK.orneklem(179, 60, 240, 60)["dis_yeterli"])
+        self.assertFalse(VK.orneklem(179, 240, 960, 240)["dis_yeterli"])
+
+
+def _klasor(d, grup, venue, urun, hak=True, maliyet=False):
+    g = os.path.join(d, grup); os.makedirs(g)
+    a = np.array(E.sentetik_1dk(1500, tohum=2), float)
+    np.savez(os.path.join(g, "x.npz"), t=a[:, 0].astype(np.int64), o=a[:, 1], h=a[:, 2], l=a[:, 3], c=a[:, 4], v=a[:, 5])
+    MAN.kaydet(g, "x.npz", MAN.Anahtar(grup, venue, urun, "BTC", "v1", "f1", 60, 0, 60), len(a), int(a[0, 0]), int(a[-1, 0]))
+    mm = MAN.oku(g)
+    if hak:
+        with open(os.path.join(g, "l.txt"), "wb") as f: f.write(b"L")
+        mm["kullanim_hakki"] = dict(kaynak="hl_info_api", belge="l.txt", belge_sha256=hashlib.sha256(b"L").hexdigest(),
+                                    onaylayan="s", tarih="2026-12-05", amac="egitim")
+    if maliyet:
+        mm["maliyet_kaniti"] = {}
+        for k in VH.MALIYET_KALEMLERI:
+            with open(os.path.join(g, k + ".csv"), "wb") as f: f.write(k.encode())
+            mm["maliyet_kaniti"][k] = dict(dosya=k + ".csv", sha256=hashlib.sha256(k.encode()).hexdigest())
+    with open(os.path.join(g, MAN.MANIFEST_AD), "w") as f: json.dump(mm, f)
+    return g
+
+
+class KorumaKapilari(unittest.TestCase):
+    def test_btc_usd_perp_ile_egitilmez(self):
+        izin, neden = VH.manifest_hakki(_klasor(tempfile.mkdtemp(), "btc", "hyperliquid", "perp"), "btc")
+        self.assertFalse(izin, neden)
+
+    def test_scalping_on_egitim_ve_maliyet_ayri(self):
+        s = VH.scalping_asamalari(_klasor(tempfile.mkdtemp(), "scalping", "hyperliquid", "perp"))
+        self.assertTrue(s["on_egitim"][0], s); self.assertFalse(s["maliyet"][0]); self.assertEqual(len(s["maliyet"][1]), 3)
+        self.assertTrue(VH.scalping_asamalari(_klasor(tempfile.mkdtemp(), "scalping", "hyperliquid", "perp", maliyet=True))["maliyet"][0])
+        self.assertFalse(VH.scalping_asamalari(_klasor(tempfile.mkdtemp(), "scalping", "hyperliquid", "perp", hak=False))["on_egitim"][0])
+
+    def test_maliyet_kaniti_yoksa_paper_yok(self):
+        V = dict(durum="VAR"); eg = dict(durum="RESEARCH", aileler=list(range(10)))
+        ok = dict(durum="TRAINED", politika="model", dis=dict(yeni_holdout=True, net_alt=0.1))
+        d, neden = M27.durum_belirle(V, eg, ok, golge_kanit=dict(kabul=True), onay=True, maliyet_kaniti=False)
+        self.assertEqual(d, "SHADOW_READY"); self.assertIn("kayma", neden)
+        self.assertEqual(M27.durum_belirle(V, eg, ok, golge_kanit=dict(kabul=True), onay=True)[0], "PAPER_APPROVED")
+
+
+class HavuzOzellik(unittest.TestCase):
+    def test_121_nedensel_kart_ve_onek_nedenselligi(self):
+        from nexora.v8 import havuz_ozellik as H
+        u, red = H.uygun_kartlar(); self.assertEqual(len(u), 121)
+        self.assertFalse({"adx", "atr", "obi"} & set(u))
+        b = E.utc_birlestir(E.sentetik_1dk(60 * 24 * 4, tohum=8), 15)
+        k = u[:20]; V, _ = H.oy_matrisi(b, k); n = len(b) // 2
+        Vk, _ = H.oy_matrisi(b[:n], k)
+        self.assertTrue(np.array_equal(np.asarray(V)[:n], np.asarray(Vk)), "gelecek bar geçmiş oyu değiştirmemeli")
+
+
+@unittest.skipUnless(ML, "ML kütüphaneleri yok")
+class KaggleKosucu(unittest.TestCase):
+    def test_kontrol_noktasi_atla_ve_kapilar(self):
+        d = tempfile.mkdtemp(); v = os.path.join(d, "veri"); os.makedirs(v)
+        for c, s in (("BTC", 1), ("SOL", 2)):
+            a = np.array(E.sentetik_1dk(60 * 24 * 30, tohum=s, t0=1776211200), float)   # 2026-04-15: dış pencere dışı
+            np.savez(os.path.join(v, c + ".npz"), t=a[:, 0].astype(np.int64), o=a[:, 1], h=a[:, 2], l=a[:, 3], c=a[:, 4], v=a[:, 5])
+        with open(os.path.join(v, "lisans.txt"), "w") as f: f.write("TEST")
+        with open(os.path.join(v, "hak.json"), "w") as f:
+            json.dump(dict(kaynak="hl_info_api", belge="lisans.txt", onaylayan="t", tarih="2026-12-05"), f)
+        kos = [sys.executable, "-W", "ignore", os.path.join(KOK, "kaggle_egitim.py"), "--veri", v, "--hak", os.path.join(v, "hak.json"),
+               "--cikti", os.path.join(d, "o"), "--butce", "2", "--isci", "2", "--havuzsuz"]
+        r1 = subprocess.run(kos + ["--sadece", "SOL:HL_015,BTC:BTC_060", "--atla", "SOL:HL_001"], capture_output=True, text=True, timeout=600)
+        self.assertIn("SOL:HL_015: VALIDATION_PENDING", r1.stdout, r1.stderr[-800:])
+        self.assertIn("BTC:BTC_060: DATA_BLOCKED", r1.stdout)
+        self.assertNotIn("PAPER_APPROVED", r1.stdout.replace("PAPER_APPROVED yok", ""))
+        r2 = subprocess.run(kos + ["--sadece", "SOL:HL_015"], capture_output=True, text=True, timeout=600)
+        self.assertIn("ATLANDI", r2.stdout, r2.stderr[-800:])
+        r3 = subprocess.run(kos[:6] + ["--cikti", os.path.join(d, "o2"), "--sadece", "SOL:HL_015", "--butce", "2"],
+                            capture_output=True, text=True, timeout=600)
+        self.assertIn("DATA_BLOCKED", r3.stdout)                       # hak belgesi yoksa veri kullanılmaz
+
+
+if __name__ == "__main__":
+    unittest.main()

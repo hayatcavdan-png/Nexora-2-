@@ -1,0 +1,119 @@
+# NEXORA 8.0 — Gerçek eğitim hatalarının kapatılması (Kaggle)
+
+Tarih: 2026-12-05 · Dal: `feature/nexora-8-closure` (PR #54) · Koşucu sürümü: `nexora-kaggle-1`
+Hiçbir model `PAPER_APPROVED` yapılmadı. Gerçek emir yok, üretim sunucusuna dokunulmadı, ücretli servis kullanılmadı.
+
+## 0. Erişim engeli (dürüst kayıt)
+
+| Girdi | Durum |
+|---|---|
+| `NEXORA_CHECKPOINT.zip` (Dot'un Kaggle çıktısı) | Bu oturumdan **erişilemedi**: Drive bağlayıcısı indirmede 10 MB sınırını aştı, zip içerik okuma desteklenmiyor; "Try again" sonrası da aynı. |
+| `research_runner.py` kaynağı | Repoda yok; checkpoint içinde olduğu varsayılıyor → erişilemedi. |
+| Dot'un ham arşivi (1.576.425 mum) | Erişilemedi (E-9). |
+
+Sonuç: kök neden **repodaki `ml_adaptor.py` üzerinde yeniden üretildi ve düzeltildi**. `research_runner.py` için kaynağı görmeden
+uygulanabilen yama (`kaggle/research_runner_yamasi.py`) ve checkpoint'i salt-okunur envanterleyen Notebook verildi. 11 başarılı
+model ve Optuna depoları bu oturumda görülemediği için **Notebook içinde** korunur (SHA-256 envanteri + `--atla` + yeni depo ayrı dosya).
+
+## 1. `TypeError: cannot pickle 'module' object` — kök neden
+
+`ml_adaptor.LightGBM / XGBoost / River` kurucuları kütüphaneyi örnek özniteliğinde tutuyordu (`self.lgb = lightgbm`,
+`self.xgb = xgboost`, `self.rv = river`). `pickle`/`joblib` modül nesnesini serileştiremez → eğitim bittikten sonra **kayıt adımında**
+çöküş (BTC HL_001, SOL HL_001, SOL HL_005, SOL HL_030). Yeniden üretim: `tests/test_v8_kaggle_fix.py::KokNeden`.
+
+Düzeltme (5517848 + bu görev):
+1. Adaptörler modül saklamaz; kullanım anında `_gerekli(ad, modul)` ile içe aktarır.
+2. `ml_adaptor.kaydet`: LightGBM → `.lgb.txt`, XGBoost → `.xgb.json` (Booster; sklearn 1.9 `_estimator_type` sorunu yok),
+   diğerleri → `modul_ara` taraması (modül varsa `ModulNesnesi`, **yarım dosya yazılmaz**) + pickle. Her kayıtta SHA-256.
+3. `kaggle/research_runner_yamasi.py`: `guvenli_kaydet / guvenli_yukle` (ham `LGBMClassifier`/`XGBClassifier`, adaptörler, sklearn,
+   River); yeniden yükleme sonrası **tahmin eşitliği zorunlu** (XGBoost float32 toplama → tol 1e-6, diğerleri 1e-9).
+   `yama_uygula()` pickle/joblib dump öncesi modül yolu listesiyle açık hata verir (idempotent; `yama_kaldir()` ile geri alınır).
+
+## 2. Dört modelin yeniden eğitimi
+`backend/kaggle_egitim.py` (varsayılan `--sadece BTC:HL_001,SOL:HL_001,SOL:HL_005,SOL:HL_030`):
+- `kontrol.sqlite`: (iş, kod sürümü, ayar, veri imzası) anahtarı tamamlanmışsa **tekrar eğitilmez**; HATA kayıtları yeniden denenir, silinmez.
+- `--atla` (liste ya da JSON): Dot'un 11 başarılı modeli hiç çalıştırılmaz.
+- Optuna: `optuna.sqlite` RDBStorage + `load_if_exists` → yalnız eksik denemeler (`kalan = bütçe − tamamlanan`). Kanıt: ikinci koşu
+  "yeni 0", aynı `model_hash`, 6,0 sn → 0,9 sn. Dot'un önceki Optuna deposu **ayrı ve salt-okunur** (Notebook envanteri).
+- Paralel işçi yarışında bulunan hata: 4 süreç aynı anda Optuna şeması kurunca `alembic_version UNIQUE` hatası → şema artık havuzdan
+  önce bir kez kurulur; SQLite kilit beklemesi 60 sn (`egitim.optuna_deposu`). Notebook simülasyonunda 4 iş paralel, 0 HATA.
+
+## 3. Kaynak yalıtımı (Kaggle 4 CPU / 30 GiB; sunucu yalnız hafif çıkarım)
+- En çok 4 işçi; işçi başına `RLIMIT_AS` (varsayılan 7 GiB → 28 GiB < 30 GiB).
+- Sunucu çıkarımı: `model_paketi.sinirli_tahmin` ayrı süreçte `RLIMIT_AS` 256 MB + `RLIMIT_CPU` 20 sn; JSON paketi saf NumPy ile
+  değerlendirilir → **lightgbm/xgboost/sklearn/river/optuna yüklenmez** (test: `agir == []`). Paket ≤ 8 MB, ağaç ≤ 2000, düğüm ≤ 400 bin.
+
+## 4. 60/120/180/240 dk profillerde yetersiz örneklem
+Bağımsız dış örnek = dış karar sayısı ÷ (ufuk barı ÷ karar barı). Kabul eşiği **≥ 100 bağımsız dış örnek; düşürülmedi.**
+147 bar ısınma her kopuk parçada ayrı ödenir; etiket olgunlaşması (ufuk) her parçanın sonunu keser.
+
+| Profil | Ufuk (4 bar) | 75 gün (V06 geliştirme) | 179 gün, 5 kopuk parça | Eşik |
+|---|---|---|---|---|
+| 60 dk | 240 dk | 82 | **177** | ≥ 100 |
+| 120 dk | 480 dk | 37 | 69 | ≥ 100 |
+| 180 dk | 720 dk | 22 | 33 | ≥ 100 |
+| 240 dk | 960 dk | 14 | 15 | ≥ 100 |
+
+Bilimsel seçenekler (hiçbiri uygulanmadı, karar sahibindir):
+1. **Arşiv sonrası yeni veri** (2026-11-18 sonrası): 240 dk için yaklaşık bir yıllık ek temiz veri gerekir.
+2. **Örtüşmeyen ufuk** (ufuk = 1 bar): 75 günde 60 dk → 330, 120 dk → 150 (eşiği geçer), 180 → 90, 240 → 60. Bu **ürün sözleşmesini**
+   (tahmin ufkunu) değiştirir; onaysız uygulanmaz.
+3. Coinler arası havuzlama bağımsız örnek sayısını artırmaz (aynı saatteki BTC/ETH/SOL kararları bağımlıdır); sayılmadı.
+
+## 5. Neden 1.576.425 mumun yalnız 323.903'ü geliştirmede?
+Tarih defterindeki (`backend/veri/v8_tarih_defteri.json`) **tüm** önceki dış test pencereleri, hangi varlık için açılmış olursa olsun,
+eğitim/optimizasyon dışıdır. V06 geliştirme penceresi 2025-11-18 → 2026-02-01 = 75 gün × 1440 × 3 coin = **324.000** dk; eksik dakikalar
+çıkınca 323.903. Arşivin geri kalanı dış pencerelerde (186 gün) ya da hiç kullanılmamış aralıklardadır.
+
+| Dış pencere (eğitime girmez) | Gün |
+|---|---|
+| 2026-02-01 → 2026-04-15 | 73 |
+| 2026-06-01 → 2026-07-01 | 30 |
+| 2026-08-01 → 2026-10-01 | 61 |
+| 2026-10-26 → 2026-11-06 | 11 |
+| 2026-11-07 → 2026-11-18 | 11 |
+
+**Bağımsızlığı bozmayan ek eğitim verisi** (`veri_kapsami.kapsam()`): 2026-04-15→06-01 (47 g), 07-01→08-01 (31 g), 10-01→10-26 (25 g),
+11-06→11-07 (1 g) → **+104 gün ≈ 449.280 dk** (3 coin); toplam 179 gün. Yeni dış test yalnız **2026-11-18 sonrası** açılabilir.
+Koşucu bu ayrımı `dis_pencere_disinda()` ile mum düzeyinde uygular.
+
+## 6. Neden yalnız 12 aday sinyal? 124 kartın bağlanması
+12 = `egitim.OZELLIKLER` parametrik aileleri (parametre araması bunlarda yapılır); 124 gösterge kartı optimizasyon havuzuna bağlı değildi.
+`havuz_ozellik.uygun_kartlar()` **121** kartı bağlar (yön rolü, canlı-yalnız değil, yeniden çizim yok, 8.0.2 ölçülmüş ısınma);
+dışarıda kalanlar: `adx`, `atr` (yön oyu değil), `obi` (canlı-yalnız). Oy matrisi artımlı ve **önek-nedensel** (test: gelecek bar geçmiş
+oyu değiştirmez). Kopya sinyaller **ayrı aile sayılmaz**: aileler geliştirme verisinde |ρ| ≥ 0,5 bağlı bileşenleriyle ve Meff (Li & Ji)
+ile veriden kurulur; kabul için ≥ 10 aile **ve** Meff ≥ 10. Şart sağlanmazsa politika `islemsiz` → `REJECTED` (sentetik veride
+1 aile → reddedildi, beklenen davranış).
+
+## 7. Scalping (9 model)
+`veri_hakki.scalping_asamalari()` iki ayrı aşama döndürür:
+- **Yön ön eğitimi**: kullanım hakkı doğrulanmış ve ürün sözleşmesi tam olarak `hyperliquid/perp` → araştırma amaçlı izinli.
+- **Gerçekçi maliyet doğrulaması**: manifest `maliyet_kaniti` içinde `fonlama`, `bbo`, `kayma` (dosya + SHA-256). Eksikse
+  `motor27.durum_belirle(..., maliyet_kaniti=False)` → en fazla `SHADOW_READY`; **PAPER onayı yok** (manuel onay verilse bile).
+
+## 8. BTC/USD
+`veri_hakki.manifest_hakki`: `btc` grubunda ürünü `perp` olan herhangi bir girdi reddedilir ("BTC/USD grubu perpetual veriyle eğitilmez").
+Koşucuda `BTC:BTC_060` HL perp verisiyle `DATA_BLOCKED` (test edildi).
+
+## 9. Android'e aktarılabilir sürümlü artefakt
+`model_paketi`, biçim `nexora-model/1` JSON: pickle ve modül yok; `gostergeler[{kod, p, isinma_bar}]`, `ozellik_sirasi`, `model`
+(`agac_toplami` LightGBM/XGBoost ya da `lojistik` sklearn), `kalibrasyon` (Platt), `esik`, `egitim` meta, gövde `sha256`.
+Eşitlik: LightGBM/sklearn ~1e-16, XGBoost ~2e-7 (float32 eşik/yaprak; tol 1e-6). Kurcalama → `paket SHA-256 tutmuyor`.
+Kotlin tarafında aynı ağaç yürüyüşü ileri iştir; mevcut ekran yalnız sunucu durumunu gösterir, durum üretmez.
+121 kart havuzu açıkken artefakt yereldir (topluluk/rejim taşınabilir değil); Android paketi için `--havuzsuz` ile ayrı çıktı.
+
+## 10. Testler (yalnız etkilenenler)
+| Ortam | Kapsam | Sonuç |
+|---|---|---|
+| venv (lightgbm 4.6, xgboost 3.0.2, river 0.22, optuna 4.4, sklearn 1.9.1) | `test_v8_kaggle_fix.py` (yeni, 14 test) | 14 geçti |
+| venv | değişen modülleri içe aktaran 8 dosya | 153 geçti, 2 atlandı |
+| sistem Python (ML yok) | aynı 8 + yeni dosya | 151 geçti, 18 atlandı (ML gerektirenler) |
+| venv | egitim değişikliği sonrası 4 dosya | 53 geçti, 1 atlandı |
+| Notebook simülasyonu | sahte checkpoint (Optuna 3 deneme) + sentetik veri, `/kaggle` yolları geçici köke | 0 HATA; envanter korundu; ikinci koşu ATLANDI |
+
+## 11. Kalan engeller
+- E-9 / E-12: Ham arşiv, `NEXORA_CHECKPOINT.zip` ve `research_runner.py` bu oturumdan erişilemedi → gerçek yeniden eğitim Dot'un
+  Kaggle oturumunda Notebook ile yapılır.
+- E-2: Kullanım hakkı belgesi yoksa her iş `DATA_BLOCKED` (tasarım gereği).
+- E-11: Yeni bağımsız dış test penceresi yok → en iyi durum `VALIDATION_PENDING`.
+- 120/180/240 dk: ≥ 100 bağımsız örnek eşiği mevcut temiz veriyle sağlanamıyor (§4).
