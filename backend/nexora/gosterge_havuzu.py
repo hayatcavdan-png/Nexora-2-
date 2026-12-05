@@ -1,0 +1,209 @@
+"""8.0 Ortak İndikatör Havuzu (Scalping, BTC, Hyperliquid). TAMAMEN PAPER; yalnızca standart kütüphane.
+
+Sahip isteği (05.12.2026): bütün göstergeler tek havuzda toplansın; her işlemde en az 10 göstergenin verisi okunsun; havuz
+Scalping, BTC ve Hyperliquid gruplarında kullanılsın. Onaylanan plan:
+  1. Havuz: her gösterge için kart (ayar, aile, rol, kaynak, yeniden çizme durumu, gereken veri) ve her gösterge için tek bir
+     YÖN OYU (+1 yukarı / −1 aşağı / 0 yön yok; verisi yoksa None). Göstergeler `scalp_gosterge.Gostergeler` ile hesaplanır:
+     yalnızca KAPANMIŞ mum, artımlı; geleceği görmez (tests/test_gosterge_havuzu.py önek testi).
+  2. Havuz kararı: en az EN_AZ_GOSTERGE göstergenin verisi yoksa karar yok. Aynı bilgiyi veren göstergeler laboratuvarda
+     (eğitim verisinde oy korelasyonuyla) KÜMELERE ayrılır ve her küme TEK oy kullanır (üyelerinin ortalaması). Kümelerin
+     ağırlığını laboratuvar belirler (lojistik regresyon, yalnızca eğitim verisi); bilgi taşımayan gösterge elenir. Olasılık
+     eşiği geçilirse yön verilir. Ağırlık eksi olabilir (kısa vadede trend sinyallerinin çoğu ters çalışır); bu da örneklem
+     dışında sınanır.
+  3. Gruplara bağlama YALNIZCA GÖLGEDE: Scalping'de "Havuz" bir strateji gibi gölgede ölçülür; BTC ve Hyperliquid'de ayrı servis
+     (havuz_takip.py) kendi veritabanına yazar, o grupların motorlarının kararlarına dokunmaz.
+  4. Aktif PAPER işlem yalnızca karnede onaylı hücre (+ Scalping'de canlı gölge teyidi) ile; gerçek para yok.
+
+Karne: nexora/veri/havuz_karne.json (havuz_lab.py üretir). Karnede model yoksa havuz yalnızca göstergeleri okur, karar vermez.
+"""
+import json, math, os
+
+from nexora.scalp_gosterge import AILELER, GOSTERGELER
+
+EN_AZ_GOSTERGE = 10
+KARNE_YOLU = os.path.join(os.path.dirname(os.path.abspath(__file__)), "veri", "havuz_karne.json")
+
+
+def _isaret(x):
+    return (x > 0) - (x < 0)
+
+
+def _fark(g, a, b):
+    x, y = g.get(a), g.get(b)
+    return None if x is None or y is None else _isaret(x - y)
+
+
+def _esik(g, k, orta):
+    x = g.get(k)
+    return None if x is None else _isaret(x - orta)
+
+
+def _alan(g, k):
+    x = g.get(k)
+    return None if x is None else int(x)
+
+
+def _kanal_orta(g, ust, alt):
+    u, a = g.get(ust), g.get(alt)
+    if u is None or a is None or u == a: return None
+    return _isaret(g["c"] - (u + a) / 2)
+
+
+def _rvol(g):
+    r = g.get("rvol")
+    if r is None: return None
+    return _isaret(g["c"] - g["o"]) if r >= 1.5 else 0
+
+
+# kod: (rol, oy kuralı, fonksiyon). rol: "yon" (oy verir), "kalite" (yön vermez; kayıtta görünür), "canli" (yalnız canlı veri;
+# geçmişi olmadığından laboratuvarda sınanamaz ve modele girmez).
+OY = dict(
+    ema_5_8_13=("yon", "EMA 5 > 8 > 13 şeridi yukarı / aşağı sıralı", lambda g: _alan(g, "serit")),
+    ema_9_21=("yon", "EMA 9, EMA 21'in üstünde / altında", lambda g: _esik(g, "ema9_21", 0.0)),
+    ema50=("yon", "Fiyat EMA 50'nin üstünde / altında", lambda g: _fark(g, "c", "ema50")),
+    ema200=("yon", "Fiyat EMA 200'ün üstünde / altında", lambda g: _fark(g, "c", "ema200")),
+    hma=("yon", "Hull MA eğimi", lambda g: _alan(g, "hma_egim")),
+    supertrend=("yon", "Supertrend yönü", lambda g: _alan(g, "st_yon")),
+    ichimoku=("yon", "Fiyat bulutun üstünde / altında", lambda g: _alan(g, "ichi_konum")),
+    psar=("yon", "Parabolic SAR yönü", lambda g: _alan(g, "psar_yon")),
+    adx=("kalite", "Trend gücü (yön vermez)", lambda g: None),
+    dmi=("yon", "+DI, −DI'nin üstünde / altında", lambda g: _fark(g, "pdi", "mdi")),
+    rsi=("yon", "RSI 50'nin üstünde / altında", lambda g: _esik(g, "rsi", 50.0)),
+    stochrsi=("yon", "Stokastik RSI K, D'nin üstünde / altında", lambda g: _fark(g, "srsi_k", "srsi_d")),
+    stoch=("yon", "Stokastik K, D'nin üstünde / altında", lambda g: _fark(g, "stoch_k", "stoch_d")),
+    macd=("yon", "MACD histogramı artı / eksi", lambda g: _esik(g, "macd_hist", 0.0)),
+    cci=("yon", "CCI sıfırın üstünde / altında", lambda g: _esik(g, "cci", 0.0)),
+    williams=("yon", "Williams %R −50'nin üstünde / altında", lambda g: _esik(g, "wr", -50.0)),
+    roc=("yon", "ROC artı / eksi", lambda g: _esik(g, "roc", 0.0)),
+    momentum=("yon", "Momentum artı / eksi", lambda g: _esik(g, "mom", 0.0)),
+    bollinger=("yon", "Fiyat Bollinger orta bandının üstünde / altında", lambda g: _esik(g, "bb_pctb", 0.5)),
+    keltner=("yon", "Fiyat Keltner kanalının ortasının üstünde / altında", lambda g: _kanal_orta(g, "kc_ust", "kc_alt")),
+    donchian=("yon", "Fiyat Donchian kanalının ortasının üstünde / altında", lambda g: _kanal_orta(g, "dc_ust", "dc_alt")),
+    atr=("kalite", "Oynaklık (yön vermez)", lambda g: None),
+    vwap=("yon", "Fiyat VWAP'ın üstünde / altında", lambda g: _esik(g, "vwap_z", 0.0)),
+    obv=("yon", "OBV ortalamasının üstünde / altında", lambda g: _esik(g, "obv_egim", 0.0)),
+    mfi=("yon", "MFI 50'nin üstünde / altında", lambda g: _esik(g, "mfi", 50.0)),
+    cmf=("yon", "CMF artı / eksi", lambda g: _esik(g, "cmf", 0.0)),
+    hacim_profili=("yon", "Fiyat değer alanının üstünde / altında (içindeyse 0)", lambda g: _alan(g, "vp_alan")),
+    rvol=("yon", "Yüksek hacimli (≥ 1,5 kat) mumun yönü", _rvol),
+    cvd=("yon", "Son 3 mumda alıcı / satıcı taker hacmi baskın", lambda g: _esik(g, "cvd_oran", 0.0)),
+    obi=("canli", "Emir defterinde alış / satış baskın (yalnız canlı)", lambda g: _esik(g, "obi", 0.0)),
+    heikin_ashi=("yon", "Heikin Ashi mum rengi (yalnız sinyal; işlem gerçek fiyatla)", lambda g: _alan(g, "ha_renk")),
+    wavetrend=("yon", "WaveTrend WT1, WT2'nin üstünde / altında", lambda g: _fark(g, "wt1", "wt2")),
+    squeeze_mom=("yon", "Squeeze Momentum değeri artı / eksi", lambda g: _esik(g, "sqz_val", 0.0)),
+    qqe=("yon", "QQE yönü", lambda g: _alan(g, "qqe_yon")),
+    qqe_mod=("yon", "QQE MOD mavi / kırmızı çubuk", lambda g: _alan(g, "qqemod")),
+    swma_atr=("yon", "Sine-Weighted MA ATR bandı durumu", lambda g: _alan(g, "swma_sinyal")),
+    ssl=("yon", "SSL Channel yönü", lambda g: _alan(g, "ssl_yon")),
+    ssl_hibrit=("yon", "SSL Hybrid SSL1 yönü", lambda g: _alan(g, "sslh_yon")),
+    range_filter=("yon", "Range Filter durumu", lambda g: _alan(g, "rf_durum")),
+    twin_range=("yon", "Twin Range Filter durumu", lambda g: _alan(g, "trf_durum")),
+    trend_guc_endeksi=("yon", "Trend Strength Index artı / eksi", lambda g: _esik(g, "tsi", 0.0)),
+    chandelier=("yon", "Chandelier Exit yönü", lambda g: _alan(g, "ce_yon")),
+    halftrend=("yon", "HalfTrend yönü", lambda g: _alan(g, "ht_yon")),
+    zl_macd=("yon", "Zero Lag MACD sinyalin üstünde / altında", lambda g: _fark(g, "zlmacd", "zlmacd_sinyal")),
+    connors_rsi=("yon", "Connors RSI 50'nin üstünde / altında", lambda g: _esik(g, "crsi", 50.0)),
+    ema100=("yon", "Fiyat EMA 100'ün üstünde / altında", lambda g: _fark(g, "c", "ema100")),
+    rsi7=("yon", "RSI (7) 50'nin üstünde / altında", lambda g: _esik(g, "rsi7", 50.0)),
+)
+_KRIPTON = {k for k, *_ in GOSTERGELER[30:]}
+assert set(OY) == {k for k, *_ in GOSTERGELER}, "havuzda her göstergenin bir oy kuralı olmalı"
+# Laboratuvarda sınanabilen yön oyları (sıra sabittir: laboratuvar dizileri bu sırayla yazılır)
+YON_SIRA = tuple(k for k, *_ in GOSTERGELER if OY[k][0] == "yon")
+YON_I = {k: i for i, k in enumerate(YON_SIRA)}
+
+
+def kartlar():
+    """Havuzdaki her göstergenin kartı (ekran ve rapor için). Değerler kod tanımından gelir; örnek veri yoktur."""
+    out = []
+    for k, ad, aile, veri, canli in GOSTERGELER:
+        rol, kural, _ = OY[k]
+        out.append(dict(kod=k, ad=ad, aile=aile, aile_ad=AILELER[aile], veri=veri, rol=rol, oy_kurali=kural,
+                        kaynak="Kripton Gezegeni (7.4)" if k in _KRIPTON else "NEXORA (7.3)",
+                        yeniden_cizim="Heikin Ashi fiyatı işlem fiyatı değildir; yalnız sinyal" if k == "heikin_ashi" else
+                        "yok (yalnız kapanmış mum)", canli_yalniz=bool(canli)))
+    return out
+
+
+def oylar(g):
+    """{kod: −1 / 0 / +1 ya da None (veri yok)} — yalnızca yön oyu veren göstergeler (canlı-yalnız OBI dahil)."""
+    out = {}
+    for k, (rol, _, f) in OY.items():
+        if rol == "kalite": continue
+        try: out[k] = f(g)
+        except (KeyError, TypeError): out[k] = None
+    return out
+
+
+def oy_dizisi(g):
+    """Laboratuvar için YON_SIRA sırasıyla oylar; verisi olmayan 0 (dizide 'veri yok' ayrıca sayılmaz)."""
+    v = oylar(g)
+    return [v[k] or 0 for k in YON_SIRA]
+
+
+def okunan_sayisi(g):
+    return sum(1 for x in oylar(g).values() if x is not None)
+
+
+def _sigmoid(s):
+    return 1 / (1 + math.exp(-max(-30.0, min(30.0, s))))
+
+
+class HavuzModeli:
+    """Karnedeki bir hücrenin modeli: kümeler, küme ağırlıkları, sabit ve olasılık eşiği. Canlı motor ile laboratuvar aynı kuralı
+    kullanır (havuz_lab.py bu sınıfın `skor_dizisi` karşılığını numpy ile hesaplar; tests/test_gosterge_havuzu.py eşitliği sınar)."""
+
+    def __init__(self, d):
+        self.kumeler = [list(k["uyeler"]) for k in d["kumeler"]]
+        self.kume_ad = [k.get("ad") or " + ".join(k["uyeler"][:2]) for k in d["kumeler"]]
+        self.w = [float(x) for x in d["agirlik"]]
+        self.b = float(d.get("sabit", 0.0))
+        self.esik = float(d["esik"])
+        assert len(self.w) == len(self.kumeler)
+
+    def kume_oylari(self, v):
+        out = []
+        for uy in self.kumeler:
+            xs = [v.get(k) or 0 for k in uy]
+            out.append(sum(xs) / len(xs) if xs else 0.0)
+        return out
+
+    def olasilik(self, v):
+        x = self.kume_oylari(v)
+        return _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x)))
+
+    def karar(self, g):
+        """Dönüş: None (10'dan az gösterge okunduysa) ya da dict(yon, p, okunan, kumeler, kullanilan). yon 0 = eşik geçilmedi."""
+        v = oylar(g)
+        okunan = [k for k, x in v.items() if x is not None]
+        if len(okunan) < EN_AZ_GOSTERGE: return None
+        x = self.kume_oylari(v)
+        p = _sigmoid(self.b + sum(w * xi for w, xi in zip(self.w, x)))
+        d = p - 0.5                                    # yön için sıfırdan kesin ayrılma + eşik (oylar boşsa p = 0,5 → yön yok)
+        yon = 1 if d > 0 and d >= self.esik else -1 if d < 0 and -d >= self.esik else 0
+        katki = sorted(((self.w[i] * x[i], self.kume_ad[i]) for i in range(len(x)) if x[i]), key=lambda z: -abs(z[0]))
+        return dict(yon=yon, p=round(p, 4), okunan=len(okunan), oylar={k: v[k] for k in okunan},
+                    katki=[dict(kume=a, katki=round(c, 4)) for c, a in katki[:6]],
+                    kullanilan=tuple(k for k in okunan if any(k in uy for uy in self.kumeler)))
+
+
+def karne_yukle(yol=None):
+    try:
+        with open(yol or KARNE_YOLU, encoding="utf-8") as f: return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def modeller(karne, grup, hepsi=False):
+    """{tf: HavuzModeli} — karnede o grubun gölgede ölçülecek (durum 'golge' ya da 'onay') hücreleri. Elenen hücre hesaplanmaz.
+    hepsi=True: modeli olan bütün hücreler (Hyperliquid kopya süzgeci: süzgeç sorusu ayrı sınanır, bkz. havuz_golge)."""
+    out = {}
+    for h in ((karne or {}).get("gruplar", {}).get(grup) or {}).get("hucreler", []):
+        if (hepsi or h.get("durum") in ("golge", "onay")) and h.get("model"):
+            out[int(h["tf"])] = HavuzModeli(h["model"])
+    return out
+
+
+def onayli(karne, grup):
+    """{tf: hücre} — karnede onaylı havuz hücreleri (aktif PAPER için gerekli ama tek başına yeterli değil)."""
+    return {int(h["tf"]): h for h in ((karne or {}).get("gruplar", {}).get(grup) or {}).get("hucreler", []) if h.get("durum") == "onay"}

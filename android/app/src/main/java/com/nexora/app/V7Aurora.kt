@@ -288,10 +288,12 @@ fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
     listOf("genel" to "Genel") + (if (g == Grup.SCALP && kurucu) listOf("havuz" to "Havuz") else emptyList()) +   // 7.2: görünür yerde
     listOf("poz" to "Pozisyonlar") + (if (g == Grup.HL && kurucu) listOf("aday" to "Adaylar") else emptyList()) +
     (if (g == Grup.BTC) listOf("karar" to "Kararlar") else emptyList()) +
+    (if (kurucu && havuzGrupKodu(g) != null) listOf("ihavuz" to "İndikatör Havuzu") else emptyList()) +   // 8.0: yalnız gölge ölçüm
     (if (g == Grup.SCALP) listOf("strat" to "Stratejiler", "robot" to "Robot") else emptyList()) + listOf("ayar" to "Ayarlar")
 
 fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: String, sekmeSec: (String) -> Unit, geri: () -> Unit,
-                                   komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, ayarEk: LazyListScope.() -> Unit) {
+                                   komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, havuz: UcDurum? = null,
+                                   havuzAc: (() -> Unit)? = null, ayarEk: LazyListScope.() -> Unit) {
     val x = d.veri
     item(key = "ga_bas") {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -341,6 +343,8 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
         "robot" -> pocketRobot(x)
         "radar", "acik", "gecmis", "gosterge", "kripton", "yz", "risk", "arsiv" -> scalpMaster(x, sekme)   // 7.3 Master sekmeleri (7.4: kripton)
         "havuz" -> scalperHavuzu(x)                     // 7.2: scalper gölge havuzu
+        "ihavuz" -> if (havuz != null) indikatorHavuzu(havuz, havuzGrupKodu(g), havuzAc)          // 8.0 İndikatör Havuzu (kurucu)
+                    else item(key = "ga_ih_yok") { CamKart { Text("İndikatör Havuzu yalnızca kurucuya açık.", color = Nx.Soluk, fontSize = 13.sp) } }
         "karar" -> item(key = "ga_karar") {
             val gun = x.optJSONArray("gunler").nesneler()
             CamKart {

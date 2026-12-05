@@ -10,8 +10,9 @@ Karar = namedtuple("Karar", "coin tf t g oylar b x rejim tam av", defaults=(None
 
 
 class CoinMotor:
-    def __init__(self, coin, modeller=None, kombolar=None):
+    def __init__(self, coin, modeller=None, kombolar=None, havuz=None):
         self.coin = coin
+        self.havuz = havuz or {}                # {tf: gosterge_havuzu.HavuzModeli} 8.0 İndikatör Havuzu (karnede gölge/onay)
         self.bir = {tf: Birlestirici(tf // 60) for tf in TF_SN}
         self.gos = {tf: Gostergeler() for tf in TF_SN}
         self.modeller = modeller or {}
@@ -29,6 +30,6 @@ class CoinMotor:
             m, tam = r
             gs = self.gos[tf]
             g = gs.ekle(m, obi=obi)
-            oylar, b, x, av = degerlendir(g, gs.once, self.modeller.get(tf), self.kombolar.get(tf, ()))
+            oylar, b, x, av = degerlendir(g, gs.once, self.modeller.get(tf), self.kombolar.get(tf, ()), havuz=self.havuz.get(tf))
             out.append(Karar(self.coin, tf, m[0] + tf, g, oylar, b, x, rejim(g), tam and not (tf == 60 and bosluk), av))
         return out

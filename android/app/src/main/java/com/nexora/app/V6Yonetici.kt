@@ -78,6 +78,7 @@ fun LazyListScope.operasyonMerkezi(v: Veri, surum: String, git: (String) -> Unit
     item(key = "op_bot") { BotKontrolKarti(op, komutIste) }
     item(key = "op_ikili1") { IkiliDuzen({ SermayeKarti(op) }, { RiskKarti(op) { git("bot") } }) }
     item(key = "op_ikili2") { IkiliDuzen({ KesifKarti(op) { git("kesfet") } }, { AiKarti { git("ai") } }) }
+    item(key = "op_havuz") { HavuzKisayolu { git("ihavuz") } }          // 8.0 İndikatör Havuzu
     item(key = "op_ikili3") { IkiliDuzen({ SistemKarti(op) { git("sistem") } }, { UyeKarti(op) { git("uyeler") } }) }
     item(key = "op_ikili4") { IkiliDuzen({ GelistirmeKarti(op) { git("yol") } }, { TeshisKarti6(op) }) }
     item(key = "op_son") {

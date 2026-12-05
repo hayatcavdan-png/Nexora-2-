@@ -17,9 +17,9 @@ Risk Koruyucu sabitleri modül sabitidir; öğrenme motoru bunları okuyamaz ve 
 güncel varlığın %0,5'idir (kayıptan sonra varlık küçülür, tutar da küçülür); sermaye hiçbir zaman sıfırlanmaz."""
 import json, math, os, sqlite3, time
 
-from nexora import scalp_lab
+from nexora import gosterge_havuzu as GH, scalp_lab
 from nexora.scalp_gosterge import aile_teyidi, ozet_degerler, sinyal_skoru
-from nexora.scalp_strateji import OZELLIKLER, STRATEJILER, TERS, TF_SN, lojistik, strateji_ad
+from nexora.scalp_strateji import HAVUZ, OZELLIKLER, STRATEJILER, TERS, TF_SN, lojistik, strateji_ad
 
 DB = os.getenv("SCALP_MASTER_DB", "nexora_scalp_master.db")
 BASLANGIC = 1000.0
@@ -185,7 +185,7 @@ class CevrimiciModel:
 
 # ---------------------------------------------------------------- hesap ve işlemler
 class Master:
-    def __init__(self, db, saat=time.time, karne=None):
+    def __init__(self, db, saat=time.time, karne=None, havuz_karne=None):
         self.db, self.saat = db, saat
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SEMA)
@@ -194,6 +194,11 @@ class Master:
         self.karne = karne if karne is not None else karne_yukle()
         self.onayli = onayli_hucreler(self.karne)
         self.kombolar = karne_kombolari(self.karne)
+        # 8.0 İndikatör Havuzu: karnedeki gölge/onay hücrelerinin modeli; onaylı hücre aktif izin için aynı kuralla (onay + canlı teyit)
+        # (karne elle verildiyse — testler — havuz karnesi de yalnızca elle verilirse kullanılır)
+        self.havuz_karne = havuz_karne if havuz_karne is not None else GH.karne_yukle() if karne is None else {}
+        self.havuz = GH.modeller(self.havuz_karne, "scalping")
+        for tf, h in GH.onayli(self.havuz_karne, "scalping").items(): self.onayli[(HAVUZ, tf, None)] = h
         self.risk = RiskKoruyucu()
         self.son = {}                               # coin → (ts, px) son geçerli fiyat
         self.kesinti = {}                           # coin → son akış kesintisi zamanı
@@ -281,7 +286,7 @@ class Master:
         for k in kararlar:
             v = veri.get(k.coin) or {}
             if not k.tam: v = dict(v, ok=False, neden="eksik mum")
-            for s in list(STRATEJILER) + [x for x in k.oylar if x.startswith("kk:")]:
+            for s in list(STRATEJILER) + [x for x in k.oylar if x.startswith("kk:") or x == HAVUZ]:
                 sg = k.oylar.get(s)
                 if not sg: continue
                 skor = sinyal_skoru(k.b, sg.yon)
@@ -505,7 +510,7 @@ class Master:
 
     def tum_stratejiler(self):
         """Temel + Kripton stratejileri + karnedeki gölge kombinasyonları (karantina / izleme bunların hepsine uygulanır)."""
-        return list(STRATEJILER) + sorted({k for L in self.kombolar.values() for k in L})
+        return list(STRATEJILER) + sorted({k for L in self.kombolar.values() for k in L}) + ([HAVUZ] if self.havuz else [])
 
     def nabiz(self, now=None, ek=None):
         self._yaz("nabiz", now or self.saat())
