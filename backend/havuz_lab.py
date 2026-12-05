@@ -248,11 +248,20 @@ def yukle(klasor, grup, tf, havuz=None, eksik_koru=False, manifest=True):
     return {k: v[sira] for k, v in a.items()}
 
 
-def maskeler(t, bolme, vade_sn=0):
-    """Eğitim / doğrulama / test. Sınır boşluğu = max(ambargo, vade): eğitimin son etiketi doğrulama başlamadan biter (purge)."""
+ETIKET_GEC_SN = 60                                 # etiket kaynağı mumunun yayın gecikmesi payı (1 dk arşiv mumu)
+
+
+def maskeler(t, bolme, vade_sn=0, etiket_gec_sn=0):
+    """Eğitim / doğrulama / test. Zaman maskesi label_available_at = karar_t + vade + etiket gecikmesi üzerinden kurulur:
+    bir satır yalnız etiketi bir sonraki bölüm başlamadan (ambargo dahil) KULLANILABİLİR olduysa önceki bölüme girer (purge);
+    sonraki bölüm sınırdan ambargo kadar sonra başlar. vade_sn = 0 → 8.0.1 davranışı (yalnız ambargo)."""
     e0, d0, s0, son = BOLME[bolme]
-    amb = max(AMBARGO if bolme == "kisa" else 0, int(vade_sn))
-    return (t >= e0) & (t < d0 - amb), (t >= d0 + amb) & (t < s0 - amb), (t >= s0 + amb) & (t < son)
+    amb = AMBARGO if bolme == "kisa" else 0
+    hazir = t + int(vade_sn) + (int(etiket_gec_sn) if vade_sn else 0)        # label_available_at
+    if not vade_sn:
+        return (t >= e0) & (t < d0 - amb), (t >= d0 + amb) & (t < s0 - amb), (t >= s0 + amb) & (t < son)
+    return ((t >= e0) & (hazir < d0 - amb), (t >= d0 + amb) & (hazir < s0 - amb),
+            (t >= s0 + amb) & (hazir <= son))
 
 
 def _getiri_ist(r):
@@ -475,7 +484,7 @@ def secim_yap(klasor):
     for grup, G in GRUPLAR.items():
         for tf in G["tfler"]:
             bas = time.time(); a = yukle(klasor, grup, tf, eksik_koru=(KURAL == "v2"))
-            e, _, _ = maskeler(a["t"], G["bolme"], VADE[tf] if KURAL == "v2" else 0)
+            e, _, _ = maskeler(a["t"], G["bolme"], VADE[tf] if KURAL == "v2" else 0, ETIKET_GEC_SN if KURAL == "v2" else 0)
             if kapali: e &= _acik_maske(a["t"], kapali, grup)
             tek = tek_gosterge(a["v"][e], a["y"][e])
             ayni = kopya_ciftleri(a["v"][e], ayni)
@@ -545,7 +554,7 @@ def _bagimli(olcut, o, t):
 def hucre(klasor, grup, tf, havuz=None):
     G = GRUPLAR[grup]; olcut = G["olcut"]; mal = MALIYET_PCT.get(grup, 0.0)
     a = yukle(klasor, grup, tf, havuz, eksik_koru=(KURAL == "v2"))
-    e, d, s = maskeler(a["t"], G["bolme"], VADE[tf])
+    e, d, s = maskeler(a["t"], G["bolme"], VADE[tf], ETIKET_GEC_SN if KURAL == "v2" else 0)
     kapali = _kapali_donemler() if KURAL == "v2" else []
     if kapali: e &= _acik_maske(a["t"], kapali, grup)   # kullanılmış dış dönemler eğitime/optimizasyona GİRMEZ
     dis_kullanildi = bool(kapali) and not (_acik_maske(a["t"][d | s], kapali, grup)).all()
@@ -578,7 +587,7 @@ def hucre(klasor, grup, tf, havuz=None):
     egi = np.flatnonzero(e)
     if KURAL == "v2":                                # P1-OVERFIT: eşik iç kronolojik katların katdışı ortancasıyla seçilir
         puan = {es: [] for es in ESIK_SECENEK}; kat = 0
-        for tr, va in _ic_katlar(T[egi], IC_KAT, VADE[tf], AMBARGO if G["bolme"] == "kisa" else 0):
+        for tr, va in _ic_katlar(T[egi], IC_KAT, VADE[tf] + ETIKET_GEC_SN, AMBARGO if G["bolme"] == "kisa" else 0):
             kat += 1; ti, vi = egi[tr], egi[va]
             _, kk = _secim(ti)                       # AUDIT/P1-OVERFIT: eleme + kümeleme her iç katta yeniden (sızıntı yok)
             if not kk: continue
@@ -649,7 +658,21 @@ def hucre(klasor, grup, tf, havuz=None):
         yl = np.where(K_ars, yon_t, ABSTAIN)
         par = parite(model, V[s], NM[s], yl[s], p_t[s], aile_kapisi=False, sn=SN[s])
         par_tam = parite(model, V[s], NM[s], np.where(K_tam, yon_t, ABSTAIN)[s], p_t[s], ornek=300, sn=SN[s])
-        v8 = dict(model_hash=KAL.model_hash(model), sozlesme=SOZ.LAB_SOZLESMESI[grup].kod, kapi=kapi,
+        taban = {}
+        for ad, m_ in (("dogrulama", d), ("test", s)):          # taban modeller AYNI uygun satırlarda (canlı kapı geçen)
+            mm = m_ & K_ars; one = np.ones(int(mm.sum()), np.int8)
+            uzun = olc(olcut, one, y[mm], ret[mm], mal, a["coin"][mm], T[mm], adim)
+            kisa = olc(olcut, -one, y[mm], ret[mm], mal, a["coin"][mm], T[mm], adim)
+            model_o = dogrulama if ad == "dogrulama" else test
+            if olcut == "ikili":
+                en_iyi = max(uzun["oran"] or 0, kisa["oran"] or 0)
+                taban[ad] = dict(her_zaman_yukari=uzun["oran"], her_zaman_asagi=kisa["oran"], sinif_taban=en_iyi,
+                                 model=model_o["oran"], gecti=bool(model_o["n"]) and (model_o["oran"] or 0) > en_iyi)
+            else:
+                en_iyi = max(uzun["ort"] or 0, 0.0)              # nakit = 0
+                taban[ad] = dict(al_tut=uzun["ort"], nakit=0.0, model=model_o["ort"],
+                                 gecti=bool(model_o["n"]) and (model_o["ort"] or 0) > en_iyi)
+        v8 = dict(model_hash=KAL.model_hash(model), sozlesme=SOZ.LAB_SOZLESMESI[grup].kod, kapi=kapi, taban=taban,
                   canli_parite=dict(arastirma=par, aile_kapili=par_tam),
                   artefakt=dict(n=int(s.sum()), farkli=int((yg != yon_t[s]).sum())),
                   kalibrasyon=dict(brier=KAL.brier(pp, yv), log_loss=KAL.log_loss(pp, yv), ece=ece,
@@ -716,13 +739,15 @@ def egit(klasor, karne_yolu, rapor_yolu):
             h["durum"], h["neden"] = "karantina", "serileştirilmiş model aynı kararları üretmiyor (artefakt paritesi)"
             continue
         bag_ok = v8 is None or (v8["bagimli"]["test"].get("gecti") and v8["bagimli"]["dogrulama"].get("gecti"))
-        if p < 0.05 and _gecti(h["olcut"], h["test"]) and ay_ok and bag_ok:
+        taban_ok = v8 is None or all((v8.get("taban") or {}).get(b, {}).get("gecti") for b in ("dogrulama", "test"))
+        if p < 0.05 and _gecti(h["olcut"], h["test"]) and ay_ok and bag_ok and taban_ok:
             h["durum"], h["neden"] = "onay", "doğrulama (Holm) + dokunulmamış test + aylık kararlılık geçti"
         elif _olumlu(h["olcut"], h["dogrulama"]):
             h["durum"] = "golge"
             h["neden"] = ("doğrulamada maliyet sonrası artı ama " + ("Holm düzeltmeli anlamlılık yok" if p >= 0.05 else
                           "testte alt sınır eşiği geçmedi" if not _gecti(h["olcut"], h["test"]) else
-                          "aylık kararlılık yetersiz" if not ay_ok else "bağımlılık düzeltmeli (blok bootstrap / etkin örneklem) kabul yok") +
+                          "aylık kararlılık yetersiz" if not ay_ok else "taban modeli (her zaman yukarı/aşağı, al-tut/nakit) geçemedi"
+                          if not taban_ok else "bağımlılık düzeltmeli (blok bootstrap / etkin örneklem) kabul yok") +
                           "; canlıda gölgede ölçülür, aktif işlem açmaz")
         else:
             h["durum"], h["neden"] = "elendi", ("doğrulamada başa baş altında (örneklem dışında kâr etmedi)" if h["olcut"] == "ikili"
