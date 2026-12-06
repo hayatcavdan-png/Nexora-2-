@@ -21,7 +21,7 @@ import numpy as np
 
 from nexora.v8 import istatistik as IST
 
-EGITIM_SURUM = "v8-egitim-3"   # 3: göstergeye özgü ısınma (seçim sonrası satır maskesi); 2: Scalping sabit ödeme → HL perp maliyetli getiri; SC tahmin ufku ayrı
+EGITIM_SURUM = "v8-egitim-3"   # 3: göstergeye özgü ısınma (seçim sonrası satır maskesi); kapsam="genis" aşamalı arama; 2: Scalping sabit ödeme → HL perp maliyetli getiri; SC tahmin ufku ayrı
 # gidiş-dönüş maliyet varsayımı % (lab sözleşmesi; gerçek maliyet değil). Scalping artık HL perp PAPER sözleşmesi (scalp_urun):
 # 2 × (taker + kayma varsayımı) + BTC/ETH/SOL için en geniş spread vekili — sabit ödeme yok.
 from nexora.v8 import scalp_urun as _SU
@@ -156,6 +156,12 @@ VARSAYILAN = dict(ema_x=dict(hizli=12, yavas=26), sma_fiyat=dict(n=30), rsi_aral
                   macd=dict(hizli=12, yavas=26, sinyal=9), roc=dict(n=10), donchian=dict(n=20), bollinger=dict(n=20, k=2.0),
                   stoch=dict(n=14, d=3), obv_egim=dict(n=10), atr_momentum=dict(n=10, k=1.0), vwap_sapma=dict(n=30),
                   ters_donus=dict(n=20, z=1.5))
+# Geniş parametre kapsamı (master komut §6): 29 ek parametrik aile OZ'ye eklenir ama OZELLIKLER'e EKLENMEZ → varsayılan ("temel")
+# eğitim, motor27, scalp_lab_perp davranışı değişmez; yalnız egit(kapsam="genis") aşamalı aramada kullanılır.
+from nexora.v8 import parametre_zekasi as _PZ
+for _k, (_aile, _uzay, _f, _vars, *_r) in _PZ.GENIS.items():
+    OZ[_k] = (_aile, _uzay, _f, None); VARSAYILAN[_k] = dict(_vars)
+GENIS_K = 6                                          # aşama 2'ye geçen en iyi geniş aile sayısı
 
 
 def parcalar(t, tf):
@@ -371,7 +377,7 @@ def _degerlendir(p, y01, ret, yon_esik, prof, maliyet):
 
 
 def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=0.2, aile_esik=EN_AZ_AILE, arama_yontemi="otomatik",
-         optuna_depo=None, calisma=None):
+         optuna_depo=None, calisma=None, kapsam="temel", genis_k=GENIS_K):
     """Bir profilin uçtan uca eğitimi. Dönüş: artefakt dict (model_hash dahil). Ağ yok, dosya yazmaz."""
     bas = time.time()
     b = utc_birlestir(mumlar_1dk, prof.mum_dk)
@@ -398,7 +404,24 @@ def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=
         deneme_say += len(den)
         arama[kod] = dict(aile=aile, secilen=p, deneme=len(den), yontem=yontem,
                           en_iyi=max((d["puan"] for d in den if d["puan"] is not None), default=None))
+        arama[kod]["varsayilan"] = VARSAYILAN[kod]; arama[kod]["optimize"] = p is not None and p != VARSAYILAN[kod]
         if p is not None: secim.append((kod, p))
+    if kapsam == "genis":                               # AŞAMALI: 1) her geniş aile yalnız varsayılanla (1 deneme) 2) en iyi K'ya bütçe
+        on = []
+        for kod in _PZ.GENIS:
+            p0, den0, _ = ara(a, y, karar, etiket, gel, kod, 1, tohum, emb, maliyet, "rastgele")
+            deneme_say += len(den0); pu = den0[0]["puan"] if den0 else None
+            arama[kod] = dict(aile=OZ[kod][0], asama=1, secilen=None, deneme=len(den0), yontem="varsayılan (aşama 1)",
+                              varsayilan=VARSAYILAN[kod], varsayilan_puan=pu, optimize=False)
+            if pu is not None: on.append((pu, kod))
+        for pu, kod in sorted(on, reverse=True)[:max(0, int(genis_k))]:
+            p, den, yontem = ara(a, y, karar, etiket, gel, kod, butce, tohum, emb, maliyet,
+                                 None if arama_yontemi == "otomatik" else arama_yontemi, depo=optuna_depo, calisma=calisma or prof.id)
+            deneme_say += len(den)
+            arama[kod].update(asama=2, secilen=p, deneme=arama[kod]["deneme"] + len(den), yontem=yontem,
+                              en_iyi=max((d["puan"] for d in den if d["puan"] is not None), default=None),
+                              optimize=p is not None and p != VARSAYILAN[kod])
+            if p is not None: secim.append((kod, p))
     if not secim: return dict(profil=prof.id, durum="DATA_BLOCKED", neden="iç katlarda yeterli sinyal yok")
     # Göstergeye özgü ısınma (master komut §14): satırlar SEÇİLEN parametrelerin ısınmasından sonra başlar (arama uzayının üst
     # sınırına göre ortak ısınma değil). Isınmadaki NaN → 0 (nötr) ile karışmaz: o satırlar model eğitimi/değerlendirmesine girmez.
@@ -443,7 +466,7 @@ def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=
     if len(aileler) < aile_esik: gerekce.append(f"{len(aileler)} bağımsız aile < {aile_esik}: aktivasyon/gölge yok")
     art = dict(surum=EGITIM_SURUM, profil=prof.id, grup=prof.grup, mum_dk=prof.mum_dk, ufuk_bar=prof.ufuk_bar, model=mdl.artefakt(),
                secim=[dict(kod=k, aile=OZ[k][0], dot=OZ[k][3], p=p) for k, p in secim], kalibrasyon=dict(platt=ab), esik=esik,
-               arama=arama, deneme_toplam=deneme_say, aileler=aileler,
+               arama=arama, deneme_toplam=deneme_say, aileler=aileler, parametre_kapsami=kapsam, pz_surum=_PZ.PZ_SURUM,
                dis=dict(n=int(len(dis)), islem=int((yon != 0).sum()), ort=float(np.mean(r)) if len(r) else None, ci=ci,
                         kabul_bagimli=kabul, kabul_neden=neden, logloss=ll_tam, brier=float(np.mean((pd - y01[dis]) ** 2)),
                         ece=ece(pd, y01[dis]), taban=taban),

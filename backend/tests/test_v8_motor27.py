@@ -56,7 +56,8 @@ class Isinma(unittest.TestCase):
 
     def test_her_ozellik_icin_formul_ve_sinyal_izni(self):
         secim = [(k, E.VARSAYILAN[k]) for k, *_ in E.OZELLIKLER]
-        i = IS.profil_isinma(secim, 180); self.assertEqual(set(i["gosterge"]), set(E.OZ))
+        i = IS.profil_isinma(secim, 180); self.assertEqual(set(i["gosterge"]), {k for k, *_ in E.OZELLIKLER})
+        for k in E.OZ: self.assertGreater(IS.gereken_bar(k, E.VARSAYILAN[k]), 0, k)      # geniş kapsam dahil her kodun formülü var
         self.assertFalse(IS.sinyal_izni(secim, 180, i["bar"] - 1)[0]); self.assertTrue(IS.sinyal_izni(secim, 180, i["bar"])[0])
 
 

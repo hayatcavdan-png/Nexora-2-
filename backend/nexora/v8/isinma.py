@@ -35,6 +35,8 @@ def gereken_bar(kod, p):
     if kod == "atr_momentum": return _wilder(p["n"]) + 1
     if kod == "vwap_sapma": return int(p["n"])
     if kod == "ters_donus": return int(p["n"]) + 1
+    from nexora.v8 import parametre_zekasi as PZ
+    if kod in PZ.GENIS: return PZ.isinma(kod, p)
     raise KeyError(f"ısınma formülü yok: {kod}")
 
 

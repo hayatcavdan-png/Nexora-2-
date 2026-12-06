@@ -179,7 +179,8 @@ def is_calistir(is_adi, ayar):
         for i in ix:
             if k0[i]>=last:indep+=1;last=e0[i]
         if indep<EN_AZ_ORNEK:return dict(is_adi=is_adi,durum="DATA_BLOCKED",neden=f"tanı için {indep} örtüşmeyen örnek; eşik {EN_AZ_ORNEK}",diagnostic_n=clean,diagnostic_nonoverlap=indep)
-    a = E.egit(m, prof, butce=ayar["butce"], optuna_depo=depo, calisma=f"{coin}:{pid}:{sha[:12]}")
+    a = E.egit(m, prof, butce=ayar["butce"], optuna_depo=depo, calisma=f"{coin}:{pid}:{sha[:12]}",
+               kapsam=ayar.get("parametre_kapsami", "temel"))
     if a.get("durum") != "RESEARCH": return dict(is_adi=is_adi, durum=a.get("durum","TRAINING_FAILED"), neden=a.get("neden") or a.get("durum"))
     secim = [(x["kod"], x["p"]) for x in a["secim"]]
     k = os.path.join(ayar["cikti"], "modeller", coin, pid, a["model_hash"])
@@ -194,6 +195,7 @@ def is_calistir(is_adi, ayar):
     model_var = y.get("politika") == "model"
     out = dict(is_adi=is_adi, coin=coin, profil=pid, grup=prof.grup, veri_sha256=sha, egitim_hash=a["model_hash"],
                secim=a["secim"], kombinasyon=a.get("kombinasyon"), dis_egitim=a.get("dis"),
+               parametre_kapsami=a.get("parametre_kapsami"), arama=a.get("arama"),
                contract=dict(mum_dk=prof.mum_dk,ufuk_dk=prof.mum_dk*prof.ufuk_bar,karar_dk=prof.mum_dk*prof.karar_bar), bosluk=bosluk,
                maliyet=maliyet,
                yaris={kk: y.get(kk) for kk in ("adaylar", "secilen", "politika", "politika_neden", "rapor_modeli", "dis", "artefakt",
@@ -241,6 +243,7 @@ def veri_imzasi(veri):
 
 def anahtar(is_adi, ayar, kod_surum):
     g = {k: ayar[k] for k in ("butce", "havuz", "bir_dk_son", "veri_imza")}
+    if ayar.get("parametre_kapsami", "temel") != "temel": g["parametre_kapsami"] = ayar["parametre_kapsami"]
     g["contract"]=ayar.get("contract",{}); g["hak"] = ayar.get("hak_imza")
     if ayar.get("reservoir"):
         from nexora.v8 import bosluk_onarim as BO
@@ -324,6 +327,8 @@ def main(argv=None):
     ap.add_argument("--havuzsuz", action="store_true", help="121 kart aile özelliklerini kapat (taşınabilir paket üretilir)")
     ap.add_argument("--bir-dk-son", type=int, default=0, help="1 dk profillerde son N mum (0 = hepsi)")
     ap.add_argument("--dot-contract",help="Versioned exact research horizon and cadence in bars")
+    ap.add_argument("--parametre-kapsami", choices=("temel", "genis"), default="temel",
+                    help="genis: 12 temel aileye ek 29 parametrik gösterge, aşamalı (varsayılan tarama → en iyi 6'ya bütçe) — ayrı hipotez")
     ap.add_argument("--reservoir", help="Hydromancer Reservoir kökü (fills_perp/, orderbooks_perps/) → eksik dakika onarımı")
     ap.add_argument("--bosluk-gunleri", action="store_true", help="yalnız onarım için indirilecek gün dosyalarını listele ve çık")
     ap.add_argument("--maliyet-kaniti", action="store_true", help="--reservoir defterinden spread + kayma ölç ve çık (fonlama yok)")
@@ -338,7 +343,7 @@ def main(argv=None):
         with open(a.hak, encoding="utf-8") as fh: hak = json.load(fh)
         if hak.get("belge") and not os.path.isabs(hak["belge"]): hak["belge"] = os.path.join(os.path.dirname(os.path.abspath(a.hak)), hak["belge"])
     ayar = dict(veri=a.veri, cikti=a.cikti, hak=hak, butce=a.butce, bellek_gib=a.bellek_gib, havuz=not a.havuzsuz,
-                bir_dk_son=a.bir_dk_son, veri_imza=veri_imzasi(a.veri), reservoir=a.reservoir)
+                bir_dk_son=a.bir_dk_son, veri_imza=veri_imzasi(a.veri), reservoir=a.reservoir, parametre_kapsami=a.parametre_kapsami)
     ayar["hak_imza"] = hak_imzasi(hak)
     if a.reservoir:
         ayar["reservoir_imza"], rdos = icerik_imzasi(a.reservoir, os.path.join(a.cikti, "reservoir_imza_onbellek.json"))
