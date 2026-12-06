@@ -402,11 +402,12 @@ def rejim_profili(o, p, y, ret, grup, maske):
 
 
 def calistir(m1, profil, butce=None, tohum=7, tur="lojistik", motor="otomatik", kodlar=None, kanit_turu="gercek_veri", vade=1,
-             ablasyon=True):
-    """profil: dict(id, grup, mum_dk). Dönüş: JSON'a yazılabilir artefakt. Hiçbir canlı dosyaya / veritabanına yazmaz."""
+             ablasyon=True, onbellek=None):
+    """profil: dict(id, grup, mum_dk). Dönüş: JSON'a yazılabilir artefakt. Hiçbir canlı dosyaya / veritabanına yazmaz.
+    onbellek: nexora.v8.onbellek.BarOnbellek — aynı feed'in bar birleştirmesi profiller arasında paylaşılır (madde 9)."""
     butce = {k: min(v, UST_SINIR[k]) for k, v in dict(BUTCE, **(butce or {})).items()}
     bas = time.time(); grup = profil["grup"]; bar = int(profil["mum_dk"])
-    o = birlestir(m1, bar)
+    o = onbellek.al(m1, bar, birlestir) if onbellek is not None else birlestir(m1, bar)
     if len(o["t"]) > butce["satir"]: o = {k: v[-butce["satir"]:] for k, v in o.items()}
     if len(o["t"]) < 600: raise ValueError(f"{profil['id']}: yetersiz tam mum ({len(o['t'])} < 600)")
     y, ret, hazir = etiket(o, bar * 60, vade); t = o["t"]

@@ -13,7 +13,7 @@ import argparse, json, os, resource, sys, time
 
 import numpy as np
 
-from nexora.v8 import egitim as E
+from nexora.v8 import egitim as E, onbellek as OB
 from nexora.v8 import profiller as PR
 
 
@@ -29,6 +29,14 @@ def profil_bul(pid):
 
 def tum_profiller():
     return [dict(id=f"{kisa}_{bar:03d}", grup=grup, mum_dk=bar) for grup, kisa, _ in PR.GRUPLAR for bar in PR.BARLAR]
+
+
+class _Sabit:
+    """Feed kimliği bir kez hesaplanır (27 kez SHA-256 yok)."""
+
+    def __init__(self, ob, kim): self.ob, self.kim = ob, kim
+
+    def al(self, m1, bar, uret): return self.ob.al(m1, bar, uret, kimlik=self.kim)
 
 
 def veri_oku(yol):
@@ -58,13 +66,13 @@ def main(argv=None):
         lim = x.bellek_mb * 1024 * 1024; resource.setrlimit(resource.RLIMIT_AS, (lim, resource.getrlimit(resource.RLIMIT_AS)[1]))
     m1 = E.fixture(n_dk=60 * 24 * FIXTURE_GUN) if x.fixture else veri_oku(x.veri)
     os.makedirs(x.cikti, exist_ok=True)
-    ozet = []
+    ozet = []; ob = OB.BarOnbellek(); kim = OB.feed_kimligi(m1)                 # 27 profil tek feed → bar başına tek birleştirme
     for p in (tum_profiller() if x.hepsi else [profil_bul(x.profil)]):
         bas = time.time()
         try:
             art = E.calistir(m1, p, butce=dict(deneme=x.deneme, sure_sn=x.sure, ic_kat=x.ic_kat), tohum=x.tohum, tur=x.model,
                              motor=x.motor, kanit_turu="fixture" if x.fixture else "gercek_veri", vade=x.vade,
-                             ablasyon=not x.ablasyon_yok)
+                             ablasyon=not x.ablasyon_yok, onbellek=_Sabit(ob, kim))
         except (ValueError, MemoryError) as e:
             ozet.append(dict(profil=p["id"], durum="hata", neden=f"{type(e).__name__}: {str(e)[:200]}"))
             print(json.dumps(ozet[-1], ensure_ascii=False), flush=True); continue
@@ -76,7 +84,7 @@ def main(argv=None):
         print(json.dumps(ozet[-1], ensure_ascii=False), flush=True)
     with open(os.path.join(x.cikti, "ozet.json"), "w", encoding="utf-8") as f:
         json.dump(dict(profiller=ozet, maksimum_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-                       bellek_siniri_mb=x.bellek_mb, adaptorler=E.adaptorler()), f, ensure_ascii=False)
+                       bellek_siniri_mb=x.bellek_mb, adaptorler=E.adaptorler(), bar_onbellek=ob.rapor()), f, ensure_ascii=False)
     return ozet
 
 

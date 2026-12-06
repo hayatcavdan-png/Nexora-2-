@@ -15,9 +15,7 @@ Harici ajanlar (Claude / Dot / Codex) yalnız `gelen/` klasörüne dosya bırak�
 """
 import hashlib, json, os, zlib
 
-import numpy as np
-
-from nexora.v8 import ajan as AJ, egitim as E, sampiyon as SP
+from nexora.v8 import ajan as AJ, dot_veri as DV, egitim as E, onbellek as OB, sampiyon as SP
 from nexora.v8.zaman import NedenselZaman
 
 ADIMLAR = ("veri", "ozellik", "optimizasyon", "egitim", "denetim", "golge", "risk")
@@ -38,11 +36,13 @@ def gelen_dogrula(klasor, profil):
     eksik = [k for k in ("sha256", "kaynak", "lisans") if not u.get(k)]
     if eksik: raise ValueError(f"{profil}: sözleşme alanı eksik {eksik}")
     if _sha(npz) != u["sha256"]: raise ValueError(f"{profil}: SHA-256 tutmuyor")
-    d = np.load(npz)
-    return {k: d[k] for k in ("t", "o", "h", "l", "c", "v")}, u
+    d = DV.oku(npz)
+    _, hata = DV.dogrula_ohlcv(d)                                  # madde 10: OHLCV bütünlüğü (sıra, tekrar, OHLC, hacim)
+    if hata: raise ValueError(f"{profil}: veri doğrulanamadı: {'; '.join(hata)}")
+    return d, u
 
 
-def adimlar(profil, gelen, kayit, butce, fixture=False, fixture_gun=40):
+def adimlar(profil, gelen, kayit, butce, fixture=False, fixture_gun=40, onbellek=None):
     pid = profil["id"]
 
     def _m1(b):
@@ -64,7 +64,7 @@ def adimlar(profil, gelen, kayit, butce, fixture=False, fixture_gun=40):
     def _art(b):
         if "_art" not in b:
             b["_art"] = E.calistir(_m1(b), profil, butce=butce, motor="yerel" if fixture else "otomatik",
-                                   kanit_turu=b["veri"]["kanit_turu"], ablasyon=False)
+                                   kanit_turu=b["veri"]["kanit_turu"], ablasyon=False, onbellek=onbellek)
         return b["_art"]
 
     def optimizasyon(b):
@@ -123,11 +123,11 @@ def calistir(klasor, profiller, butce=None, fixture=False, fixture_gun=40, saat=
     gelen, giden = os.path.join(klasor, "gelen"), os.path.join(klasor, "giden")
     os.makedirs(gelen, exist_ok=True); os.makedirs(giden, exist_ok=True)
     kayit = SP.Kayit(os.path.join(klasor, "sampiyon.db"))
-    out = {}
+    out = {}; ob = OB.BarOnbellek()                                      # aynı feed'i kullanan profiller bar birleştirmesini paylaşır
     for p in profiller:
         a = AJ.Ajan(os.path.join(klasor, "ajan.db"), f"usta:{p['id']}", **({"saat": saat} if saat else {}))
         konfig = dict(butce=butce, fixture=fixture, fixture_gun=fixture_gun, egitim_kod=E.kod_hash())
-        s = a.calistir(adimlar(p, gelen, kayit, butce, fixture, fixture_gun), dict(_konfig=konfig, _girdi=p), en_cok_deneme=1)
+        s = a.calistir(adimlar(p, gelen, kayit, butce, fixture, fixture_gun, ob), dict(_konfig=konfig, _girdi=p), en_cok_deneme=1)
         d = a.durum()
         rapor = dict(profil=p["id"], ozet=s, adimlar={k: (json.loads(d[k]["sonuc"]) if k in d and d[k]["sonuc"] else None) for k in ADIMLAR},
                      hata={k: v["hata"] for k, v in d.items() if v["durum"] == "hata"})
