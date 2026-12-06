@@ -14,6 +14,16 @@ olur, şartı 8'e indirmek gerekçesiz gevşetmedir. İkisi de yapılmaz.
      Ortak destek yetersiz çift bağımsız SAYILMAZ (|ρ| = 1 kabul edilir: kanıt yoksa birleştir). v1 sonucu raporda tutulur.
   3. Etkin bağımsız test sayısı Meff (Li & Ji 2005): korelasyon matrisinin özdeğerlerinden Σ [I(λ ≥ 1) + (λ − ⌊λ⌋)].
   Kabul: aile sayısı ≥ 10 VE Meff ≥ 10 (iki ölçü de; eşik 10 değişmedi). Canlı kapı: karar anında verisi olan aile ≥ 10.
+  v3 (2026-12-06, master komut §7 / §20-6,7):
+    - SABİT sütun (gözlenen satırlarda varyans 0: hep nötr ya da hep aynı yön) bilgi taşımaz → aile/Meff'e GİRMEZ, `bilgisiz`
+      listesinde raporlanır. v2'de ρ = NaN → 0 sayılıyordu: sabit kart sahte BAĞIMSIZ aile ve +1 Meff üretiyordu.
+    - Ortak satırlarda tanımsız ρ (bir taraf o satırlarda sabit) bağımsızlık kanıtı değildir → birleştirme tarafında |ρ| = 1.
+    - Meff İŞARETLİ korelasyon matrisinden (Li & Ji) hesaplanır. İkili-tam-gözlem matrisi PSD olmayabilir: negatif özdeğerler
+      0'a kırpılır, köşegen 1'e ölçeklenir (en yakın geçerli korelasyon yaklaşımı); en küçük özdeğer raporlanır. v2 |λ| kullanıyordu
+      → negatif özdeğer Meff'i ŞİŞİRİYORDU.
+    - Aile içi YÖN: |ρ| kümeleme negatif korelasyonlu iki kartı da birleştirir; ortalama oy bunları birbirine SİLDİRİRDİ. `yon`
+      {kod: ±1} her üyenin ailenin çapa üyesine göre işaretidir; aile özelliği yön düzeltilmiş ortalamadır.
+    - Yığılma: en büyük ailenin kart sayısı ve payı raporlanır (tek aileye aşırı yığılma görünür olur; eşik gevşetilmez).
   Kaynak: Li J., Ji L. (2005) Heredity 95:221–227 (Meff); bileşen ayrımı standart tek bağlantılı kümeleme kesimidir.
 """
 import numpy as np
@@ -21,11 +31,12 @@ import numpy as np
 AILE_KOR = 0.5
 EN_AZ_ORTAK = 200
 KOPYA_KOR = 0.8
-YONTEM = "veri-korelasyon-ortalama-baglanti-v2"
+YONTEM = "veri-korelasyon-ortalama-baglanti-v3"
 
 
-def ikili_korelasyon(V, eksik):
-    """V: (n, k) int8 oy; eksik: veri yok kodu. Dönüş: (|ρ| matrisi, ortak gözlem matrisi). Tam gözlemli çiftler (pairwise)."""
+def ikili_korelasyon(V, eksik, isaretli=False):
+    """V: (n, k) int8 oy; eksik: veri yok kodu. Dönüş: (|ρ| matrisi, ortak gözlem matrisi). Tam gözlemli çiftler (pairwise).
+    isaretli=True: (ρ, N, tanimsiz) — ρ işaretli; tanimsiz: ortak satırlarda varyans 0 (ρ hesaplanamaz) olan çiftler."""
     M = (V != eksik).astype(np.float64); X = np.where(V == eksik, 0, V).astype(np.float64)
     n = M.T @ M
     sx = X.T @ M; sy = sx.T; sxx = (X * X).T @ M; syy = sxx.T; sxy = X.T @ X
@@ -33,13 +44,34 @@ def ikili_korelasyon(V, eksik):
         cov = sxy - sx * sy / n
         vx = sxx - sx * sx / n; vy = syy - sy * sy / n
         r = cov / np.sqrt(vx * vy)
-    r = np.abs(np.nan_to_num(r, nan=0.0)); np.fill_diagonal(r, 1.0)
-    return r, n
+    tanimsiz = ~np.isfinite(r) | (vx <= 1e-12) | (vy <= 1e-12)
+    r = np.clip(np.where(tanimsiz, 0.0, r), -1.0, 1.0); np.fill_diagonal(r, 1.0); np.fill_diagonal(tanimsiz, False)
+    if isaretli: return r, n, tanimsiz
+    return np.abs(r), n
+
+
+def gecerli_korelasyon(R):
+    """Simetrik R → (PSD korelasyon matrisi, en küçük ham özdeğer, düzeltildi mi). Negatif özdeğerler 0'a kırpılır, köşegen 1."""
+    R = (np.asarray(R, float) + np.asarray(R, float).T) / 2; np.fill_diagonal(R, 1.0)
+    lam, U = np.linalg.eigh(R); en_kucuk = float(lam.min()) if len(lam) else 1.0
+    if en_kucuk >= -1e-10: return R, en_kucuk, False
+    P = (U * np.clip(lam, 0.0, None)) @ U.T; d = np.sqrt(np.clip(np.diag(P), 1e-12, None))
+    P = P / d[:, None] / d[None, :]; np.fill_diagonal(P, 1.0)
+    return P, en_kucuk, True
 
 
 def meff_li_ji(R):
-    lam = np.abs(np.linalg.eigvalsh(R))
+    """Li & Ji (2005) Meff — GEÇERLİ (PSD) korelasyon matrisinin özdeğerleri; kırpma sonrası λ ≥ 0."""
+    lam = np.clip(np.linalg.eigvalsh(gecerli_korelasyon(R)[0]), 0.0, None)
     return float(np.sum((lam >= 1).astype(float) + (lam - np.floor(lam))))
+
+
+def bilgisiz_sutunlar(V, eksik, tol=1e-12):
+    """Gözlenen satırlarında varyansı 0 olan sütunlar (hep nötr / hep aynı yön): bilgi taşımaz, bağımsız aile sayılmaz."""
+    M = V != eksik; X = np.where(M, V, 0).astype(float); n = M.sum(0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ort = X.sum(0) / n; var = (X * X).sum(0) / n - ort * ort
+    return np.flatnonzero((n > 0) & ~(var > tol))
 
 
 def veri_aileleri(V, kodlar, eksik, esik=AILE_KOR, en_az_ortak=EN_AZ_ORTAK, en_cok_satir=300_000):
@@ -47,16 +79,22 @@ def veri_aileleri(V, kodlar, eksik, esik=AILE_KOR, en_az_ortak=EN_AZ_ORTAK, en_c
     belirsiz_cift). Yalnız eğitim satırlarıyla çağrılmalıdır (çağıran sorumlu)."""
     if len(V) > en_cok_satir: V = V[np.linspace(0, len(V) - 1, en_cok_satir).astype(np.int64)]
     k = len(kodlar)
-    if k == 0: return dict(yontem=YONTEM, esik=esik, harita={}, aile_sayisi=0, meff=0.0, capraz_en_buyuk_rho=None, belirsiz_cift=0,
-                           veri_yok=[])
+    if k == 0: return dict(yontem=YONTEM, esik=esik, harita={}, yon={}, aile_sayisi=0, meff=0.0, capraz_en_buyuk_rho=None,
+                           belirsiz_cift=0, veri_yok=[], bilgisiz=[])
     kendi = (V != eksik).sum(0)
     if (kendi < en_az_ortak).any():                           # kendi verisi yetersiz kart: kimsenin kopyası olamaz, aile de sayılmaz
         ix = np.flatnonzero(kendi >= en_az_ortak)
         alt = veri_aileleri(V[:, ix], [kodlar[i] for i in ix], eksik, esik, en_az_ortak, en_cok_satir)
-        alt["veri_yok"] = [kodlar[i] for i in np.flatnonzero(kendi < en_az_ortak)]
+        alt["veri_yok"] = [kodlar[i] for i in np.flatnonzero(kendi < en_az_ortak)] + alt.get("veri_yok", [])
         return alt
-    R, N = ikili_korelasyon(V, eksik)
-    Rb = np.where(N < en_az_ortak, 1.0, R)                    # yetersiz ortak destek: bağımsız sayılmaz → birleştir
+    sabit = bilgisiz_sutunlar(V, eksik)
+    if len(sabit):                                            # bilgi taşımayan (sabit) kart: aile değil, Meff'e girmez
+        ix = np.setdiff1d(np.arange(k), sabit)
+        alt = veri_aileleri(V[:, ix], [kodlar[i] for i in ix], eksik, esik, en_az_ortak, en_cok_satir)
+        alt["bilgisiz"] = [kodlar[i] for i in sabit] + alt.get("bilgisiz", [])
+        return alt
+    Rs, N, tanimsiz = ikili_korelasyon(V, eksik, isaretli=True); R = np.abs(Rs)
+    Rb = np.where((N < en_az_ortak) | tanimsiz, 1.0, R)       # yetersiz destek / tanımsız ρ: bağımsız sayılmaz → birleştir
     tek = len(_bilesenler(Rb >= esik))                        # v1 (tek bağlantı) — yalnız rapor
     kumeler = _ortalama_baglanti(1.0 - Rb, 1.0 - esik)
     lab = np.empty(k, np.int64)
@@ -70,13 +108,21 @@ def veri_aileleri(V, kodlar, eksik, esik=AILE_KOR, en_az_ortak=EN_AZ_ORTAK, en_c
     harita = {kodlar[i]: f"A{n + 1:02d}" for n, g in enumerate(sira) for i in g}
     lab = np.array([harita[kodlar[i]] for i in range(k)])
     capraz = R[lab[:, None] != lab[None, :]]
-    Rm = np.where(N >= en_az_ortak, R, 0.0); np.fill_diagonal(Rm, 1.0)
+    Rm = np.where((N >= en_az_ortak) & ~tanimsiz, Rs, 0.0); np.fill_diagonal(Rm, 1.0)
+    _, en_kucuk, duzeltildi = gecerli_korelasyon(Rm)
     capraz_b = Rb[lab[:, None] != lab[None, :]]
-    return dict(yontem=YONTEM, esik=esik, kopya_esik=KOPYA_KOR, en_az_ortak=en_az_ortak, harita=harita, aile_sayisi=len(sira),
-                meff=round(meff_li_ji(Rm), 3), tek_baglanti_aile_sayisi=tek,
+    yon = {}
+    for g in sira:                                            # çapa = aile içi ortalama |ρ|'su en yüksek üye; yön = sign(ρ(üye, çapa))
+        capa = g[int(np.argmax(R[np.ix_(g, g)].mean(1)))]
+        for i in g: yon[kodlar[i]] = 1 if (i == capa or Rs[i, capa] >= 0) else -1
+    boy = [len(g) for g in sira]
+    return dict(yontem=YONTEM, esik=esik, kopya_esik=KOPYA_KOR, en_az_ortak=en_az_ortak, harita=harita, yon=yon,
+                aile_sayisi=len(sira), meff=round(meff_li_ji(Rm), 3), tek_baglanti_aile_sayisi=tek,
+                korelasyon_en_kucuk_ozdeger=round(en_kucuk, 6), psd_duzeltildi=bool(duzeltildi),
+                en_buyuk_aile=max(boy), en_buyuk_aile_payi=round(max(boy) / k, 4), negatif_uye=sum(v < 0 for v in yon.values()),
                 capraz_en_buyuk_rho=None if not capraz.size else round(float(capraz.max()), 4),
                 capraz_ortalama_ust=None if not capraz_b.size else round(_aileler_arasi_ortalama_en_buyuk(Rb, lab), 4),
-                belirsiz_cift=int(((N < en_az_ortak) & ~np.eye(k, dtype=bool)).sum() // 2), veri_yok=[])
+                belirsiz_cift=int((((N < en_az_ortak) | tanimsiz) & ~np.eye(k, dtype=bool)).sum() // 2), veri_yok=[], bilgisiz=[])
 
 
 def _bilesenler(B):
@@ -112,6 +158,21 @@ def _aileler_arasi_ortalama_en_buyuk(R, lab):
         for y in range(x + 1, len(u)):
             en = max(en, float(R[np.ix_(lab == u[x], lab == u[y])].mean()))
     return en
+
+
+def rejim_kararliligi(V, kodlar, eksik, rejim_maskeleri, en_az_ortak=EN_AZ_ORTAK):
+    """Tanı (seçimi değiştirmez): her rejim alt kümesinde aileler YENİDEN kurulur; referans (tüm satırlar) ile çift-düzeyi uyum
+    (Rand indeksi: iki kartın 'aynı aile' kararının örtüşme oranı) ve aile sayısı / Meff raporlanır. rejim_maskeleri {ad: bool dizi}."""
+    ref = veri_aileleri(V, kodlar, eksik, en_az_ortak=en_az_ortak); out = dict(referans=dict(aile=ref["aile_sayisi"], meff=ref["meff"]))
+    for ad, m in rejim_maskeleri.items():
+        if int(np.sum(m)) < en_az_ortak: out[ad] = dict(durum="YETERSIZ", satir=int(np.sum(m))); continue
+        r = veri_aileleri(V[m], kodlar, eksik, en_az_ortak=en_az_ortak)
+        ortak = [k for k in kodlar if k in ref["harita"] and k in r["harita"]]
+        a = np.array([ref["harita"][k] for k in ortak]); b = np.array([r["harita"][k] for k in ortak])
+        iu = np.triu_indices(len(ortak), 1)
+        uyum = float(np.mean((a[:, None] == a[None, :])[iu] == (b[:, None] == b[None, :])[iu])) if len(ortak) > 1 else None
+        out[ad] = dict(satir=int(np.sum(m)), aile=r["aile_sayisi"], meff=r["meff"], rand_uyum=None if uyum is None else round(uyum, 4))
+    return out
 
 
 def kabul(aile, en_az=10):

@@ -21,10 +21,66 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-KOSUCU_SURUM = "nexora-kaggle-1-dot-gap-1"
+KOSUCU_SURUM = "nexora-kaggle-2-icerik-imza"   # 2: reservoir/hak İÇERİK imzası, kontrat şeması, göstergeye özgü ısınma
 YENIDEN_EGITIM = ("BTC:HL_001", "SOL:HL_001", "SOL:HL_005", "SOL:HL_030")
 SEMA = """CREATE TABLE IF NOT EXISTS is_(anahtar TEXT PRIMARY KEY, is_adi TEXT, durum TEXT, ts REAL, sure_sn REAL, sonuc TEXT, hata TEXT);"""
 PAKETLENIR = ("lojistik", "lightgbm", "xgboost", "optuna_lightgbm")
+EN_AZ_ORNEK = 100                                  # örtüşmeyen tanı örneği eşiği (DÜŞÜRÜLMEZ)
+KONTRAT_AZAMI_BAR = 1000
+
+
+def kontrat_oku(yol):
+    """--dot-contract: GERÇEK JSON dosyası {PROFIL_ID: [ufuk_bar, karar_bar]}. Dosya yok / JSON değil / bilinmeyen profil /
+    pozitif tam sayı olmayan değer → ValueError (sessizce boş kontrata düşülmez). Dönüş: (kontrat, dosya sha256)."""
+    if not yol or not os.path.isfile(yol): raise ValueError(f"--dot-contract gerçek bir JSON dosyası olmalı: {yol!r}")
+    with open(yol, "rb") as fh: ham = fh.read()
+    try: k = json.loads(ham.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e: raise ValueError(f"--dot-contract JSON değil: {e}") from None
+    if not isinstance(k, dict) or not k: raise ValueError("--dot-contract boş olmayan bir nesne olmalı {PROFIL: [ufuk_bar, karar_bar]}")
+    from nexora.v8 import egitim as E
+    bilinen = {p.id for p in E.profil_listesi()}; out = {}
+    for pid, v in k.items():
+        if pid not in bilinen: raise ValueError(f"--dot-contract bilinmeyen profil: {pid}")
+        if (not isinstance(v, list) or len(v) != 2 or any(isinstance(x, bool) or not isinstance(x, int) for x in v)
+                or not all(1 <= x <= KONTRAT_AZAMI_BAR for x in v)):
+            raise ValueError(f"--dot-contract {pid}: [ufuk_bar, karar_bar] 1..{KONTRAT_AZAMI_BAR} tam sayı olmalı, gelen {v!r}")
+        out[pid] = [int(v[0]), int(v[1])]
+    return out, hashlib.sha256(ham).hexdigest()
+
+
+def icerik_imzasi(kok, onbellek=None):
+    """Bir klasör ağacının İÇERİK imzası: sıralı (göreli yol, boyut, sha256). Aynı yol altında içerik değişirse imza değişir →
+    eski kontrol noktası sonucu kullanılmaz. onbellek: JSON dosyası; (yol, boyut, mtime_ns) aynıysa dosya yeniden hash'lenmez."""
+    eski = {}
+    if onbellek and os.path.exists(onbellek):
+        try:
+            with open(onbellek, encoding="utf-8") as fh: eski = json.load(fh)
+        except ValueError: eski = {}
+    yeni, h = {}, hashlib.sha256()
+    for kd, dirs, fs in os.walk(kok):
+        dirs.sort()
+        for f in sorted(fs):
+            p = os.path.join(kd, f); g = os.path.relpath(p, kok); st = os.stat(p); iz = [st.st_size, st.st_mtime_ns]
+            e = eski.get(g)
+            if e and e[:2] == iz: sh = e[2]
+            else:
+                hh = hashlib.sha256()
+                with open(p, "rb") as inp:
+                    for blk in iter(lambda: inp.read(1 << 20), b""): hh.update(blk)
+                sh = hh.hexdigest()
+            yeni[g] = iz + [sh]; h.update(json.dumps([g, st.st_size, sh]).encode())
+    if onbellek:
+        with open(onbellek, "w", encoding="utf-8") as fh: json.dump(yeni, fh)
+    return h.hexdigest(), {g: v[2] for g, v in yeni.items()}
+
+
+def hak_imzasi(hak):
+    """--hak içeriği + belge dosyasının sha256'sı. Hak eklenince / değişince DATA_BLOCKED kontrol noktası yeniden değerlendirilir."""
+    h = hashlib.sha256(json.dumps(hak or {}, sort_keys=True, ensure_ascii=False).encode())
+    b = (hak or {}).get("belge")
+    if b and os.path.isfile(b):
+        with open(b, "rb") as fh: h.update(hashlib.sha256(fh.read()).hexdigest().encode())
+    return h.hexdigest()
 
 
 # ------------------------------------------------------------------------------------------------------------ veri
@@ -106,7 +162,9 @@ def is_calistir(is_adi, ayar):
         prof.ufuk_bar,prof.karar_bar=contract
         prof._dot_strict=True
         from nexora.v8 import isinma as IS
-        prof._dot_warmup=max([147]+[IS.gereken_bar(k,{arg:max(lo,hi) for arg,(lo,hi,_) in oz[1].items()}) for k,oz in E.OZ.items()])
+        # Ortak ısınma TABANDIR (147 bar). Eski: arama uzayının üst sınırıyla 400 bar → 240 dk'da parça başına 66,7 gün
+        # atılıyordu. Göstergeye özgü ısınma seçim sonrası egitim.egit / model_yarisi tarafında uygulanır; 100 örnek eşiği değişmez.
+        prof._dot_warmup=IS.ISINMA_TABAN
     if prof.mum_dk == 1 and ayar.get("bir_dk_son"): m = m[-ayar["bir_dk_son"]:]
     depo = "sqlite:///" + os.path.join(ayar["cikti"], "optuna.sqlite")
     if contract:
@@ -120,7 +178,7 @@ def is_calistir(is_adi, ayar):
         ix=np.flatnonzero(vd&good); last=-1; indep=0
         for i in ix:
             if k0[i]>=last:indep+=1;last=e0[i]
-        if indep<100:return dict(is_adi=is_adi,durum="DATA_BLOCKED",neden=f"tanı için {indep} örtüşmeyen örnek; eşik 100",diagnostic_n=clean,diagnostic_nonoverlap=indep)
+        if indep<EN_AZ_ORNEK:return dict(is_adi=is_adi,durum="DATA_BLOCKED",neden=f"tanı için {indep} örtüşmeyen örnek; eşik {EN_AZ_ORNEK}",diagnostic_n=clean,diagnostic_nonoverlap=indep)
     a = E.egit(m, prof, butce=ayar["butce"], optuna_depo=depo, calisma=f"{coin}:{pid}:{sha[:12]}")
     if a.get("durum") != "RESEARCH": return dict(is_adi=is_adi, durum=a.get("durum","TRAINING_FAILED"), neden=a.get("neden") or a.get("durum"))
     secim = [(x["kod"], x["p"]) for x in a["secim"]]
@@ -129,6 +187,10 @@ def is_calistir(is_adi, ayar):
     if y.get("durum") == "DATA_BLOCKED": return dict(is_adi=is_adi,durum="DATA_BLOCKED",neden=y.get("neden"))
     if contract and y.get("artefakt") and not y["artefakt"]["yeniden_yukleme"]["tamam"]:
         raise ValueError("Gerçek artefakt yeniden yükleme eşitliği geçmedi")
+    dn = (y.get("veri") or {}).get("dis_ortusmeyen")
+    if contract and dn is not None and dn < EN_AZ_ORNEK:          # seçilen göstergelerin gerçek ısınmasından sonra yeniden sayılır
+        return dict(is_adi=is_adi, durum="DATA_BLOCKED", neden=f"seçim sonrası tanı bloğunda {dn} örtüşmeyen örnek; eşik {EN_AZ_ORNEK}",
+                    diagnostic_nonoverlap=dn, isinma=y.get("isinma"))
     model_var = y.get("politika") == "model"
     out = dict(is_adi=is_adi, coin=coin, profil=pid, grup=prof.grup, veri_sha256=sha, egitim_hash=a["model_hash"],
                secim=a["secim"], kombinasyon=a.get("kombinasyon"), dis_egitim=a.get("dis"),
@@ -179,10 +241,10 @@ def veri_imzasi(veri):
 
 def anahtar(is_adi, ayar, kod_surum):
     g = {k: ayar[k] for k in ("butce", "havuz", "bir_dk_son", "veri_imza")}
-    g["contract"]=ayar.get("contract",{})
+    g["contract"]=ayar.get("contract",{}); g["hak"] = ayar.get("hak_imza")
     if ayar.get("reservoir"):
         from nexora.v8 import bosluk_onarim as BO
-        g["reservoir"] = [os.path.abspath(ayar["reservoir"]), BO.ONARIM_SURUM]
+        g["reservoir"] = [ayar.get("reservoir_imza"), BO.ONARIM_SURUM]     # yol DEĞİL içerik (master komut §13, §20-2)
     return hashlib.sha256(json.dumps([is_adi, kod_surum, g], sort_keys=True).encode()).hexdigest()
 
 
@@ -277,8 +339,14 @@ def main(argv=None):
         if hak.get("belge") and not os.path.isabs(hak["belge"]): hak["belge"] = os.path.join(os.path.dirname(os.path.abspath(a.hak)), hak["belge"])
     ayar = dict(veri=a.veri, cikti=a.cikti, hak=hak, butce=a.butce, bellek_gib=a.bellek_gib, havuz=not a.havuzsuz,
                 bir_dk_son=a.bir_dk_son, veri_imza=veri_imzasi(a.veri), reservoir=a.reservoir)
+    ayar["hak_imza"] = hak_imzasi(hak)
+    if a.reservoir:
+        ayar["reservoir_imza"], rdos = icerik_imzasi(a.reservoir, os.path.join(a.cikti, "reservoir_imza_onbellek.json"))
+        with open(os.path.join(a.cikti, "reservoir_sha256.json"), "w", encoding="utf-8") as fh:
+            json.dump(dict(imza=ayar["reservoir_imza"], dosya=rdos), fh, ensure_ascii=False, indent=1)
     if a.dot_contract:
-        with open(a.dot_contract) as f: ayar["contract"]=json.load(f)
+        try: ayar["contract"], ayar["contract_sha256"] = kontrat_oku(a.dot_contract)
+        except ValueError as e: ap.error(str(e))
     atla = set()
     if a.atla:
         if os.path.exists(a.atla):
@@ -290,7 +358,8 @@ def main(argv=None):
         r = db.execute("SELECT durum FROM is_ WHERE anahtar=?", (anahtar(i, ayar, ks),)).fetchone()
         if r and r[0] != "HATA": print(f"ATLANDI (kontrol noktası: {r[0]}): {i}", flush=True); continue
         yap.append(i)
-    print(json.dumps(dict(surum=ks, korunan=sorted(atla), calisacak=yap), ensure_ascii=False), flush=True)
+    print(json.dumps(dict(surum=ks, korunan=sorted(atla), calisacak=yap, contract_sha256=ayar.get("contract_sha256"),
+                          reservoir_imza=ayar.get("reservoir_imza"), hak_imza=ayar["hak_imza"]), ensure_ascii=False), flush=True)
     if yap:                                       # Optuna şemasını işçilerden önce bir kez kur (paralel alembic yarışı → IntegrityError)
         try:
             from nexora.v8 import egitim as E
@@ -309,7 +378,9 @@ def main(argv=None):
             print(f"{i}: {durum} {(s or {}).get('neden') or hata or ''}"[:400], flush=True)
     ozet = [dict(is_adi=r[0], durum=r[1], sure_sn=r[2]) for r in db.execute("SELECT is_adi, durum, sure_sn FROM is_ ORDER BY is_adi")]
     with open(os.path.join(a.cikti, "ozet.json"), "w", encoding="utf-8") as fh:
-        json.dump(dict(surum=ks, korunan=sorted(atla), isler=ozet, kural="PAPER_APPROVED yok: bağımsız dış test yapılmadı"), fh,
+        json.dump(dict(surum=ks, korunan=sorted(atla), isler=ozet, contract_sha256=ayar.get("contract_sha256"),
+                       reservoir_imza=ayar.get("reservoir_imza"), hak_imza=ayar["hak_imza"],
+                       kural="PAPER_APPROVED yok: bağımsız dış test yapılmadı"), fh,
                   ensure_ascii=False, indent=1)
     return 0 if all(x["durum"] != "HATA" for x in ozet) else 1
 

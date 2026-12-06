@@ -21,7 +21,7 @@ import numpy as np
 
 from nexora.v8 import istatistik as IST
 
-EGITIM_SURUM = "v8-egitim-2"   # 2: Scalping sabit ödeme → HL perp maliyetli getiri; SC tahmin ufku ayrı
+EGITIM_SURUM = "v8-egitim-3"   # 3: göstergeye özgü ısınma (seçim sonrası satır maskesi); 2: Scalping sabit ödeme → HL perp maliyetli getiri; SC tahmin ufku ayrı
 # gidiş-dönüş maliyet varsayımı % (lab sözleşmesi; gerçek maliyet değil). Scalping artık HL perp PAPER sözleşmesi (scalp_urun):
 # 2 × (taker + kayma varsayımı) + BTC/ETH/SOL için en geniş spread vekili — sabit ödeme yok.
 from nexora.v8 import scalp_urun as _SU
@@ -400,6 +400,13 @@ def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=
                           en_iyi=max((d["puan"] for d in den if d["puan"] is not None), default=None))
         if p is not None: secim.append((kod, p))
     if not secim: return dict(profil=prof.id, durum="DATA_BLOCKED", neden="iç katlarda yeterli sinyal yok")
+    # Göstergeye özgü ısınma (master komut §14): satırlar SEÇİLEN parametrelerin ısınmasından sonra başlar (arama uzayının üst
+    # sınırına göre ortak ısınma değil). Isınmadaki NaN → 0 (nötr) ile karışmaz: o satırlar model eğitimi/değerlendirmesine girmez.
+    from nexora.v8 import isinma as IS
+    isn = IS.profil_isinma(secim, prof.mum_dk)["bar"]
+    v2 = koruma(a, prof, max(IS.ISINMA_TABAN, isn, getattr(prof, "_dot_warmup", IS.ISINMA_TABAN)))
+    gel, dis = gel[v2[gel]], dis[v2[dis]]
+    if len(gel) < 30 or not len(dis): return dict(profil=prof.id, durum="DATA_BLOCKED", neden=f"seçilen göstergelerin ısınması ({isn} bar) sonrası karar yok")
     X = _X(a, secim); y01 = (y > 0).astype(float)
     ad_ = adaptorler()
     if model not in ad_ or model in ("river", "optuna"): raise ValueError(f"toplu model adaptörü değil: {model}")

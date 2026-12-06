@@ -377,7 +377,7 @@ class AileKumeleme(unittest.TestCase):
         self.assertEqual(a["harita"]["kopya"], a["harita"]["s0"]); self.assertEqual(a["aile_sayisi"], 6)
         # Li & Ji Meff 0,9'luk çifti ≈ 2 test sayar (λ = 1,9 ve 0,1) → Meff kopyaya karşı TEK BAŞINA koruma değil; kopya kısıtı bu yüzden var
         self.assertAlmostEqual(a["meff"], 7.0, delta=0.2)
-        self.assertEqual(AI.YONTEM, "veri-korelasyon-ortalama-baglanti-v2")
+        self.assertEqual(AI.YONTEM, "veri-korelasyon-ortalama-baglanti-v3")
 
     def test_verisiz_kart_herkese_yapismaz(self):
         from nexora.v8 import aile as AI, havuz_ozellik as H

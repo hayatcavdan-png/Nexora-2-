@@ -25,7 +25,7 @@ from nexora.v8 import egitim as E
 from nexora.v8 import istatistik as IST
 from nexora.v8 import ml_adaptor as MA
 
-YARIS_SURUM = "v8-model-yarisi-1"
+YARIS_SURUM = "v8-model-yarisi-2"   # 2: aile yönü + eksik aile satırı dışarıda + örtüşmeyen dış sayımı
 ADAYLAR = ("taban", "lojistik", "lightgbm", "xgboost", "river", "topluluk", "rejim_uyarlamali", "optuna_lightgbm")
 TOHUM = MA.TOHUM
 ALFA = 0.05
@@ -176,7 +176,11 @@ def _pickle(m, d):
     return [yol]
 
 
-def _yukle(ad, yollar):
+def _yukle(ad, yollar, beklenen=None):
+    """beklenen {dosya adı: sha256}: verilirse HER dosya yüklenmeden önce doğrulanır (pickle dahil; değişmiş dosya açılmaz)."""
+    if beklenen is not None:
+        for y in yollar:
+            if beklenen.get(os.path.basename(y)) != _sha_dosya(y): raise ValueError(f"{os.path.basename(y)}: SHA-256 tutmuyor, yüklenmez")
     S = SINIF[ad]
     if hasattr(S, "yukle"): return S.yukle(yollar)
     with open(yollar[0], "rb") as f: m = pickle.load(f)                # yalnız bu modülün KENDİ yazdığı artefakt
@@ -268,15 +272,24 @@ def _azami_dusus(r):
     e = np.cumsum(r); return float(np.max(np.maximum.accumulate(np.concatenate([[0.0], e]))[1:] - e)) if len(e) else 0.0
 
 
+def ortusmeyen(karar, etiket, ix):
+    """ix satırlarından açgözlü örtüşmeyen örnek sayısı (karar anı ≥ önceki etiketin erişim anı)."""
+    son, n = -1, 0
+    for i in ix:
+        if karar[i] >= son: n += 1; son = etiket[i]
+    return n
+
+
 def kaydet_dogrula(m, ad, klasor, X_ornek, rejim_ornek):
     """Yerel biçimde yaz → SHA-256 → yeniden yükle → tahmin eşitliği. Dönüş: dict(dosyalar{yol: sha}, yeniden_yukleme)."""
     os.makedirs(klasor, exist_ok=True)
     yollar = m.kaydet(klasor)
+    sha = {os.path.basename(y): _sha_dosya(y) for y in yollar}
     p0 = _p(m, X_ornek, rejim_ornek)
-    f = _yukle(ad, yollar)
+    f = _yukle(ad, yollar, beklenen=sha)
     p1 = f(X_ornek, rejim=rejim_ornek) if ad == "rejim_uyarlamali" else f(X_ornek)
     fark = float(np.max(np.abs(np.asarray(p0) - np.asarray(p1)))) if len(p0) else 0.0
-    return dict(model=ad, dosyalar={os.path.basename(y): _sha_dosya(y) for y in yollar}, yeniden_yukleme=dict(
+    return dict(model=ad, dosyalar=sha, yeniden_yukleme=dict(
         tamam=bool(len(p0) and fark <= (1e-6 if ad in ("xgboost","topluluk") else 1e-9)), azami_fark=fark, n=int(len(p0))))
 
 
@@ -311,10 +324,17 @@ def profil_yarisi(mumlar_1dk, prof, secim, klasor=None, butce=8, dis_oran=0.2, a
         else:
             V,kodlar=HO.oy_matrisi(b)
             harita=HO.aileler(V,kodlar,gel)
-        Xa, adlar = HO.aile_ozellikleri(V, kodlar, harita["harita"])
+        Xa, adlar = HO.aile_ozellikleri(V, kodlar, harita["harita"], harita.get("yon"))
+        kap = HO.aile_kapsama(V, kodlar, harita["harita"])            # ailesi verisiz satır = eksik bilgi, nötr değil → dışarıda
+        eksik_satir = dict(gelistirme=int((~kap[gel]).sum()), dis=int((~kap[dis]).sum()))
+        gel, dis = gel[kap[gel]], dis[kap[dis]]
+        if not len(gel) or not len(dis): return dict(durum="DATA_BLOCKED", neden="aile verisi eksik satırlar çıkarıldıktan sonra karar yok")
         X = np.hstack([X, Xa]); ok, neden = AI.kabul(harita)
         havuz_bilgi = dict(surum=HO.HAVUZ_SURUM, kart=len(kodlar), aile=harita["aile_sayisi"], meff=harita["meff"],
-                           capraz_en_buyuk_rho=harita["capraz_en_buyuk_rho"], aile_kabul=ok, neden=neden, harita=harita["harita"])
+                           capraz_en_buyuk_rho=harita["capraz_en_buyuk_rho"], aile_kabul=ok, neden=neden, harita=harita["harita"],
+                           yon=harita.get("yon"), bilgisiz=harita.get("bilgisiz"), veri_yok=harita.get("veri_yok"),
+                           en_buyuk_aile=harita.get("en_buyuk_aile"), en_buyuk_aile_payi=harita.get("en_buyuk_aile_payi"),
+                           psd_duzeltildi=harita.get("psd_duzeltildi"), eksik_bilgi_satiri=eksik_satir)
     rejim = np.concatenate([rejim_olcusu({"c":a["c"][ii]}) for ii in E.parcalar(a["t"],prof.tf)]) if "_tf" in a else rejim_olcusu(a)
     out = yaris(X, y01, np.nan_to_num(ret), karar, etiket, gel, dis, prof, E.UCRET_PCT.get(prof.grup, 0.0), rejim,
                 klasor=klasor, butce=butce, adaylar=adaylar)
@@ -325,6 +345,7 @@ def profil_yarisi(mumlar_1dk, prof, secim, klasor=None, butce=8, dis_oran=0.2, a
             out["secilen"] = None
             if out.get("dis"): out["dis"].update(islem=0, net_ort=0.0, net_alt=0.0, net_ust=0.0, azami_dusus=0.0)
     out.update(isinma=isn, veri=dict(bar=int(len(b)), gelistirme=int(len(gel)), dis=int(len(dis)),
+                                     dis_ortusmeyen=ortusmeyen(karar, etiket, dis),
                                      t_ilk=int(a["t"][0]), t_son=int(a["t"][-1])))
     out.setdefault("durum", "TRAINED" if out.get("rapor_modeli") else "TRAINING_FAILED")
     return out

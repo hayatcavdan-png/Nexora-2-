@@ -17,7 +17,7 @@ from nexora import gosterge_havuzu as GH
 from nexora.scalp_gosterge import Gostergeler
 from nexora.v8 import aile as AI
 
-HAVUZ_SURUM = "v8-havuz-ozellik-2"
+HAVUZ_SURUM = "v8-havuz-ozellik-3"   # 3: aile içi yön düzeltmesi + eksik aile ≠ nötr (kapsama maskesi)
 EKSIK = -9
 FORMUL = "8.0.2"
 
@@ -54,15 +54,28 @@ def aileler(V, kodlar, gel):
     return AI.veri_aileleri(V[gel], kodlar, EKSIK)
 
 
-def aile_ozellikleri(V, kodlar, harita):
-    """Aile başına tek özellik: üyelerin (verisi olan) ortalama oyu; hiç veri yoksa 0. Dönüş (X, aile_adlari)."""
+def aile_ozellikleri(V, kodlar, harita, yon=None):
+    """Aile başına tek özellik: üyelerin (verisi olan) YÖN DÜZELTİLMİŞ ortalama oyu (yon {kod: ±1}, aile.veri_aileleri; negatif
+    korelasyonlu üye ters çevrilir, birbirini silmez). Hiç verisi olmayan aile 0 yazılır AMA bu nötr değildir: aile_kapsama() ile
+    o satırlar eğitim/tahmin dışında tutulur. Dönüş (X, aile_adlari)."""
+    yon = yon or {}
     adlar = sorted(set(harita.values())); X = np.zeros((len(V), len(adlar)))
     for j, a in enumerate(adlar):
-        cols = [i for i, k in enumerate(kodlar) if harita.get(k) == a]          # veri_yok kartları haritada yok → özellik değil
+        cols = [i for i, k in enumerate(kodlar) if harita.get(k) == a]          # veri_yok / bilgisiz kartlar haritada yok
+        isr = np.array([yon.get(kodlar[i], 1) for i in cols], np.int8)
         M = V[:, cols]; var = M != EKSIK
-        s = np.where(var, M, 0).sum(1); n = var.sum(1)
+        s = np.where(var, M * isr, 0).sum(1); n = var.sum(1)
         X[:, j] = np.divide(s, n, out=np.zeros(len(V)), where=n > 0)
     return X, adlar
+
+
+def aile_kapsama(V, kodlar, harita):
+    """Satır başına: her ailenin en az bir üyesinin verisi var mı (bool). False satır = EKSİK BİLGİ (nötr sinyal değildir)."""
+    ok = np.ones(len(V), bool)
+    for a in set(harita.values()):
+        cols = [i for i, k in enumerate(kodlar) if harita.get(k) == a]
+        ok &= (V[:, cols] != EKSIK).any(1)
+    return ok
 
 
 def ozet():

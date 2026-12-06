@@ -149,6 +149,9 @@ class VeriAilesi(unittest.TestCase):
 
     def test_ortak_destek_yetersizse_bagimsiz_sayilmaz(self):
         V = np.full((1000, 2), 2, np.int8); V[:300, 0] = 1; V[700:, 1] = -1                             # hiç ortak satır yok
+        a = AIL.veri_aileleri(V, ["a", "b"], 2)                     # v3: iki sütun da sabit (hep +1 / hep −1) → bilgisiz, aile değil
+        self.assertEqual((a["aile_sayisi"], sorted(a["bilgisiz"])), (0, ["a", "b"]))
+        V[:300:2, 0] = -1; V[701::2, 1] = 1                                                             # değişken, yine ortak satır yok
         self.assertEqual(AIL.veri_aileleri(V, ["a", "b"], 2)["aile_sayisi"], 1)
         V = np.full((1000, 2), 2, np.int8); V[:100, 0] = 1; V[900:, 1] = -1                             # kendi verisi de yetersiz (v2)
         a = AIL.veri_aileleri(V, ["a", "b"], 2); self.assertEqual((a["aile_sayisi"], a["veri_yok"]), (0, ["a", "b"]))

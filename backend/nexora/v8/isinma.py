@@ -9,6 +9,7 @@ için yakınsama: başlangıç ağırlığı ≤ %2 → bar ≥ ln(50)·n ≈ 3.
 import math
 
 ISINMA_SURUM = "v8-isinma-1"
+ISINMA_TABAN = 147                    # her boşluksuz parçada asgari ısınma (bar); göstergeye özgü ısınma bunun ÜSTÜNE eklenir
 YAKINSAMA = math.log(50.0)            # başlangıç etkisi ≤ %2
 
 
