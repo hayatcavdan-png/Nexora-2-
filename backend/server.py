@@ -234,16 +234,20 @@ def _operasyon():
 
 def _komuta_onb(uye_id=None):
     """7.0: /komuta arka plan önbelleğinden (10 sn); istek hesaplamayı beklemez."""
-    return _onbellekli(("komuta", uye_id, os.getenv("NEXORA_DB", "")), 10, lambda: _komuta(uye_id))
+    return _onbellekli(("komuta", uye_id, os.getenv("NEXORA_DB", "")), 10, lambda: _komuta(uye_id), bekle=1.5)
 
 
 def _operasyon_onb():
     """7.0: /operasyon arka plan önbelleğinden (12 sn); istek hesaplamayı beklemez."""
-    return _onbellekli(("operasyon", os.getenv("NEXORA_DB", ""), os.getenv("HL_DB", "")), 12, _operasyon)
+    return _onbellekli(("operasyon", os.getenv("NEXORA_DB", ""), os.getenv("HL_DB", "")), 12, _operasyon, bekle=1.5)
 
 
 def _onbellek_bosalt():
     """Kontrol komutlarından sonra (durdur/başlat, kopyaya al) bayat durum gösterilmesin."""
+    global _TURBO_GENERATION
+    with _TURBO_META_LOCK:
+        _TURBO_GENERATION += 1
+        _TURBO_GROUP_CACHE.clear()
     from nexora import arka_onbellek
     arka_onbellek.sil(lambda k: isinstance(k, tuple) and k[:1] in (("komuta",), ("operasyon",)))
 
@@ -257,7 +261,7 @@ def _durum_agir():
 def _durum_kurucu():
     """7.0.2: hızlı alanlar (acil durdurma, takip nabzı, ayarlar) her istekte canlı; ağır kısım arka plan önbelleğinden
     (2 dk, bayatken arka planda yenilenir; ilk hesap en çok 2 sn beklenir, yetişmezse alanlar boş gelir)."""
-    ek = _onbellekli(("durum_agir", os.getenv("ETIKET_DB", "")), 120, _durum_agir, bekle=2.0)
+    ek = _onbellekli(("durum_agir", os.getenv("ETIKET_DB", "")), 120, _durum_agir, bekle=1.5)
     return dict(mod="PAPER", gercek_islem="KAPALI", acil_durdurma=paper.killed(), ayarlar=paper.ayarlar()["gecerli"],
                 takip_nabiz=paper.son_nabiz(), model_filtre=ek.get("model_filtre"), yz=ek.get("yz"))
 
@@ -281,6 +285,50 @@ def _canli(uye_id=None, cuzdansiz=None):
         out["portfoy"] = parca("portfoy", lambda: cuzdansiz(_hs.portfoy(uye_id)))
         out["komuta"] = parca("komuta", lambda: _komuta_onb(uye_id))
     return out
+
+
+_TURBO_GROUP_LOCKS = {k: threading.Lock() for k in ("hl", "scalp")}
+_TURBO_GROUP_CACHE = {}
+_TURBO_GENERATION = 0
+_TURBO_META_LOCK = threading.Lock()
+
+
+def _turbo_group(kod):
+    if kod not in _TURBO_GROUP_LOCKS:
+        return _grup_detay(kod)
+    with _TURBO_GROUP_LOCKS[kod]:
+        with _TURBO_META_LOCK:
+            generation = _TURBO_GENERATION
+            hit = _TURBO_GROUP_CACHE.get(kod)
+            if hit and hit[0] == generation and time.monotonic() - hit[1] < 5:
+                return hit[2]
+        value = _grup_detay(kod)
+        with _TURBO_META_LOCK:
+            if isinstance(value, dict) and not value.get("veri_yok") and generation == _TURBO_GENERATION:
+                _TURBO_GROUP_CACHE[kod] = (generation, time.monotonic(), value)
+        return value
+
+
+def _turbo_section(value, section):
+    """Explicit opt-in projection. Never alter cached full response."""
+    if not isinstance(value, dict) or value.get("veri_yok"):
+        return value
+    if section == "ozet":
+        out = {k: v for k, v in value.items() if k not in (
+            "seriler", "acik_liste", "kapanan_liste", "scalp",
+            "arsiv", "stratejiler", "robot", "havuz")}
+        scalp = value.get("scalp") or {}
+        out["scalp"] = {k: scalp[k] for k in (
+            "surum", "paper", "uyari", "durum_metni", "genel", "risk"
+        ) if k in scalp}
+        out["bolum"] = "ozet"
+        return out
+    scalp = value.get("scalp") or {}
+    if section in ("radar", "acik", "gecmis", "golge_gecmis", "gostergeler", "stratejiler", "ogrenme", "kripton", "risk"):
+        return {"kod": "scalp", "bolum": section, "veri": scalp.get(section)}
+    if section in ("seriler", "arsiv", "havuz", "acik_liste", "kapanan_liste"):
+        return {"kod": "scalp", "bolum": section, "veri": value.get(section)}
+    raise ValueError("bilinmeyen bolum")
 
 
 def _grup_detay(kod, uye_id=None):
@@ -599,7 +647,15 @@ class H(BaseHTTPRequestHandler):
             from nexora import operasyon as _op, hesap as _hs
             self._send(200, dict(uyeler=_op.uye_listesi(os.getenv("UYELIK_DB", "nexora_uyelik.db"), os.path.join(_hs.DIZIN, "hesaplar.db")))); return
         if parts.path == "/grup":                                             # 6.0: işlem grubu detayı (solana | hl | btc)
-            d = _grup_detay((parse_qs(parts.query).get("kod") or [""])[0])
+            q = parse_qs(parts.query)
+            kod = (q.get("kod") or [""])[0]
+            section = (q.get("bolum") or [""])[0]
+            allowed = ("ozet", "radar", "acik", "gecmis", "golge_gecmis", "gostergeler", "stratejiler", "ogrenme", "kripton", "risk", "seriler", "arsiv", "havuz", "acik_liste", "kapanan_liste")
+            if section and (kod != "scalp" or section not in allowed):
+                self._send(400, {"hata": "bilinmeyen bolum"}); return
+            d = _turbo_group(kod)
+            if section and d:
+                d = _turbo_section(d, section)
             self._send(200 if d else 404, d or {"hata": "bilinmeyen grup"}); return
         if parts.path == "/havuz":                                            # 8.0 İndikatör Havuzu (Scalping, BTC, HL; yalnız kurucu)
             from nexora import havuz_ekran

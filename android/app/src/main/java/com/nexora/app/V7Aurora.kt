@@ -322,7 +322,11 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
             }
             Text(v6Isaretli(ay?.dbl("kz")) + " · " + v6Yuzde(ay?.dbl("pct")) + " bu ay", color = v6Renk(ay?.dbl("kz")), fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
-            EtkilesimliGrafik(seriOku(x.optJSONObject("seriler")?.optJSONArray(aralik)), g.r1, g.r2, Modifier.kenardanKenara().height(120.dp))
+            if (x.optString("bolum") == "ozet" && !x.has("seriler")) {
+                Text("Grafik verisi yükleniyor…", color = Nx.Soluk, fontSize = 12.sp)
+            } else {
+                EtkilesimliGrafik(seriOku(x.optJSONObject("seriler")?.optJSONArray(aralik)), g.r1, g.r2, Modifier.kenardanKenara().height(120.dp))
+            }
             Spacer(Modifier.height(6.dp))
             CizgiSekme(listOf("1G", "7G", "30G", "90G", "TUM").map { it to if (it == "TUM") "Tümü" else it }, aralik) { aralik = it }
         }

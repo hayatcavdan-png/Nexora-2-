@@ -238,17 +238,23 @@ fun App() {
         v.kurucu && e in yonetimAlt -> "panel"
         e in setOf("uye", "ayarlar", "baglanti") -> if (v.kurucu) "panel" else "profil"
         else -> "ana" }
-    fun git(r: String) { if (r == "grup_hl_aday") { grupSekme = "aday"; ekran = "grup_hl" } else ekran = if (r == "panel" && !v.kurucu) "profil" else r }
+    fun git(r: String) { if (r == "grup_hl_aday") { grupSekme = "aday"; ekran = "grup_hl" } else { if (r.startsWith("grup_") && r != ekran) grupSekme = "genel"; ekran = if (r == "panel" && !v.kurucu) "profil" else r } }
     BackHandler(enabled = ekran != "ana") { ekran = ust(ekran) }
 
     // 6.0: ekran başına yükleyiciler (son iyi veri korunur; başarısız istek sıfır gösterilmez)
     val grupYol = "/grup?kod=" + (if (ekran.startsWith("grup_")) ekran.removePrefix("grup_") else "solana")
     val uyeAnaEkran = ekran == "ana" && !v.kurucu
-    val grupD = rememberUc(url, key, grupYol, 20_000, v.bagli && (ekran.startsWith("grup_") || uyeAnaEkran || (ekran in setOf("gruplar", "ai") && !v.kurucu)))
+    // TURBO V5: only the general Scalping view opts into the V4 projection.
+    // Keep the full response for all other tabs until their dependencies are verified.
+    val turboOzet = v.kurucu && ekran == "grup_scalp" && grupSekme in setOf("genel", "ayar", "ihavuz")
+    val grupEtkin = v.bagli && (ekran.startsWith("grup_") || uyeAnaEkran || (ekran in setOf("gruplar", "ai") && !v.kurucu))
+    val tamGrupD = rememberUc(url, key, grupYol, 20_000, grupEtkin && !turboOzet)
+    val ozetGrupD = rememberTurboScalp(url, key, grupEtkin && turboOzet)
+    val grupD = if (turboOzet) ozetGrupD else tamGrupD
     val kopyaD = rememberUc(url, key, "/kopya-ozet", 60_000, v.bagli && (uyeAnaEkran || ekran == "ai"))
     val asistanD = rememberUc(url, key, "/asistan", 300_000, v.bagli && (uyeAnaEkran || ekran == "ai"))
     val uyelerD = rememberUc(url, key, "/uyeler", 60_000, v.bagli && v.kurucu && ekran == "uyeler")
-    val hlAdayD = rememberUc(url, key, "/hl/aday", 60_000, v.bagli && v.kurucu && ekran == "grup_hl")      // 6.0.1
+    val hlAdayD = rememberUc(url, key, "/hl/aday", 60_000, v.bagli && v.kurucu && ekran == "grup_hl" && grupSekme == "aday")      // 6.0.1
     // 8.0 İndikatör Havuzu: tam ekran ya da Scalping / BTC / Hyperliquid grup sekmesi açıkken (yalnız kurucu)
     val havuzD = rememberUc(url, key, "/havuz", 60_000, v.bagli && v.kurucu &&
                             (ekran == "ihavuz" || (ekran in setOf("grup_scalp", "grup_btc", "grup_hl") && grupSekme == "ihavuz")))
