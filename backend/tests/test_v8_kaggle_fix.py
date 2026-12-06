@@ -2,7 +2,7 @@
 sklearn), modül koruması, Android JSON model paketi + sınırlı süreçte hafif çıkarım, kalıcı Optuna kontrol noktası, veri kapsamı
 (dış pencereler hariç), örneklem yeterliliği, BTC perp koruması, scalping maliyet kapısı, havuz özellik nedenselliği, Kaggle koşucusu.
 Sentetik veri yalnız işlev testidir (performans kanıtı değil)."""
-import hashlib, importlib.util, json, os, pickle, subprocess, sys, tempfile, unittest
+import hashlib, importlib.util, json, os, pickle, shutil, subprocess, sys, tempfile, unittest
 
 KOK = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, KOK); sys.path.insert(0, os.path.join(KOK, "..", "kaggle"))
@@ -468,3 +468,41 @@ class MaliyetKaniti(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KodSurumuEntegrasyon(unittest.TestCase):
+    """Sonuç 3: Dot eski `nexora-kod` paketiyle koştu (bosluk_onarim / maliyet_kaniti yoktu), sürüm dizgesi bunu göstermedi."""
+
+    def setUp(self):
+        import kaggle_egitim as KE; self.KE = KE
+        import tempfile; self.d = tempfile.mkdtemp()
+        kok = os.path.dirname(os.path.dirname(os.path.abspath(KE.__file__)))
+        for f in KE._kod_dosyalari(kok):
+            hedef = os.path.join(self.d, os.path.relpath(f, kok)); os.makedirs(os.path.dirname(hedef), exist_ok=True)
+            shutil.copy(f, hedef)
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_surum_dort_adimi_icerir(self):
+        from nexora.v8 import aile, bosluk_onarim, maliyet_kaniti
+        s = self.KE.kod_surumu()
+        for parca in (bosluk_onarim.ONARIM_SURUM, maliyet_kaniti.MALIYET_SURUM, aile.YONTEM, self.KE.KOSUCU_SURUM): self.assertIn(parca, s)
+
+    def test_imza_degisiklikte_degisir_ve_paket_tutmazsa_reddedilir(self):
+        i1 = self.KE.kod_imzasi(self.d)
+        self.assertEqual(i1, self.KE.kod_imzasi(self.d))
+        with open(os.path.join(self.d, self.KE.KOD_SURUMU_AD), "w") as fh:
+            json.dump(dict(commit="x" * 40, kod_surumu=self.KE.kod_surumu(), kod_imzasi=i1), fh)
+        ok, r = self.KE.surum_denetimi(self.d); self.assertTrue(ok, r["sorunlar"])
+        with open(os.path.join(self.d, "backend", "nexora", "v8", "aile.py"), "a") as fh: fh.write("\n# eski\n")
+        ok, r = self.KE.surum_denetimi(self.d); self.assertFalse(ok); self.assertIn("imza", r["sorunlar"][0])
+
+    def test_eksik_modul_imzayi_degistirir(self):
+        i1 = self.KE.kod_imzasi(self.d)
+        os.remove(os.path.join(self.d, "backend", "nexora", "v8", "maliyet_kaniti.py"))
+        self.assertNotEqual(i1, self.KE.kod_imzasi(self.d))
+
+    def test_paketsiz_kod_uyari_verir(self):
+        ok, r = self.KE.surum_denetimi(self.d)
+        self.assertIsNone(r["paket"]); self.assertIn("paketle.sh", r["uyari"])

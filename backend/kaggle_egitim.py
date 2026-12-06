@@ -226,8 +226,51 @@ def paket_yaz(m, prof, secim, ad, ayar, klasor):
 
 # ------------------------------------------------------------------------------------------------------------ ana
 def kod_surumu():
-    from nexora.v8 import egitim as E, havuz_ozellik as H, model_paketi as P, model_yarisi as Y
-    return "|".join([KOSUCU_SURUM, E.EGITIM_SURUM, Y.YARIS_SURUM, H.HAVUZ_SURUM, P.PAKET_SURUM])
+    """Koşuda gerçekten çalışan bileşen sürümleri. Onarım / maliyet / aile sürümü de girer: sonuç 3'te bunlar yoktu ve eski kodla
+    koşulduğu ancak dosya listesinden anlaşılabildi."""
+    from nexora.v8 import (aile as A, bosluk_onarim as BO, egitim as E, havuz_ozellik as H, maliyet_kaniti as MK,
+                           model_paketi as P, model_yarisi as Y)
+    return "|".join([KOSUCU_SURUM, E.EGITIM_SURUM, Y.YARIS_SURUM, H.HAVUZ_SURUM, P.PAKET_SURUM, BO.ONARIM_SURUM, MK.MALIYET_SURUM,
+                     A.YONTEM])
+
+
+KOD_SURUMU_AD = "KOD_SURUMU.json"                  # kaggle/paketle.sh yazar: commit + kod_imzasi
+
+
+def _kod_dosyalari(kok):
+    """İmzaya giren kaynaklar (kök = backend/ ile kaggle/'ın üst klasörü): v8 modülleri, koşucu, research_runner yaması."""
+    import glob
+    d = sorted(glob.glob(os.path.join(kok, "backend", "nexora", "v8", "*.py")))
+    d += [os.path.join(kok, "backend", "kaggle_egitim.py"), os.path.join(kok, "kaggle", "research_runner_yamasi.py")]
+    return [x for x in d if os.path.isfile(x)]
+
+
+def kod_imzasi(kok=None):
+    """İçerik imzası (yol + bayt). Paket ile çalışan kopya aynı mı: eski / karışık kod koşusunu yakalar."""
+    kok = kok or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    h = hashlib.sha256()
+    for f in _kod_dosyalari(kok):
+        h.update(os.path.relpath(f, kok).replace(os.sep, "/").encode()); h.update(b"\0")
+        with open(f, "rb") as fh: h.update(fh.read())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def surum_denetimi(kok=None):
+    """Notebook ön denetimi. Dönüş: (ok, rapor). ok = gerekli modüller içe aktarılıyor VE (paket bilgisi varsa) imza tutuyor."""
+    kok = kok or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    rapor = dict(kod_imzasi=kod_imzasi(kok), sorunlar=[])
+    try: rapor["kod_surumu"] = kod_surumu()
+    except ImportError as e: rapor["sorunlar"].append(f"modül eksik: {e}")
+    yol = os.path.join(kok, KOD_SURUMU_AD)
+    if os.path.isfile(yol):
+        with open(yol, encoding="utf-8") as fh: paket = json.load(fh)
+        rapor["paket"] = paket
+        if paket.get("kod_imzasi") != rapor["kod_imzasi"]: rapor["sorunlar"].append("kod imzası paketle tutmuyor (eski ya da değiştirilmiş kod)")
+        if rapor.get("kod_surumu") and paket.get("kod_surumu") != rapor["kod_surumu"]: rapor["sorunlar"].append("kod sürümü paketle tutmuyor")
+    else:
+        rapor["paket"] = None; rapor["uyari"] = f"{KOD_SURUMU_AD} yok: kod kaggle/paketle.sh ile paketlenmemiş, commit bilinmiyor"
+    return not rapor["sorunlar"], rapor
 
 
 def veri_imzasi(veri):
@@ -333,6 +376,10 @@ def main(argv=None):
     ap.add_argument("--bosluk-gunleri", action="store_true", help="yalnız onarım için indirilecek gün dosyalarını listele ve çık")
     ap.add_argument("--maliyet-kaniti", action="store_true", help="--reservoir defterinden spread + kayma ölç ve çık (fonlama yok)")
     ap.add_argument("--maliyet-gun", type=int, default=14, help="maliyet ölçümü için geliştirme günü sayısı (eşit aralıklı)")
+    ap.add_argument("--surum", action="store_true", help="kod sürümü + içerik imzası denetimi (JSON) ve çık; tutmazsa çıkış kodu 2")
+    if argv is None: argv = sys.argv[1:]
+    if "--surum" in argv:                          # --veri/--cikti gerekmeden
+        ok, rapor = surum_denetimi(); print(json.dumps(rapor, ensure_ascii=False, indent=1)); return 0 if ok else 2
     a = ap.parse_args(argv); os.makedirs(a.cikti, exist_ok=True)
     if a.bosluk_gunleri: return bosluk_gunleri(a.veri, a.cikti)
     if a.maliyet_kaniti:
@@ -363,7 +410,7 @@ def main(argv=None):
         r = db.execute("SELECT durum FROM is_ WHERE anahtar=?", (anahtar(i, ayar, ks),)).fetchone()
         if r and r[0] != "HATA": print(f"ATLANDI (kontrol noktası: {r[0]}): {i}", flush=True); continue
         yap.append(i)
-    print(json.dumps(dict(surum=ks, korunan=sorted(atla), calisacak=yap, contract_sha256=ayar.get("contract_sha256"),
+    print(json.dumps(dict(surum=ks, kod_imzasi=kod_imzasi(), korunan=sorted(atla), calisacak=yap, contract_sha256=ayar.get("contract_sha256"),
                           reservoir_imza=ayar.get("reservoir_imza"), hak_imza=ayar["hak_imza"]), ensure_ascii=False), flush=True)
     if yap:                                       # Optuna şemasını işçilerden önce bir kez kur (paralel alembic yarışı → IntegrityError)
         try:
@@ -383,7 +430,7 @@ def main(argv=None):
             print(f"{i}: {durum} {(s or {}).get('neden') or hata or ''}"[:400], flush=True)
     ozet = [dict(is_adi=r[0], durum=r[1], sure_sn=r[2]) for r in db.execute("SELECT is_adi, durum, sure_sn FROM is_ ORDER BY is_adi")]
     with open(os.path.join(a.cikti, "ozet.json"), "w", encoding="utf-8") as fh:
-        json.dump(dict(surum=ks, korunan=sorted(atla), isler=ozet, contract_sha256=ayar.get("contract_sha256"),
+        json.dump(dict(surum=ks, kod_imzasi=kod_imzasi(), korunan=sorted(atla), isler=ozet, contract_sha256=ayar.get("contract_sha256"),
                        reservoir_imza=ayar.get("reservoir_imza"), hak_imza=ayar["hak_imza"],
                        kural="PAPER_APPROVED yok: bağımsız dış test yapılmadı"), fh,
                   ensure_ascii=False, indent=1)

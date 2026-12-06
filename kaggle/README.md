@@ -1,4 +1,4 @@
-# NEXORA 8 · Kaggle eğitim paketi (`nexora-kaggle-1`)
+# NEXORA 8 · Kaggle eğitim paketi (`nexora-kaggle-2`)
 
 Ayrıntılı analiz: [`docs/v80/kaggle_egitim_duzeltme.md`](../docs/v80/kaggle_egitim_duzeltme.md)
 
@@ -8,11 +8,14 @@ Ayrıntılı analiz: [`docs/v80/kaggle_egitim_duzeltme.md`](../docs/v80/kaggle_e
 | `NEXORA_Kaggle_Egitim.ipynb` | Kaggle Notebook: checkpoint envanteri (salt-okunur) → kök neden testi → research_runner tanısı → 4 modeli yeniden eğitim → Android paketi → sonuç zip |
 | `research_runner_yamasi.py` | `cannot pickle 'module' object` yaması: `guvenli_kaydet`, `guvenli_yukle`, `yama_uygula` |
 | `hak_ornegi.json` | Kullanım hakkı şablonu (`--hak`) |
+| `paketle.sh` | `nexora-kod` veri setini commit'ten üretir + `KOD_SURUMU.json` (commit, sürüm, içerik imzası) |
 | `../backend/kaggle_egitim.py` | Kontrol noktalı koşucu (Optuna kalıcı, `--atla`, 4 işçi × 7 GiB) |
 
 ## Kaggle'da çalıştırma
 1. **Add Input → Upload dataset** ile üç veri seti:
-   - `nexora-kod`: teslim zip'indeki `nexora_kod/` klasörü (`backend/`, `kaggle/`)
+   - `nexora-kod`: **`bash kaggle/paketle.sh`** çıktısı `dist/nexora_kod.zip` (içinde `backend/`, `kaggle/`, `KOD_SURUMU.json`).
+     Notebook 1. hücre kodu her açılışta tazeler ve `kaggle_egitim.py --surum` ile doğrular: `KOD_SURUMU.json` yoksa ya da
+     içerik imzası tutmuyorsa koşu başlamaz. Sonuçtaki `ozet.json` `surum` ve `kod_imzasi` alanları hangi kodun koştuğunu gösterir.
    - `nexora-veri`: `BTC.npz`, `SOL.npz`, … (1 dk UTC mum; `t,o,h,l,c,v`; csv/parquet da olur) + `hak.json` + lisans belgesi
    - `nexora-checkpoint`: `NEXORA_CHECKPOINT.zip` (hiç değiştirilmez)
 2. Accelerator **None (CPU)**. Notebook'u baştan sona çalıştırın. Kesilirse aynı hücreyi yeniden çalıştırın: biten işler atlanır,
