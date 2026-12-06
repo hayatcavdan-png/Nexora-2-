@@ -1,0 +1,757 @@
+{
+ "surum": "v8-parametre-zekasi-1",
+ "kart": {
+  "ema_5_8_13": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (None) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": null
+  },
+  "ema_9_21": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "ema_x",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "ema50": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "ema_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "ema200": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "ema_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "hma": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "hma_egim",
+   "not_": null,
+   "kart_parametre": "21"
+  },
+  "supertrend": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "supertrend",
+   "not_": null,
+   "kart_parametre": "10, 3"
+  },
+  "ichimoku": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "ichimoku",
+   "not_": null,
+   "kart_parametre": "9, 26, 52"
+  },
+  "psar": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "psar",
+   "not_": null,
+   "kart_parametre": "0,02 / 0,2"
+  },
+  "adx": {
+   "durum": "KAPSAM_DISI",
+   "kod_parametrik": null,
+   "not_": "rol=kalite (yön oyu değil)",
+   "kart_parametre": "14"
+  },
+  "dmi": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "dmi",
+   "not_": null,
+   "kart_parametre": "14"
+  },
+  "rsi": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "rsi_aralik",
+   "not_": null,
+   "kart_parametre": "14"
+  },
+  "stochrsi": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "stochrsi",
+   "not_": null,
+   "kart_parametre": "14, 14, 3, 3"
+  },
+  "stoch": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "stoch",
+   "not_": null,
+   "kart_parametre": "14, 3, 3"
+  },
+  "macd": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "macd",
+   "not_": null,
+   "kart_parametre": "12, 26, 9"
+  },
+  "cci": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "cci",
+   "not_": null,
+   "kart_parametre": "20"
+  },
+  "williams": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "williams",
+   "not_": null,
+   "kart_parametre": "14"
+  },
+  "roc": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "roc",
+   "not_": null,
+   "kart_parametre": "9"
+  },
+  "momentum": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "atr_momentum",
+   "not_": null,
+   "kart_parametre": "10, ATR ile ölçekli"
+  },
+  "bollinger": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "bollinger",
+   "not_": null,
+   "kart_parametre": "20, 2"
+  },
+  "keltner": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "keltner",
+   "not_": null,
+   "kart_parametre": "20, 1,5 ATR"
+  },
+  "donchian": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "donchian",
+   "not_": null,
+   "kart_parametre": "20"
+  },
+  "atr": {
+   "durum": "KAPSAM_DISI",
+   "kod_parametrik": null,
+   "not_": "rol=kalite (yön oyu değil)",
+   "kart_parametre": "14"
+  },
+  "vwap": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "vwap_sapma",
+   "not_": null,
+   "kart_parametre": "UTC gün oturumu"
+  },
+  "obv": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "obv_egim",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "mfi": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "mfi",
+   "not_": null,
+   "kart_parametre": "14"
+  },
+  "cmf": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "cmf",
+   "not_": null,
+   "kart_parametre": "20"
+  },
+  "hacim_profili": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (120 mum, POC) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "120 mum, POC"
+  },
+  "rvol": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "rvol",
+   "not_": null,
+   "kart_parametre": "20"
+  },
+  "cvd": {
+   "durum": "VERI_YOK",
+   "kod_parametrik": null,
+   "not_": "gerçek taker alış hacmi (işlem kaydı) gerekir; 1 dk OHLCV'de yok — Reservoir fills ile türetilebilir (ayrı iş)",
+   "kart_parametre": null
+  },
+  "obi": {
+   "durum": "VERI_YOK",
+   "kod_parametrik": null,
+   "not_": "canlı emir defteri; geçmiş L2 arşivi bağlanmadı",
+   "kart_parametre": null
+  },
+  "heikin_ashi": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": "yalnız sinyal"
+  },
+  "wavetrend": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "wavetrend",
+   "not_": null,
+   "kart_parametre": "10, 21; ±53"
+  },
+  "squeeze_mom": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "squeeze_mom",
+   "not_": null,
+   "kart_parametre": "20 · KC 20 × 1,5"
+  },
+  "qqe": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "qqe",
+   "not_": null,
+   "kart_parametre": "RSI 14, 5, 4,238"
+  },
+  "qqe_mod": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "qqe_mod",
+   "not_": null,
+   "kart_parametre": "6/5/3 · 6/5/1,61 · BB 50 × 0,35 · eşik 3"
+  },
+  "swma_atr": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "swma_atr",
+   "not_": null,
+   "kart_parametre": "20; ATR 14 × 1,0"
+  },
+  "ssl": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "ssl",
+   "not_": null,
+   "kart_parametre": "10"
+  },
+  "ssl_hibrit": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "ssl_hibrit",
+   "not_": null,
+   "kart_parametre": "HMA 60"
+  },
+  "range_filter": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "range_filter",
+   "not_": null,
+   "kart_parametre": "100, 3"
+  },
+  "twin_range": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "twin_range",
+   "not_": null,
+   "kart_parametre": "27 × 1,6 · 55 × 2"
+  },
+  "trend_guc_endeksi": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (14) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "14"
+  },
+  "chandelier": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "chandelier",
+   "not_": null,
+   "kart_parametre": "22, 3, kapanış"
+  },
+  "halftrend": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "halftrend",
+   "not_": null,
+   "kart_parametre": "2, 2"
+  },
+  "zl_macd": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "zl_macd",
+   "not_": null,
+   "kart_parametre": "12, 26, 9"
+  },
+  "connors_rsi": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "connors_rsi",
+   "not_": null,
+   "kart_parametre": "3, 2, 100"
+  },
+  "ema100": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "ema_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "rsi7": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "rsi_aralik",
+   "not_": null,
+   "kart_parametre": "7"
+  },
+  "sma20": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "sma_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "sma50": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "sma_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "sma100": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "sma_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "sma200": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "sma_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "ema20": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "ema_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "wma20": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "wma_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "dema20": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "dema_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "tema20": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "tema_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "kama": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "kama_fiyat",
+   "not_": null,
+   "kart_parametre": "10, 2, 30"
+  },
+  "alma": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (9, 0,85, 6) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "9, 0,85, 6"
+  },
+  "t3": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (5, 0,7) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "5, 0,7"
+  },
+  "zlema20": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "zlema_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "vwma20": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "vwma_fiyat",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "mcginley": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "mcginley_fiyat",
+   "not_": null,
+   "kart_parametre": "14"
+  },
+  "lsma25": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "lsma_fiyat",
+   "not_": null,
+   "kart_parametre": "LSMA 25"
+  },
+  "sma20_50": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "ema_x",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "sma50_200": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "ema_x",
+   "not_": null,
+   "kart_parametre": "altın / ölüm kesişimi"
+  },
+  "ema50_200": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "ema_x",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "guppy": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (3–15 / 30–60) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "3–15 / 30–60"
+  },
+  "alligator": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (13/8/5) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "13/8/5"
+  },
+  "elder_impulse": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (EMA 13 + MACD) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "EMA 13 + MACD"
+  },
+  "coral": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (21, 0,4) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "21, 0,4"
+  },
+  "ichimoku_tk": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": null
+  },
+  "ehlers_ss": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (10) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "10"
+  },
+  "ehlers_it": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": null
+  },
+  "aroon": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "aroon",
+   "not_": null,
+   "kart_parametre": "25"
+  },
+  "vortex": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "vortex",
+   "not_": null,
+   "kart_parametre": "14"
+  },
+  "rwi": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (14) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "14"
+  },
+  "lr_egim": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "lr_egim",
+   "not_": null,
+   "kart_parametre": "20"
+  },
+  "trix": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "trix",
+   "not_": null,
+   "kart_parametre": "15"
+  },
+  "kst": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (10/15/20/30) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "10/15/20/30"
+  },
+  "stc": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (10, 23, 50) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "10, 23, 50"
+  },
+  "ppo": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "ppo",
+   "not_": null,
+   "kart_parametre": "12, 26"
+  },
+  "dpo": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "dpo",
+   "not_": null,
+   "kart_parametre": "20"
+  },
+  "coppock": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "coppock",
+   "not_": null,
+   "kart_parametre": "10, 14, 11"
+  },
+  "rsi2": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "rsi_aralik",
+   "not_": null,
+   "kart_parametre": "2"
+  },
+  "stoch_hizli": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "stoch",
+   "not_": null,
+   "kart_parametre": "5, 3"
+  },
+  "uo": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "uo",
+   "not_": null,
+   "kart_parametre": "7, 14, 28"
+  },
+  "ao": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "ao",
+   "not_": null,
+   "kart_parametre": "5, 34"
+  },
+  "ac": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (None) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": null
+  },
+  "cmo": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "cmo",
+   "not_": null,
+   "kart_parametre": "9"
+  },
+  "rvgi": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (10) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "10"
+  },
+  "fisher": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (9) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "9"
+  },
+  "smi": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (10, 3, 3) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "10, 3, 3"
+  },
+  "bop": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "bop",
+   "not_": null,
+   "kart_parametre": "14"
+  },
+  "laguerre": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (γ 0,5) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "γ 0,5"
+  },
+  "cog": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (10) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "10"
+  },
+  "tsi_blau": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "tsi",
+   "not_": null,
+   "kart_parametre": "25, 13"
+  },
+  "rmi": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "rmi",
+   "not_": null,
+   "kart_parametre": "20, 5"
+  },
+  "psy": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "psy",
+   "not_": null,
+   "kart_parametre": "12"
+  },
+  "qstick": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "qstick",
+   "not_": null,
+   "kart_parametre": "8"
+  },
+  "elder_ray": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "elder_ray",
+   "not_": null,
+   "kart_parametre": "13"
+  },
+  "rvi_dorsey": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (10, 14) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "10, 14"
+  },
+  "bb_disi": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "bollinger",
+   "not_": null,
+   "kart_parametre": "20, 2"
+  },
+  "donchian55": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "donchian",
+   "not_": null,
+   "kart_parametre": "Turtle"
+  },
+  "donchian10": {
+   "durum": "TEMEL_PARAMETRIK",
+   "kod_parametrik": "donchian",
+   "not_": null,
+   "kart_parametre": null
+  },
+  "vstop": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (20, 2) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "20, 2"
+  },
+  "adl": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": "A/D"
+  },
+  "chaikin_osc": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "chaikin_osc",
+   "not_": null,
+   "kart_parametre": "3, 10"
+  },
+  "kvo": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (34, 55, 13) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "34, 55, 13"
+  },
+  "efi": {
+   "durum": "GENIS_PARAMETRIK",
+   "kod_parametrik": "efi",
+   "not_": null,
+   "kart_parametre": "13"
+  },
+  "eom": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (14) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "14"
+  },
+  "pvt": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": "PVT"
+  },
+  "nvi": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (255) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "255"
+  },
+  "pvi": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (255) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "255"
+  },
+  "vwap_hafta": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": "Pazartesi UTC"
+  },
+  "pivot": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": "önceki UTC günü"
+  },
+  "onceki_gun": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": null
+  },
+  "gun_acilis": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": "UTC"
+  },
+  "hafta_acilis": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": "UTC"
+  },
+  "mum_yonu": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": null
+  },
+  "clv": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": "CLV"
+  },
+  "seri": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (3) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "3"
+  },
+  "yutan": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": null
+  },
+  "cekic": {
+   "durum": "PARAMETRESIZ",
+   "kod_parametrik": null,
+   "not_": "tanımı gereği sabit; yapay parametre eklenmez",
+   "kart_parametre": null
+  },
+  "fraktal": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (5 mum) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "5 mum"
+  },
+  "yapi": {
+   "durum": "BEKLIYOR",
+   "kod_parametrik": null,
+   "not_": "parametreli (fraktal tepe / dip) ama parametrik vektörel hesap henüz yok — sabit ayarla havuzda",
+   "kart_parametre": "fraktal tepe / dip"
+  }
+ },
+ "sayim": {
+  "BEKLIYOR": 28,
+  "TEMEL_PARAMETRIK": 23,
+  "GENIS_PARAMETRIK": 55,
+  "KAPSAM_DISI": 2,
+  "VERI_YOK": 2,
+  "PARAMETRESIZ": 14
+ }
+}
