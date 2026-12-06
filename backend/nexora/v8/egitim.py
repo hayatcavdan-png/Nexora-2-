@@ -158,8 +158,30 @@ VARSAYILAN = dict(ema_x=dict(hizli=12, yavas=26), sma_fiyat=dict(n=30), rsi_aral
                   ters_donus=dict(n=20, z=1.5))
 
 
+def parcalar(t, tf):
+    return np.split(np.arange(len(t)), np.flatnonzero(np.diff(t) != tf) + 1)
+
+def koruma(a, prof, isinma=147):
+    """Gap-reset masks; stride anchored to UTC grid (not to compressed row count)."""
+    t = a["t"]; ok = np.zeros(len(t), dtype=bool)
+    for ii in parcalar(t, prof.tf):
+        ok[ii[isinma:]] = True
+    return ok & ((t // prof.tf) % prof.karar_bar == 0)
+
 def ozellik(a, kod, p):
-    return OZ[kod][2](a, p)
+    tf = a.get("_tf")
+    if tf is None: return OZ[kod][2](a, p)
+    out = np.full(len(a["t"]), np.nan)
+    from nexora.v8 import isinma as IS
+    w = max(147, IS.gereken_bar(kod, p))
+    for ii in parcalar(a["t"], tf):
+        if len(ii) <= w: continue
+        sl = slice(ii[0], ii[-1]+1)
+        seg = {k:v[sl] for k,v in a.items() if k != "_tf"}
+        f = np.array(OZ[kod][2](seg, p), dtype=float, copy=True)
+        f[:w] = np.nan
+        out[sl] = f
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------------------- etiket / katlar
@@ -355,9 +377,12 @@ def egit(mumlar_1dk, prof, butce=12, tohum=20261205, model="lojistik", dis_oran=
     b = utc_birlestir(mumlar_1dk, prof.mum_dk)
     if len(b) < 400: return dict(profil=prof.id, durum="DATA_BLOCKED", neden=f"yetersiz tam UTC bar ({len(b)})")
     a = dict(t=b[:, 0].astype(np.int64), o=b[:, 1], h=b[:, 2], l=b[:, 3], c=b[:, 4], v=b[:, 5])
+    a["_tf"] = prof.tf                                  # boşluk sıfırlama her zaman açık (gösterge boşluk üzerinden hesaplanmaz)
     y, ret, karar, etiket = etiketle(a, prof)
     gel_m, dis_m = bolumle(karar, etiket, dis_oran)
-    gel = np.flatnonzero(gel_m & (y != 0)); dis = np.flatnonzero(dis_m & (y != 0))
+    valid = koruma(a, prof, getattr(prof, "_dot_warmup", 147)) if "_tf" in a else np.ones(len(y),dtype=bool)
+    gel = np.flatnonzero(gel_m & (y != 0) & valid); dis = np.flatnonzero(dis_m & (y != 0) & valid)
+    if not len(gel) or not len(dis): return dict(profil=prof.id,durum="DATA_BLOCKED",neden="gap-reset sonrası geliştirme/tanı kararı yok")
     emb = prof.tf * prof.ufuk_bar; maliyet = UCRET_PCT.get(prof.grup, 0.0)
     # 1) parametre araması (iç katlar) — her özellik ailesi
     arama, secim, deneme_say = {}, [], 0

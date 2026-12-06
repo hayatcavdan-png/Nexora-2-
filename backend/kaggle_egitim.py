@@ -21,7 +21,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-KOSUCU_SURUM = "nexora-kaggle-1"
+KOSUCU_SURUM = "nexora-kaggle-1-dot-gap-1"
 YENIDEN_EGITIM = ("BTC:HL_001", "SOL:HL_001", "SOL:HL_005", "SOL:HL_030")
 SEMA = """CREATE TABLE IF NOT EXISTS is_(anahtar TEXT PRIMARY KEY, is_adi TEXT, durum TEXT, ts REAL, sure_sn REAL, sonuc TEXT, hata TEXT);"""
 PAKETLENIR = ("lojistik", "lightgbm", "xgboost", "optuna_lightgbm")
@@ -88,16 +88,38 @@ def is_calistir(is_adi, ayar):
     prof = next(p for p in E.profil_listesi() if p.id == pid)
     m, sha, neden = veri_hazirla(ayar["veri"], coin, prof.grup, ayar["hak"], ayar["cikti"])
     if m is None: return dict(is_adi=is_adi, durum="DATA_BLOCKED", neden=neden)
+    contract = ayar.get("contract", {}).get(pid)
+    if contract:
+        prof.ufuk_bar,prof.karar_bar=contract
+        prof._dot_strict=True
+        from nexora.v8 import isinma as IS
+        prof._dot_warmup=max([147]+[IS.gereken_bar(k,{arg:max(lo,hi) for arg,(lo,hi,_) in oz[1].items()}) for k,oz in E.OZ.items()])
     if prof.mum_dk == 1 and ayar.get("bir_dk_son"): m = m[-ayar["bir_dk_son"]:]
     depo = "sqlite:///" + os.path.join(ayar["cikti"], "optuna.sqlite")
+    if contract:
+        import numpy as np
+        bb=E.utc_birlestir(m,prof.mum_dk); t=bb[:,0].astype(np.int64)
+        if len(t)<400:return dict(is_adi=is_adi,durum="DATA_BLOCKED",neden="400 tam bar yok")
+        aa=dict(t=t,c=bb[:,4]); y0,_,k0,e0=E.etiketle(aa,prof)
+        gd,vd=E.bolumle(k0,e0); good=E.koruma(aa,prof,prof._dot_warmup)&(y0!=0)
+        clean=int((vd&good).sum())
+        # Count strictly nonoverlapping observed diagnostic decisions; no sample or threshold inflation.
+        ix=np.flatnonzero(vd&good); last=-1; indep=0
+        for i in ix:
+            if k0[i]>=last:indep+=1;last=e0[i]
+        if indep<100:return dict(is_adi=is_adi,durum="DATA_BLOCKED",neden=f"tanı için {indep} örtüşmeyen örnek; eşik 100",diagnostic_n=clean,diagnostic_nonoverlap=indep)
     a = E.egit(m, prof, butce=ayar["butce"], optuna_depo=depo, calisma=f"{coin}:{pid}:{sha[:12]}")
-    if a.get("durum") != "RESEARCH": return dict(is_adi=is_adi, durum="TRAINING_FAILED", neden=a.get("neden") or a.get("durum"))
+    if a.get("durum") != "RESEARCH": return dict(is_adi=is_adi, durum=a.get("durum","TRAINING_FAILED"), neden=a.get("neden") or a.get("durum"))
     secim = [(x["kod"], x["p"]) for x in a["secim"]]
     k = os.path.join(ayar["cikti"], "modeller", coin, pid, a["model_hash"])
     y = Y.profil_yarisi(m, prof, secim, klasor=k, butce=ayar["butce"], havuz=ayar["havuz"])
+    if y.get("durum") == "DATA_BLOCKED": return dict(is_adi=is_adi,durum="DATA_BLOCKED",neden=y.get("neden"))
+    if contract and y.get("artefakt") and not y["artefakt"]["yeniden_yukleme"]["tamam"]:
+        raise ValueError("Gerçek artefakt yeniden yükleme eşitliği geçmedi")
     model_var = y.get("politika") == "model"
     out = dict(is_adi=is_adi, coin=coin, profil=pid, grup=prof.grup, veri_sha256=sha, egitim_hash=a["model_hash"],
                secim=a["secim"], kombinasyon=a.get("kombinasyon"), dis_egitim=a.get("dis"),
+               contract=dict(mum_dk=prof.mum_dk,ufuk_dk=prof.mum_dk*prof.ufuk_bar,karar_dk=prof.mum_dk*prof.karar_bar),
                yaris={kk: y.get(kk) for kk in ("adaylar", "secilen", "politika", "politika_neden", "rapor_modeli", "dis", "artefakt",
                                                 "isinma", "veri", "havuz")},
                sure_sn=round(time.time() - bas, 1), durum="VALIDATION_PENDING" if model_var else "REJECTED",
@@ -134,12 +156,16 @@ def veri_imzasi(veri):
     h = hashlib.sha256()
     for f in sorted(os.listdir(veri)):
         p = os.path.join(veri, f)
-        if os.path.isfile(p): h.update(f.encode()); h.update(str(os.path.getsize(p)).encode())
+        if os.path.isfile(p):
+            h.update(f.encode());
+            with open(p,"rb") as inp:
+                for block in iter(lambda:inp.read(1<<20),b""): h.update(block)
     return h.hexdigest()
 
 
 def anahtar(is_adi, ayar, kod_surum):
     g = {k: ayar[k] for k in ("butce", "havuz", "bir_dk_son", "veri_imza")}
+    g["contract"]=ayar.get("contract",{})
     return hashlib.sha256(json.dumps([is_adi, kod_surum, g], sort_keys=True).encode()).hexdigest()
 
 
@@ -152,6 +178,7 @@ def main(argv=None):
     ap.add_argument("--bellek-gib", type=int, default=7)
     ap.add_argument("--havuzsuz", action="store_true", help="121 kart aile özelliklerini kapat (taşınabilir paket üretilir)")
     ap.add_argument("--bir-dk-son", type=int, default=0, help="1 dk profillerde son N mum (0 = hepsi)")
+    ap.add_argument("--dot-contract",help="Versioned exact research horizon and cadence in bars")
     a = ap.parse_args(argv); os.makedirs(a.cikti, exist_ok=True)
     hak = {}
     if a.hak:
@@ -159,6 +186,8 @@ def main(argv=None):
         if hak.get("belge") and not os.path.isabs(hak["belge"]): hak["belge"] = os.path.join(os.path.dirname(os.path.abspath(a.hak)), hak["belge"])
     ayar = dict(veri=a.veri, cikti=a.cikti, hak=hak, butce=a.butce, bellek_gib=a.bellek_gib, havuz=not a.havuzsuz,
                 bir_dk_son=a.bir_dk_son, veri_imza=veri_imzasi(a.veri))
+    if a.dot_contract:
+        with open(a.dot_contract) as f: ayar["contract"]=json.load(f)
     atla = set()
     if a.atla:
         if os.path.exists(a.atla):

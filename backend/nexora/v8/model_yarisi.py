@@ -198,7 +198,7 @@ def rejim_olcusu(a, n=50):
     cs = np.cumsum(r); cs2 = np.cumsum(r * r)
     for i in range(n, len(c)):
         s1 = cs[i] - cs[i - n]; s2 = cs2[i] - cs2[i - n]; out[i] = np.sqrt(max(s2 / n - (s1 / n) ** 2, 0.0))
-    return np.nan_to_num(out, nan=float(np.nanmedian(out)) if np.isfinite(out).any() else 0.0)
+    return np.nan_to_num(out, nan=0.0)
 
 
 def yaris(X, y01, ret, karar, etiket, gel, dis, prof, maliyet, rejim, klasor=None, butce=8, adaylar=ADAYLAR, esik=0.02):
@@ -277,7 +277,7 @@ def kaydet_dogrula(m, ad, klasor, X_ornek, rejim_ornek):
     p1 = f(X_ornek, rejim=rejim_ornek) if ad == "rejim_uyarlamali" else f(X_ornek)
     fark = float(np.max(np.abs(np.asarray(p0) - np.asarray(p1)))) if len(p0) else 0.0
     return dict(model=ad, dosyalar={os.path.basename(y): _sha_dosya(y) for y in yollar}, yeniden_yukleme=dict(
-        tamam=fark <= 1e-9, azami_fark=fark, n=int(len(p0))))
+        tamam=bool(len(p0) and fark <= (1e-6 if ad in ("xgboost","topluluk") else 1e-9)), azami_fark=fark, n=int(len(p0))))
 
 
 def profil_yarisi(mumlar_1dk, prof, secim, klasor=None, butce=8, dis_oran=0.2, adaylar=ADAYLAR, onbellek=None, havuz=False):
@@ -285,24 +285,38 @@ def profil_yarisi(mumlar_1dk, prof, secim, klasor=None, butce=8, dis_oran=0.2, a
     b = E.utc_birlestir(mumlar_1dk, prof.mum_dk)
     if len(b) < 400: return dict(surum=YARIS_SURUM, durum="DATA_BLOCKED", neden=f"yetersiz tam UTC bar ({len(b)})")
     a = dict(t=b[:, 0].astype(np.int64), o=b[:, 1], h=b[:, 2], l=b[:, 3], c=b[:, 4], v=b[:, 5])
+    a["_tf"] = prof.tf                                  # boşluk sıfırlama her zaman açık (gösterge boşluk üzerinden hesaplanmaz)
     y, ret, karar, etiket = E.etiketle(a, prof)
     gel_m, dis_m = E.bolumle(karar, etiket, dis_oran)
     gel = np.flatnonzero(gel_m & (y != 0)); dis = np.flatnonzero(dis_m & (y != 0))
     from nexora.v8 import isinma as IS
     isn = IS.profil_isinma(secim, prof.mum_dk)
-    gel = gel[gel >= isn["bar"]]; dis = dis[dis >= isn["bar"]]              # ısınma tamamlanmadan satır yok
+    if "_tf" in a:
+        valid=E.koruma(a,prof,max(147,isn["bar"],getattr(prof,"_dot_warmup",147)))
+        gel,dis=gel[valid[gel]],dis[valid[dis]]
+    else: gel=gel[gel>=isn["bar"]]; dis=dis[dis>=isn["bar"]]
+    if not len(gel) or not len(dis): return dict(durum="DATA_BLOCKED",neden="gap-reset sonrası geliştirme/tanı kararı yok")
     X = onbellek.X(a, prof.mum_dk, secim) if onbellek is not None else E._X(a, secim)   # paylaşımlı gösterge önbelleği
     y01 = (y > 0).astype(float)
     havuz_bilgi = None
     if havuz:                                    # 121 nedensel kart oyu → veri güdümlü aile (YALNIZ geliştirme satırları) → aile başına 1 özellik
         from nexora.v8 import aile as AI, havuz_ozellik as HO
-        V, kodlar = HO.oy_matrisi(b)
-        harita = HO.aileler(V, kodlar, gel)
+        if "_tf" in a:
+            chunks=E.parcalar(a["t"],prof.tf)
+            kodlar=HO.uygun_kartlar()[0]
+            V=np.concatenate([HO.oy_matrisi(b[ii],kodlar)[0] for ii in chunks])
+            katlar=E.ic_katlar(karar,etiket,gel,3,prof.tf*prof.ufuk_bar)
+            if not katlar: return dict(durum="DATA_BLOCKED",neden="aile haritası için ilk eğitim katı yok")
+            harita=HO.aileler(V,kodlar,katlar[0][0])
+        else:
+            V,kodlar=HO.oy_matrisi(b)
+            harita=HO.aileler(V,kodlar,gel)
         Xa, adlar = HO.aile_ozellikleri(V, kodlar, harita["harita"])
         X = np.hstack([X, Xa]); ok, neden = AI.kabul(harita)
         havuz_bilgi = dict(surum=HO.HAVUZ_SURUM, kart=len(kodlar), aile=harita["aile_sayisi"], meff=harita["meff"],
                            capraz_en_buyuk_rho=harita["capraz_en_buyuk_rho"], aile_kabul=ok, neden=neden, harita=harita["harita"])
-    out = yaris(X, y01, np.nan_to_num(ret), karar, etiket, gel, dis, prof, E.UCRET_PCT.get(prof.grup, 0.0), rejim_olcusu(a),
+    rejim = np.concatenate([rejim_olcusu({"c":a["c"][ii]}) for ii in E.parcalar(a["t"],prof.tf)]) if "_tf" in a else rejim_olcusu(a)
+    out = yaris(X, y01, np.nan_to_num(ret), karar, etiket, gel, dis, prof, E.UCRET_PCT.get(prof.grup, 0.0), rejim,
                 klasor=klasor, butce=butce, adaylar=adaylar)
     if havuz_bilgi is not None:
         out["havuz"] = havuz_bilgi

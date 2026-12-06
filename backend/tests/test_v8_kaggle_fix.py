@@ -212,5 +212,64 @@ class KaggleKosucu(unittest.TestCase):
         self.assertIn("DATA_BLOCKED", r3.stdout)                       # hak belgesi yoksa veri kullanılmaz
 
 
+def _bosluklu_bar(prof, n1=600, n2=500, bosluk_bar=3, tohum=9):
+    m = np.array(E.sentetik_1dk((n1 + n2 + bosluk_bar) * prof.mum_dk, tohum=tohum, t0=1776211200), float)
+    b = E.utc_birlestir(m, prof.mum_dk)
+    b = np.concatenate([b[:n1], b[n1 + bosluk_bar:n1 + bosluk_bar + n2]])          # ortada bosluk_bar eksik
+    return dict(t=b[:, 0].astype(np.int64), o=b[:, 1], h=b[:, 2], l=b[:, 3], c=b[:, 4], v=b[:, 5]), n1
+
+
+class BoslukSifirlama(unittest.TestCase):
+    """Dot gap-reset düzeltmeleri (nexora-kaggle-1-dot-gap-1): gösterge boşluk üzerinden hesaplanmaz, ısınma her parçada yeniden."""
+    def test_parcalar_ve_gosterge_yalniz_kendi_parcasindan(self):
+        prof = E.Profil("HL_015", "hl", 15); a, n1 = _bosluklu_bar(prof)
+        p = [x.tolist() for x in E.parcalar(a["t"], prof.tf)]
+        self.assertEqual((len(p), len(p[0]), p[1][0]), (2, n1, n1))
+        a["_tf"] = prof.tf
+        for kod in ("ema_x", "rsi_aralik", "macd"):
+            f = E.ozellik(a, kod, E.VARSAYILAN[kod])
+            from nexora.v8 import isinma as IS
+            w = max(147, IS.gereken_bar(kod, E.VARSAYILAN[kod]))
+            self.assertTrue(np.isnan(f[n1:n1 + w]).all(), f"{kod}: boşluktan sonra ısınma yok")
+            ikinci = {k: v[n1:] for k, v in a.items() if k != "_tf"}
+            g = np.asarray(E.OZ[kod][2](ikinci, E.VARSAYILAN[kod]), float)
+            self.assertTrue(np.allclose(f[n1 + w:], g[w:], equal_nan=True), f"{kod}: ikinci parça yalnız kendi verisinden")
+
+    def test_koruma_isinma_ve_utc_karar_izgarasi(self):
+        prof = E.Profil("HL_015", "hl", 15, karar_bar=4); a, n1 = _bosluklu_bar(prof)
+        ok = E.koruma(a, prof, 147)
+        self.assertFalse(ok[:147].any()); self.assertFalse(ok[n1:n1 + 147].any())
+        self.assertTrue((((a["t"][ok]) // prof.tf) % 4 == 0).all())
+
+    def test_rejim_olcusu_gelecegi_gormez(self):
+        from nexora.v8 import model_yarisi as Y
+        prof = E.Profil("HL_015", "hl", 15); a, _ = _bosluklu_bar(prof)
+        r1 = Y.rejim_olcusu(a); n = 300
+        r2 = Y.rejim_olcusu({k: v[:n] for k, v in a.items()})
+        self.assertTrue(np.array_equal(r1[:n], r2), "eksik değer doldurma geleceğe bakmamalı (medyan değil 0)")
+
+    def test_veri_imzasi_icerik_tabanli(self):
+        import importlib; K = importlib.import_module("kaggle_egitim")
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "BTC.csv"), "w") as f: f.write("t,o\n1,2\n")
+        i1 = K.veri_imzasi(d)
+        with open(os.path.join(d, "BTC.csv"), "w") as f: f.write("t,o\n1,3\n")          # aynı boyut, farklı içerik
+        self.assertNotEqual(i1, K.veri_imzasi(d))
+
+    @unittest.skipUnless(ML, "ML kütüphaneleri yok")
+    def test_sozlesme_ile_siki_ornek_sayimi(self):
+        d = tempfile.mkdtemp(); v = os.path.join(d, "veri"); os.makedirs(v)
+        a = np.array(E.sentetik_1dk(60 * 24 * 20, tohum=3, t0=1776211200), float)
+        np.savez(os.path.join(v, "SOL.npz"), t=a[:, 0].astype(np.int64), o=a[:, 1], h=a[:, 2], l=a[:, 3], c=a[:, 4], v=a[:, 5])
+        with open(os.path.join(v, "lisans.txt"), "w") as f: f.write("TEST")
+        with open(os.path.join(v, "hak.json"), "w") as f:
+            json.dump(dict(kaynak="hl_info_api", belge="lisans.txt", onaylayan="t", tarih="2026-12-06"), f)
+        with open(os.path.join(d, "contract.json"), "w") as f: json.dump({"HL_060": [1, 1]}, f)
+        r = subprocess.run([sys.executable, "-W", "ignore", os.path.join(KOK, "kaggle_egitim.py"), "--veri", v, "--hak", os.path.join(v, "hak.json"),
+                            "--cikti", os.path.join(d, "o"), "--sadece", "SOL:HL_060", "--butce", "2", "--havuzsuz",
+                            "--dot-contract", os.path.join(d, "contract.json")], capture_output=True, text=True, timeout=600)
+        self.assertIn("SOL:HL_060: DATA_BLOCKED tanı için", r.stdout, r.stderr[-800:])        # 20 gün × 60 dk: tanı bloğu < 100 örnek, eşik düşmez
+
+
 if __name__ == "__main__":
     unittest.main()
