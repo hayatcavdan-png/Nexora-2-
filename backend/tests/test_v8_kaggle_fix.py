@@ -348,5 +348,46 @@ class BoslukOnarim(unittest.TestCase):
         self.assertIn("SOL:HL_015:", r.stdout)
 
 
+class AileKumeleme(unittest.TestCase):
+    """v2: ortalama bağlantı (zincirlenmez) + kopya kısıtı (|ρ| ≥ 0,8 asla ayrı aile değil). Eşik ve ≥10 aile/Meff şartı aynı."""
+    def _zincir(self, k=40, pencere=4, n=6000, tohum=1):
+        r = np.random.RandomState(tohum); z = r.randn(n, k + pencere)
+        return np.sign(np.stack([z[:, i:i + pencere].sum(1) for i in range(k)], 1)).astype(np.int8)   # komşu |ρ| ≈ 0,54
+
+    def test_zincir_tek_aileye_cokmez(self):
+        from nexora.v8 import aile as AI
+        V = self._zincir(); kod = [f"z{i}" for i in range(V.shape[1])]
+        a = AI.veri_aileleri(V, kod, 2)
+        self.assertEqual(a["tek_baglanti_aile_sayisi"], 1)                     # v1 hatası yeniden üretildi
+        self.assertGreaterEqual(a["aile_sayisi"], 5)
+        self.assertLess(a["capraz_ortalama_ust"], AI.AILE_KOR)               # aileler arası ortalama |ρ| < 0,5
+        self.assertLess(a["capraz_en_buyuk_rho"], AI.KOPYA_KOR)              # aileler arasında kopya yok
+        R, _ = AI.ikili_korelasyon(V, 2); lab = np.array([a["harita"][k] for k in kod])
+        for f in set(lab):                                                    # aile içi ortalama |ρ| ≥ 0,5
+            ix = np.flatnonzero(lab == f)
+            if len(ix) > 1: self.assertGreaterEqual(R[np.ix_(ix, ix)][~np.eye(len(ix), dtype=bool)].mean(), AI.AILE_KOR - 1e-9)
+
+    def test_kopya_asla_ayri_aile_degil(self):
+        from nexora.v8 import aile as AI
+        r = np.random.RandomState(5); n = 6000
+        A = np.sign(r.randn(n, 6)).astype(np.int8)                           # 6 bağımsız sinyal
+        k = A[:, :1].copy(); cev = r.rand(n) < 0.05; k[cev, 0] = -k[cev, 0]   # A0'ın %95 kopyası (|ρ| ≈ 0,9)
+        V = np.concatenate([A, k], 1); kod = [f"s{i}" for i in range(6)] + ["kopya"]
+        a = AI.veri_aileleri(V, kod, 2)
+        self.assertEqual(a["harita"]["kopya"], a["harita"]["s0"]); self.assertEqual(a["aile_sayisi"], 6)
+        # Li & Ji Meff 0,9'luk çifti ≈ 2 test sayar (λ = 1,9 ve 0,1) → Meff kopyaya karşı TEK BAŞINA koruma değil; kopya kısıtı bu yüzden var
+        self.assertAlmostEqual(a["meff"], 7.0, delta=0.2)
+        self.assertEqual(AI.YONTEM, "veri-korelasyon-ortalama-baglanti-v2")
+
+    def test_verisiz_kart_herkese_yapismaz(self):
+        from nexora.v8 import aile as AI, havuz_ozellik as H
+        r = np.random.RandomState(2); A = np.sign(r.randn(5000, 12)).astype(np.int8)
+        V = np.concatenate([A, np.full((5000, 1), 2, np.int8)], 1); kod = [f"s{i}" for i in range(12)] + ["cvd"]
+        a = AI.veri_aileleri(V, kod, 2)
+        self.assertEqual((a["aile_sayisi"], a["veri_yok"]), (12, ["cvd"]))           # v1: cvd 12 sinyali tek aileye yapıştırıyordu
+        self.assertNotIn("cvd", a["harita"]); self.assertTrue(AI.kabul(a)[0])
+        X, adlar = H.aile_ozellikleri(V, kod, a["harita"]); self.assertEqual(X.shape, (5000, 12))
+
+
 if __name__ == "__main__":
     unittest.main()

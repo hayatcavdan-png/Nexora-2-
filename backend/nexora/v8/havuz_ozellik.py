@@ -7,7 +7,7 @@ Uygunluk (kart alanlarından, `kartlar.kartlar`):
   - rol = "yon" (kalite/bağlam 2 kart ve canlı-yalnız emir defteri OBI DIŞARIDA: geçmişi yok),
   - yeniden_cizim: kapanmış mum / teyit anında bilinir (geriye yazılmaz) — kartta açık,
   - formül sürümü 8.0.2 (doğrulanmış varyant) ve ÖLÇÜLMÜŞ ısınma (`isinma_mum["8.0.2"]`).
-Kopya sinyaller: aileler YALNIZ geliştirme satırlarında `aile.veri_aileleri` (|ρ| ≥ 0,5 bağlı bileşen + Meff) ile kurulur; her aile
+Kopya sinyaller: aileler YALNIZ geliştirme satırlarında `aile.veri_aileleri` (v2: ortalama bağlantı |ρ| ≥ 0,5 + kopya kısıtı |ρ| ≥ 0,8 + Meff) ile kurulur; her aile
 TEK özellik olur (üyelerin ortalama oyu). Böylece kopya göstergeler ayrı bağımsız aile sayılmaz; kabul: aile ≥ 10 VE Meff ≥ 10.
 Bu göstergelerin ayarları standart tanımlarıdır (karttaki formül); parametre araması egitim.OZELLIKLER'in 12 ailesinde kalır.
 """
@@ -17,7 +17,7 @@ from nexora import gosterge_havuzu as GH
 from nexora.scalp_gosterge import Gostergeler
 from nexora.v8 import aile as AI
 
-HAVUZ_SURUM = "v8-havuz-ozellik-1"
+HAVUZ_SURUM = "v8-havuz-ozellik-2"
 EKSIK = -9
 FORMUL = "8.0.2"
 
@@ -58,7 +58,7 @@ def aile_ozellikleri(V, kodlar, harita):
     """Aile başına tek özellik: üyelerin (verisi olan) ortalama oyu; hiç veri yoksa 0. Dönüş (X, aile_adlari)."""
     adlar = sorted(set(harita.values())); X = np.zeros((len(V), len(adlar)))
     for j, a in enumerate(adlar):
-        cols = [i for i, k in enumerate(kodlar) if harita[k] == a]
+        cols = [i for i, k in enumerate(kodlar) if harita.get(k) == a]          # veri_yok kartları haritada yok → özellik değil
         M = V[:, cols]; var = M != EKSIK
         s = np.where(var, M, 0).sum(1); n = var.sum(1)
         X[:, j] = np.divide(s, n, out=np.zeros(len(V)), where=n > 0)
