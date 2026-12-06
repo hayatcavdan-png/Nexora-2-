@@ -56,15 +56,24 @@ def dis_pencere_disinda(mumlar):
     return [m for m in mumlar if not any(a <= m[0] < b for a, b in dis)]
 
 
-def veri_hazirla(veri, coin, grup, hak, calisma):
-    """Coin dosyasını manifestli npz'ye çevirir ve hak kapısından geçirir. Dönüş: (mumlar, sha256, neden)."""
+def veri_hazirla(veri, coin, grup, hak, calisma, reservoir=None):
+    """Coin dosyasını manifestli npz'ye çevirir ve hak kapısından geçirir. Dönüş: (mumlar, sha256, neden).
+    reservoir: Hydromancer Reservoir kökü → eksik dakikalar kanıtla onarılır (bosluk_onarim), dış pencereler ÇIKARILMADAN önce."""
     import numpy as np
     from nexora.v8 import manifest as MAN, veri_hakki as VH
     yol = next((os.path.join(veri, f"{coin}{u}") for u in (".npz", ".parquet", ".csv") if os.path.exists(os.path.join(veri, f"{coin}{u}"))), None)
     if yol is None: return None, None, f"{coin}: veri dosyası yok"
-    m = dis_pencere_disinda(mum_oku(yol))
+    ham = mum_oku(yol); rapor = None
+    if reservoir:
+        from nexora.v8 import bosluk_onarim as BO
+        fl, dfr, yok = BO.reservoir_oku(reservoir, coin, BO.gunler(BO.eksik_dakikalar([x[0] for x in ham])))
+        b, _, rapor = BO.onar(ham, fl, dfr); rapor["bulunamayan"] = yok[:50]
+        ham = [(int(r[0]), *r[1:]) for r in b.tolist()]
+    m = dis_pencere_disinda(ham)
     if len(m) < 1000: return None, None, f"{coin}: dış pencereler çıkarıldıktan sonra yetersiz mum ({len(m)})"
     d = os.path.join(calisma, "veri", grup, coin); os.makedirs(d, exist_ok=True)
+    if rapor:
+        with open(os.path.join(d, "bosluk_raporu.json"), "w", encoding="utf-8") as fh: json.dump(rapor, fh, ensure_ascii=False, indent=1)
     a = np.array(m, float); f = f"{coin}.npz"
     np.savez(os.path.join(d, f), t=a[:, 0].astype(np.int64), o=a[:, 1], h=a[:, 2], l=a[:, 3], c=a[:, 4], v=a[:, 5])
     MAN.kaydet(d, f, MAN.Anahtar(grup, hak.get("venue", "hyperliquid"), hak.get("urun", "perp"), coin, "dot-arsiv", "v8", 60, 0, 60),
@@ -86,7 +95,9 @@ def is_calistir(is_adi, ayar):
     from nexora.v8 import egitim as E, model_yarisi as Y
     coin, pid = is_adi.split(":"); bas = time.time()
     prof = next(p for p in E.profil_listesi() if p.id == pid)
-    m, sha, neden = veri_hazirla(ayar["veri"], coin, prof.grup, ayar["hak"], ayar["cikti"])
+    m, sha, neden = veri_hazirla(ayar["veri"], coin, prof.grup, ayar["hak"], ayar["cikti"], ayar.get("reservoir"))
+    br = os.path.join(ayar["cikti"], "veri", prof.grup, coin, "bosluk_raporu.json")
+    bosluk = json.load(open(br, encoding="utf-8")) if ayar.get("reservoir") and os.path.exists(br) else None
     if m is None: return dict(is_adi=is_adi, durum="DATA_BLOCKED", neden=neden)
     contract = ayar.get("contract", {}).get(pid)
     if contract:
@@ -119,7 +130,7 @@ def is_calistir(is_adi, ayar):
     model_var = y.get("politika") == "model"
     out = dict(is_adi=is_adi, coin=coin, profil=pid, grup=prof.grup, veri_sha256=sha, egitim_hash=a["model_hash"],
                secim=a["secim"], kombinasyon=a.get("kombinasyon"), dis_egitim=a.get("dis"),
-               contract=dict(mum_dk=prof.mum_dk,ufuk_dk=prof.mum_dk*prof.ufuk_bar,karar_dk=prof.mum_dk*prof.karar_bar),
+               contract=dict(mum_dk=prof.mum_dk,ufuk_dk=prof.mum_dk*prof.ufuk_bar,karar_dk=prof.mum_dk*prof.karar_bar), bosluk=bosluk,
                yaris={kk: y.get(kk) for kk in ("adaylar", "secilen", "politika", "politika_neden", "rapor_modeli", "dis", "artefakt",
                                                 "isinma", "veri", "havuz")},
                sure_sn=round(time.time() - bas, 1), durum="VALIDATION_PENDING" if model_var else "REJECTED",
@@ -166,7 +177,26 @@ def veri_imzasi(veri):
 def anahtar(is_adi, ayar, kod_surum):
     g = {k: ayar[k] for k in ("butce", "havuz", "bir_dk_son", "veri_imza")}
     g["contract"]=ayar.get("contract",{})
+    if ayar.get("reservoir"):
+        from nexora.v8 import bosluk_onarim as BO
+        g["reservoir"] = [os.path.abspath(ayar["reservoir"]), BO.ONARIM_SURUM]
     return hashlib.sha256(json.dumps([is_adi, kod_surum, g], sort_keys=True).encode()).hexdigest()
+
+
+def bosluk_gunleri(veri, cikti):
+    """Her coin dosyasında dış pencereler DIŞINDA kalan eksik dakikaların günleri → indirilecek Reservoir dosyaları (JSON)."""
+    from nexora.v8 import bosluk_onarim as BO, veri_kapsami as VK
+    dis = VK.dis_pencereler(VK.defter()); out = {}
+    for f in sorted(os.listdir(veri)):
+        coin, uz = os.path.splitext(f)
+        if uz not in (".npz", ".csv", ".parquet"): continue
+        eks = [x for x in BO.eksik_dakikalar([m[0] for m in mum_oku(os.path.join(veri, f))]).tolist() if not any(a <= x < b for a, b in dis)]
+        g = BO.gunler(eks)
+        out[coin] = dict(eksik_dk=len(eks), gun=g, dosya=sorted({BO.FILLS_DESEN.format(dex="hyperliquid", gun=x) for x in g} |
+                                                               {BO.DEFTER_DESEN.format(gun=x) for x in g}))
+    with open(os.path.join(cikti, "bosluk_gunleri.json"), "w", encoding="utf-8") as fh: json.dump(out, fh, ensure_ascii=False, indent=1)
+    print(json.dumps({k: dict(eksik_dk=v["eksik_dk"], gun=len(v["gun"])) for k, v in out.items()}, ensure_ascii=False))
+    return 0
 
 
 def main(argv=None):
@@ -179,13 +209,16 @@ def main(argv=None):
     ap.add_argument("--havuzsuz", action="store_true", help="121 kart aile özelliklerini kapat (taşınabilir paket üretilir)")
     ap.add_argument("--bir-dk-son", type=int, default=0, help="1 dk profillerde son N mum (0 = hepsi)")
     ap.add_argument("--dot-contract",help="Versioned exact research horizon and cadence in bars")
+    ap.add_argument("--reservoir", help="Hydromancer Reservoir kökü (fills_perp/, orderbooks_perps/) → eksik dakika onarımı")
+    ap.add_argument("--bosluk-gunleri", action="store_true", help="yalnız onarım için indirilecek gün dosyalarını listele ve çık")
     a = ap.parse_args(argv); os.makedirs(a.cikti, exist_ok=True)
+    if a.bosluk_gunleri: return bosluk_gunleri(a.veri, a.cikti)
     hak = {}
     if a.hak:
         with open(a.hak, encoding="utf-8") as fh: hak = json.load(fh)
         if hak.get("belge") and not os.path.isabs(hak["belge"]): hak["belge"] = os.path.join(os.path.dirname(os.path.abspath(a.hak)), hak["belge"])
     ayar = dict(veri=a.veri, cikti=a.cikti, hak=hak, butce=a.butce, bellek_gib=a.bellek_gib, havuz=not a.havuzsuz,
-                bir_dk_son=a.bir_dk_son, veri_imza=veri_imzasi(a.veri))
+                bir_dk_son=a.bir_dk_son, veri_imza=veri_imzasi(a.veri), reservoir=a.reservoir)
     if a.dot_contract:
         with open(a.dot_contract) as f: ayar["contract"]=json.load(f)
     atla = set()

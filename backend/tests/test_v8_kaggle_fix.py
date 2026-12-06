@@ -271,5 +271,82 @@ class BoslukSifirlama(unittest.TestCase):
         self.assertIn("SOL:HL_060: DATA_BLOCKED tanı için", r.stdout, r.stderr[-800:])        # 20 gün × 60 dk: tanı bloğu < 100 örnek, eşik düşmez
 
 
+DUCK = importlib.util.find_spec("duckdb") is not None
+
+
+class BoslukOnarim(unittest.TestCase):
+    """Eksik dakika onarımı: işlem → yeniden kurulum; işlem yok + defter kanıtı → düz mum; kanıt yok → kesinti (uydurma yok)."""
+    def _mum(self, t0=1767225600, n=20, bos=(5, 6, 7, 8, 9)):      # 2026-01-01; 5 dakikalık boşluk
+        t = [t0 + 60 * i for i in range(n) if i not in bos]
+        return np.array([(x, 100 + i, 101 + i, 99 + i, 100.5 + i, 3.0) for i, x in enumerate(t)], float), t0
+
+    def test_eksik_dakika_ve_fills_ohlcv(self):
+        from nexora.v8 import bosluk_onarim as BO
+        a, t0 = self._mum()
+        self.assertEqual(BO.eksik_dakikalar(a[:, 0]).tolist(), [t0 + 60 * i for i in (5, 6, 7, 8, 9)])
+        f = BO.fills_dakika([t0 + 301, t0 + 310, t0 + 305, t0 + 359], [10, 12, 9, 11], [1, -2, 1, 1])
+        self.assertEqual(f, {t0 + 300: (10.0, 12.0, 9.0, 11.0, 5.0)})              # zamana göre sıralı: ilk 10, son 11
+
+    def test_uc_sinif_ve_uydurma_yok(self):
+        from nexora.v8 import bosluk_onarim as BO
+        a, t0 = self._mum(); m = lambda i: t0 + 60 * i
+        fills = {m(5): (104.0, 105.0, 103.5, 104.2, 2.0)}
+        defter = {m(6), m(7), m(9)}                                   # 8: kanıt yok → kesinti; 9: önceki (8) eksik → kesinti
+        b, k, r = BO.onar(a, fills, defter)
+        self.assertEqual((r["eksik_dk"], r["fills_perp"], r["islemsiz"], r["kesinti"]), (5, 1, 2, 2))
+        sat = {int(x[0]): x for x in b}
+        self.assertEqual(tuple(sat[m(5)][1:]), (104.0, 105.0, 103.5, 104.2, 2.0))
+        self.assertTrue(all(sat[m(i)][1] == sat[m(i)][4] == 104.2 and sat[m(i)][5] == 0 for i in (6, 7)))   # düz, hacim 0
+        self.assertNotIn(m(8), sat); self.assertNotIn(m(9), sat)
+        self.assertEqual((r["parca_once"], r["parca_sonra"], r["en_uzun_kesinti_dk"]), (2, 2, 2))
+        self.assertEqual(int((k == BO.FILLS).sum()), 1); self.assertEqual(int((k == BO.ISLEMSIZ).sum()), 2)
+        b2, _, r2 = BO.onar(a, fills, defter | {m(8)})               # 8 de kanıtlanınca tek parça
+        self.assertEqual((r2["kesinti"], r2["parca_sonra"]), (0, 1)); self.assertEqual(len(b2), 20)
+
+    @unittest.skipUnless(DUCK, "duckdb yok")
+    def test_reservoir_parquet_okuma(self):
+        import duckdb
+        from nexora.v8 import bosluk_onarim as BO
+        a, t0 = self._mum(); k = tempfile.mkdtemp(); g = "2026-01-01"
+        os.makedirs(os.path.join(k, "fills_perp", "hyperliquid")); os.makedirs(os.path.join(k, "orderbooks_perps"))
+        c = duckdb.connect()
+        c.execute(f"""COPY (SELECT * FROM (VALUES (to_timestamp({t0 + 302}), 'BTC', 104.0, 1.0, true), (to_timestamp({t0 + 302}), 'BTC', 104.0, 1.0, false),
+                     (to_timestamp({t0 + 340}), 'BTC', 104.6, 0.5, true), (to_timestamp({t0 + 330}), 'ETH', 9.0, 1.0, true))
+                     t(timestamp, coin, price, size, crossed)) TO '{k}/fills_perp/hyperliquid/fills_perp_hyperliquid_{g}.parquet' (FORMAT parquet)""")
+        c.execute(f"""COPY (SELECT * FROM (VALUES ('BTC', to_timestamp({t0 + 365})), ('BTC', to_timestamp({t0 + 421})), ('ETH', to_timestamp({t0 + 481})))
+                     t(coin, time)) TO '{k}/orderbooks_perps/orderbooks_perps_{g}.parquet' (FORMAT parquet)""")
+        c.close()
+        fl, df, yok = BO.reservoir_oku(k, "BTC", [g, "2026-01-02"])
+        self.assertEqual(fl, {t0 + 300: (104.0, 104.6, 104.0, 104.6, 1.5)})        # crossed=false (karşı taraf) sayılmaz
+        self.assertEqual(df, {t0 + 360, t0 + 420})
+        self.assertEqual(len(yok), 2)                                                 # 2026-01-02 dosyaları yok → raporlanır
+        b, _, r = BO.onar(a, fl, df); self.assertEqual((r["fills_perp"], r["islemsiz"], r["kesinti"]), (1, 2, 2))
+
+    @unittest.skipUnless(ML and DUCK, "ML kütüphaneleri / duckdb yok")
+    def test_kosucu_bosluk_gunleri_ve_onarim(self):
+        import duckdb
+        d = tempfile.mkdtemp(); v = os.path.join(d, "veri"); os.makedirs(v); t0 = 1776211200   # 2026-04-15 (dış pencere dışı)
+        a = np.array(E.sentetik_1dk(60 * 24 * 20, tohum=4, t0=t0), float)
+        bos = np.zeros(len(a), bool); bos[20000:20003] = True                                  # 3 eksik dakika
+        b = a[~bos]
+        np.savez(os.path.join(v, "SOL.npz"), t=b[:, 0].astype(np.int64), o=b[:, 1], h=b[:, 2], l=b[:, 3], c=b[:, 4], v=b[:, 5])
+        with open(os.path.join(v, "lisans.txt"), "w") as f: f.write("TEST")
+        with open(os.path.join(v, "hak.json"), "w") as f:
+            json.dump(dict(kaynak="hl_info_api", belge="lisans.txt", onaylayan="t", tarih="2026-12-06"), f)
+        K = [sys.executable, "-W", "ignore", os.path.join(KOK, "kaggle_egitim.py"), "--veri", v]
+        r = subprocess.run(K + ["--cikti", os.path.join(d, "g"), "--bosluk-gunleri"], capture_output=True, text=True, timeout=300)
+        bg = json.load(open(os.path.join(d, "g", "bosluk_gunleri.json")))
+        self.assertEqual(bg["SOL"]["eksik_dk"], 3, r.stderr[-500:]); gun = bg["SOL"]["gun"][0]
+        rs = os.path.join(d, "res"); os.makedirs(os.path.join(rs, "orderbooks_perps"))
+        c = duckdb.connect()
+        c.execute(f"COPY (SELECT 'SOL' AS coin, to_timestamp(x) AS time FROM (VALUES {','.join(f'({int(x)})' for x in a[bos, 0])}) t(x)) "
+                  f"TO '{rs}/orderbooks_perps/ob_{gun}.parquet' (FORMAT parquet)"); c.close()
+        r = subprocess.run(K + ["--hak", os.path.join(v, "hak.json"), "--cikti", os.path.join(d, "o"), "--sadece", "SOL:HL_015", "--butce", "2",
+                                "--havuzsuz", "--reservoir", rs], capture_output=True, text=True, timeout=600)
+        rap = json.load(open(os.path.join(d, "o", "veri", "hl", "SOL", "bosluk_raporu.json")))
+        self.assertEqual((rap["eksik_dk"], rap["islemsiz"], rap["kesinti"], rap["parca_sonra"]), (3, 3, 0, 1), r.stdout[-500:])
+        self.assertIn("SOL:HL_015:", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
