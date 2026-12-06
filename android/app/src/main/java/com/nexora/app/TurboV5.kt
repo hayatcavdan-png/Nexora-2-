@@ -15,6 +15,7 @@ fun rememberTurboScalp(url: String, key: String, etkin: Boolean): UcDurum {
     LaunchedEffect(url, key, oturum, etkin, d.tetik) {
         if (!etkin) return@LaunchedEffect
         var bekle = 20_000L
+        var sonGrafikMs = 0L
         while (true) {
             try {
                 val ozet = withContext(Dispatchers.IO) {
@@ -27,11 +28,16 @@ fun rememberTurboScalp(url: String, key: String, etkin: Boolean): UcDurum {
                 }
                 require(ozet.optString("kod") == "scalp") { "Scalping yanıtı geçersiz" }
                 // General PERP fields are untouched. Do not invent position/history records.
+                val eskiGrafik = d.veri?.optJSONObject("seriler")
+                if (!ozet.optBoolean("veri_yok") && ozet.optString("bolum") == "ozet" && eskiGrafik != null) {
+                    ozet.put("seriler", eskiGrafik)
+                }
                 d.veri = ozet
                 d.ts = System.currentTimeMillis() / 1000.0
                 d.hata = null
                 d.hazirlaniyor = false
-                if (ozet.optString("bolum") == "ozet" && !ozet.optBoolean("veri_yok")) {
+                if (ozet.optString("bolum") == "ozet" && !ozet.optBoolean("veri_yok") &&
+                    (!ozet.has("seriler") || android.os.SystemClock.elapsedRealtime() - sonGrafikMs >= 60_000L)) {
                     val grafik = withContext(Dispatchers.IO) {
                         val j = JSONObject(api(url, key, "/grup?kod=scalp&bolum=seriler", zamanAsimi = 20_000))
                         require(j.optString("kod") == "scalp" && j.optString("bolum") == "seriler") { "Grafik yanıtı geçersiz" }
@@ -39,6 +45,7 @@ fun rememberTurboScalp(url: String, key: String, etkin: Boolean): UcDurum {
                         JSONObject(ozet.toString()).put("seriler", veri)
                     }
                     d.veri = grafik
+                    sonGrafikMs = android.os.SystemClock.elapsedRealtime()
                 }
                 bekle = 20_000L
             } catch (e: CancellationException) { throw e }

@@ -115,11 +115,14 @@ fun App() {
     val scope = rememberCoroutineScope()
 
     val tur = remember { intArrayOf(0) }
+    val turboYuklemeKilidi = remember { kotlinx.coroutines.sync.Mutex() }
     suspend fun yukleSessiz(hepsi: Boolean = false) {
         if (key.isEmpty() && Oturum.deger.isEmpty()) return
         // 7.0: her 15 sn yalnızca /canli; ≈60 sn'de işlemler/eğri; ilk açılış, elle yenileme ve ≈5 dk'da ağır raporlar
+        if (!turboYuklemeKilidi.tryLock()) return
+        try {
         val ilk = v.sonBasari == 0.0
-        val seviye = if (hepsi || ilk || tur[0] % 20 == 0) 2 else if (tur[0] % 4 == 0) 1 else 0
+        val seviye = if (hepsi) 2 else if (ilk) 0 else if (tur[0] % 20 == 2) 2 else if (tur[0] % 4 == 1) 1 else 0
         val tam = seviye == 2
         tur[0]++
         try {
@@ -128,7 +131,8 @@ fun App() {
             v.sonCanliHam?.let { ham ->           // 7.0: son veri telefona yazılır; uygulama açılınca beklemeden gösterilir
                 withContext(Dispatchers.IO) { try { java.io.File(ctx.filesDir, "son_canli.json").writeText(v.guncelleme.toString() + "\n" + ham) } catch (e: Exception) { } }
             }
-        } catch (e: Exception) {
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
             v.ardisikHata++
             // 5.37.3: son başarılı yenilemeden bu yana 2 dk dolmadıysa uyarı gösterilmez; son veriler kalır, sessizce yeniden denenir
             val gecen = System.currentTimeMillis() / 1000.0 - v.sonBasari
@@ -141,6 +145,7 @@ fun App() {
                 else -> "Sunucuya bağlanılamadı: " + baglantiNedeni(e)       // 7.0.1: gerçek neden (zaman aşımı, reddedildi, HTTP kodu…)
             }
         }
+        } finally { turboYuklemeKilidi.unlock() }
     }
     fun yenile() = scope.launch { yukleSessiz() }
     // Gösterge her durumda kapanabilsin diye en az 600 ms sürer (anında biten yenileme göstergeyi askıda bırakıyordu).
@@ -281,7 +286,7 @@ fun App() {
             mesaj("Sunucu onayladı: $gr " + if (k.durdur) "durduruldu" else "başlatıldı")
         } else if (j != null) mesaj("Sunucu komutu tam uygulayamadı; durum ekranda yenilendi.")
         else mesaj("Komut gönderilemedi: " + kisaHata((r.exceptionOrNull() as? Exception) ?: Exception("bilinmeyen hata")))
-        grupD.yenile(); yukleSessiz(true)
+        grupD.yenile(); yukleSessiz()
     }
 
     if (acilis) { AcilisEkrani { acilis = false }; return }

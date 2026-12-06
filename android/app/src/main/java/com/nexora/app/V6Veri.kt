@@ -42,7 +42,7 @@ fun rememberUc(url: String, key: String, yol: String, periyotMs: Long = 20_000, 
         var bekle = periyotMs
         while (true) {
             try {
-                val j = JSONObject(withContext(Dispatchers.IO) { api(url, key, yol, zamanAsimi = 20_000) })
+                val j = withContext(Dispatchers.IO) { JSONObject(api(url, key, yol, zamanAsimi = 20_000)) }
                 if (j.optBoolean("hazirlaniyor")) { d.hazirlaniyor = true; bekle = 5_000 }
                 else { d.veri = j; d.ts = System.currentTimeMillis() / 1000.0; d.hata = null; d.hazirlaniyor = false; bekle = periyotMs }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }

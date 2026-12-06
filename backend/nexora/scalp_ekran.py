@@ -258,3 +258,39 @@ def _arsiv(yol, now):
     return dict(stratejiler=g.get("_stratejiler"), robot=g.get("_robot"), deger=g.get("deger"), kapanan=g.get("kapanan"),
                 basari_pct=g.get("basari_pct"), gerceklesen_kz=g.get("gerceklesen_kz"), acik=g.get("acik"),
                 not_="7.1 motoru ve Pocket Robot arşivde: yeni işlem açmaz; kayıtlar silinmedi.")
+
+
+# TURBO V6: summary does not build history, catalog, models or archive.
+def turbo_ozet_detay(g, now):
+    c = K._ro(g['_yol'])
+    if c is None:
+        return {}
+    try:
+        dur = _durum(c)
+        golge_acik = c.execute("SELECT COUNT(*) FROM sm_islem WHERE hesap='golge' AND durum IN ('bekliyor','acik')").fetchone()[0]
+        golge = _hucre_istat(c, 'golge')
+        durumlar = {(r['strateji'], r['tf']): r for r in K._q(c, 'SELECT * FROM sm_strateji')}
+    finally:
+        c.close()
+    aktif = {}
+    golge7 = {}
+    kr = karne() or {}
+    hucre = {(h['strateji'], h['tf']): h for h in kr.get('hucreler', [])}
+    krl = kr.get('kripton') or {}
+    kombo = {(h['strateji'], h['tf']): h for h in krl.get('kombo_hucreleri', [])}
+    kombo_kodlar = sorted({h['strateji'] for h in krl.get('kombo_hucreleri', []) if h.get('golge')})
+    ters = {(h['strateji'], h['tf']): h for h in kr.get('ters_hipotez', [])}
+    saglik = _json(dur.get('saglik')) or {}
+    strat = []
+    for s in list(STRATEJILER) + [t + '_ters' for t in TERS] + kombo_kodlar:
+        for tf in TF_SN:
+            if s.startswith('kk:') and (s, tf) not in kombo:
+                continue
+            h = hucre.get((s, tf)) or ters.get((s, tf)) or kombo.get((s, tf)) or {}
+            d = durumlar.get((s, tf))
+            k7, n7 = golge7.get((s, tf), (0, 0))
+            strat.append(dict(strateji=s, ad=strateji_ad(s), aciklama=STRATEJI_ACIKLAMA.get(s) or (KR.kombo_ad(s) if s.startswith('kk:') else None), tf=tf, ters=s.endswith('_ters'), kaynak='kombinasyon' if s.startswith('kk:') else 'kripton' if s in KRIPTON else 'temel', backtest=dict(skor_min=h.get('skor_min'), dogrulama=_kisa(h.get('dogrulama')), test=_kisa(h.get('test')), wf=_kisa(h.get('wf')), onay=bool(h.get('onay')), neden=h.get('neden'), rejim=h.get('rejim_test')) if h else None, golge=golge.get((s, tf)), golge_7g=dict(n=n7, oran_pct=round(100 * k7 / n7, 2) if n7 else None), aktif=aktif.get((s, tf)), durum=d['durum'] if d else 'izlemede', durum_neden=d['neden'] if d else None, basabas_pct=round(100 * M.basabas(tf), 2)))
+    gunluk = g.get('gunluk') or {}
+    gun_kz = gunluk.get('kz') or 0.0
+    portfoy = kr.get('portfoy')
+    return dict(scalp=dict(surum='7.4', paper=True, uyari="PAPER ölçüm · Hyperliquid fiyatı · Pocket Option'daki gerçek sonuç değildir · kâr garantisi yoktur", durum_metni=_durum_metni(kr, strat), genel=dict(aktif_izinli=sum((1 for x in strat if x['backtest'] and x['backtest']['onay'] and (x['durum'] != 'karantina'))), onayli_hucre=sum((1 for h in kr.get('hucreler', []) if h.get('onay'))), hucre=len(kr.get('hucreler', [])), golge_acik=golge_acik, golge_toplam=sum((v['n'] for v in golge.values())), saglik=saglik, likidite=_json(dur.get('likidite')), son_saatlik=dur.get('son_saatlik'), basabas={str(tf): round(100 * M.basabas(tf), 2) for tf in TF_SN}, odeme={str(tf): M.ODEME[tf] for tf in TF_SN}), risk=dict(kurallar=M.RISK, gun_kz=gun_kz, acik_risk=g.get('kullanilan'), gun_sinir=round(M.RISK['gunluk_zarar_pct'] * ((g.get('deger') or 0) - gun_kz), 2), portfoy=portfoy, kalibrasyon=kr.get('kalibrasyon'), karne=dict(donem=kr.get('donem'), kaynak=kr.get('kaynak'), toplam_simule=kr.get('toplam_simule'), coin_hucre=len(kr.get('coin_hucreleri', [])), coin_onayli=sum((1 for h in kr.get('coin_hucreleri', []) if h.get('onay')))))))

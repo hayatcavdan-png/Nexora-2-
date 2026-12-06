@@ -182,7 +182,7 @@ class Veri {
         if (!eski) {
             val t0 = System.nanoTime()
             try {
-                val ham = try { api(url, key, "/canli", zamanAsimi = 15_000) } catch (e: java.io.IOException) { api(url, key, "/canli", zamanAsimi = 15_000) }
+                val ham = api(url, key, "/canli", zamanAsimi = 15_000)
                 val c = JSONObject(ham)
                 gecikmeMs = (System.nanoTime() - t0) / 1_000_000
                 canliUygula(c); sonCanliHam = ham; onbellekten = false
@@ -198,7 +198,7 @@ class Veri {
                                       "/yonlendirici", "/kanit", "/ekosistemler")
         val yollar = ek.distinct().filter { kurucu || it in uyeUclari }
         val agir = setOf("/rapor", "/cuzdanlar", "/kanit", "/hazirlik", "/defter", "/radar")
-        val havuz = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val havuz = java.util.concurrent.Executors.newFixedThreadPool(2)
         val gelecek = yollar.associateWith { y -> havuz.submit<String> { api(url, key, y, zamanAsimi = if (y in agir) 25_000 else 15_000) } }
         havuz.shutdown()
         fun istendi(y: String) = y in gelecek

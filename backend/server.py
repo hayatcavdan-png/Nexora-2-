@@ -287,10 +287,11 @@ def _canli(uye_id=None, cuzdansiz=None):
     return out
 
 
-_TURBO_GROUP_LOCKS = {k: threading.Lock() for k in ("hl", "scalp")}
+_TURBO_GROUP_LOCKS = {k: threading.Lock() for k in ("hl", "scalp", "scalp:ozet", "scalp:seriler")}
 _TURBO_GROUP_CACHE = {}
 _TURBO_GENERATION = 0
 _TURBO_META_LOCK = threading.Lock()
+_TURBO_HEAVY_LOCK = threading.Lock()
 
 
 def _turbo_group(kod):
@@ -302,11 +303,40 @@ def _turbo_group(kod):
             hit = _TURBO_GROUP_CACHE.get(kod)
             if hit and hit[0] == generation and time.monotonic() - hit[1] < 5:
                 return hit[2]
-        value = _grup_detay(kod)
+        with _TURBO_HEAVY_LOCK:
+            if kod == "scalp:ozet":
+                value = _turbo_fast_summary()
+            elif kod == "scalp:seriler":
+                value = _turbo_fast_charts()
+            else:
+                value = _grup_detay(kod)
         with _TURBO_META_LOCK:
             if isinstance(value, dict) and not value.get("veri_yok") and generation == _TURBO_GENERATION:
                 _TURBO_GROUP_CACHE[kod] = (generation, time.monotonic(), value)
         return value
+
+
+def _turbo_fast_summary():
+    from nexora import operasyon as O, scalp_ekran
+    now = time.time()
+    g = _grup_tek("scalp", now)
+    if g is None:
+        return {"kod": "scalp", "veri_yok": True}
+    out = O.disa(g)
+    out["maks_dusus_pct"] = O.maks_dusus(g["_egri"], now)
+    out.update(scalp_ekran.turbo_ozet_detay(g, now))
+    out["kontrol"] = True
+    return _turbo_section(out, "ozet")
+
+
+def _turbo_fast_charts():
+    from nexora import operasyon as O
+    now = time.time()
+    g = _grup_tek("scalp", now)
+    if g is None:
+        return {"kod": "scalp", "veri_yok": True}
+    return {"kod": "scalp", "bolum": "seriler", "veri": {
+        a: O.seri(g["_egri"], now, a) for a in list(O.ARALIKLAR) + ["TUM"]}}
 
 
 def _turbo_section(value, section):
@@ -653,9 +683,12 @@ class H(BaseHTTPRequestHandler):
             allowed = ("ozet", "radar", "acik", "gecmis", "golge_gecmis", "gostergeler", "stratejiler", "ogrenme", "kripton", "risk", "seriler", "arsiv", "havuz", "acik_liste", "kapanan_liste")
             if section and (kod != "scalp" or section not in allowed):
                 self._send(400, {"hata": "bilinmeyen bolum"}); return
-            d = _turbo_group(kod)
-            if section and d:
-                d = _turbo_section(d, section)
+            if kod == "scalp" and section in ("ozet", "seriler"):
+                d = _turbo_group(kod + ":" + section)
+            else:
+                d = _turbo_group(kod)
+                if section and d:
+                    d = _turbo_section(d, section)
             self._send(200 if d else 404, d or {"hata": "bilinmeyen grup"}); return
         if parts.path == "/havuz":                                            # 8.0 İndikatör Havuzu (Scalping, BTC, HL; yalnız kurucu)
             from nexora import havuz_ekran
