@@ -121,3 +121,24 @@ Uygulama ekranları bu sınıfı henüz çağırmaz (model indirme akışı ayr�
 - E-2: Kullanım hakkı belgesi yoksa her iş `DATA_BLOCKED` (tasarım gereği).
 - E-11: Yeni bağımsız dış test penceresi yok → en iyi durum `VALIDATION_PENDING`.
 - 120/180/240 dk: ≥ 100 bağımsız örnek eşiği mevcut temiz veriyle sağlanamıyor (§4).
+
+## 12. Dot Kaggle sonucu 2 (`NEXORA_KAGGLE_SONUC_2.zip`) ve dört düzeltme adımı
+**Sonuç:** 25 iş → 7 REJECTED (isabet %51,1–51,9; log-loss 0,6909–0,6922, taban 0,6932; maliyet sonrası net negatif), 18 DATA_BLOCKED
+(< 100 örtüşmesiz örnek). Eski checkpoint SHA `e8c7cabc…` korundu, 0 emir, PAPER yok. Veri boşluklar yüzünden 26–54 parçaya bölündü.
+121 kart tek aileye çöktü (Meff ≈ 52).
+
+| Adım | Commit | Ne yapıldı |
+|---|---|---|
+| 1 · Dot'un boşluk/sızıntı düzeltmeleri | `c5bdcdd` | `egitim.parcalar/koruma`: boşlukta ısınma sıfırlanır (artık **varsayılan**, Dot'ta isteğe bağlıydı); `rejim_olcusu` NaN → 0 (seri medyanı ileriye bakıyordu); aile haritası yalnız ilk iç kattan; `--dot-contract` (katı örtüşmesiz sayım, eşik 100); içerik tabanlı `veri_imzasi` |
+| 2 · Eksik dakikaların onarımı | `e63a315` | `bosluk_onarim.py`: eksik dakika işlem varsa `fills_perp`'ten yeniden kurulur; işlem yok ama defter görüntüsü varsa düz mum (V=0, önceki kapanış); kanıt yoksa **doldurulmaz** (kesinti). Dış pencereler onarılmaz. `--reservoir`, `bosluk_raporu.json`; Notebook yalnız gereken günleri indirir |
+| 3 · Aile kümelemesi | `dd754c4` | Tek bağlantı → ortalama bağlantı (UPGMA, ort. \|ρ\| ≥ 0,5) + kopya kısıtı (\|ρ\| ≥ 0,8 zorunlu birleşme); < 200 gözlemli kartlar `veri_yok` (çöküşün kök nedeni: verisiz `cvd` kartı her şeyi zincirliyordu). Sentetik 121 kart: 1 → 12 aile, Meff 35,9 |
+| 4 · Scalping maliyet kanıtı | (bu commit) | `maliyet_kaniti.py`: `orderbooks_perps` 20 kademeden spread (bp) ve 1k/10k/50k USD defter-yürütme kayması; `bbo.json` + `kayma.json` SHA-256 ile manifest `maliyet_kaniti`'ne. `--maliyet-kaniti --maliyet-gun 14` (yalnız geliştirme günleri, 2025-12-15 sonrası). Eğitim varsayımı ölçülen p90 ile karşılaştırılır (`muhafazakar`) |
+
+**Fonlama:** Hydromancer Reservoir fonlama **oranı** geçmişi içermiyor (yalnız aylık pozisyon `funding_pnl`). Oran türetilmedi / uydurulmadı →
+`scalping_asamalari` maliyet aşaması `eksik: ["fonlama: yok"]` ile kapalı kalır, **scalping PAPER onayı yok** (tasarım gereği).
+
+**Atıf:** Onarım ve maliyet verisi Hydromancer Reservoir (CC BY 4.0) — https://hydromancer.xyz. Çıktı JSON'larında `kaynak` alanı.
+
+**Testler (adım 4 sonrası, etkilenen dosyalar):** venv 371 geçti / 2 atlandı; sistem Python 350 geçti / 23 atlandı.
+Yeni sınıflar: BoslukSifirlama (5), BoslukOnarim (4), AileKumeleme (3), MaliyetKaniti (5).
+Gerçek veriyle yeniden koşu Dot'un Kaggle oturumunda (Notebook hücreleri 4A-2, 4A-3) yapılmalı; bu oturumda gerçek arşiv yok.

@@ -98,6 +98,8 @@ def is_calistir(is_adi, ayar):
     m, sha, neden = veri_hazirla(ayar["veri"], coin, prof.grup, ayar["hak"], ayar["cikti"], ayar.get("reservoir"))
     br = os.path.join(ayar["cikti"], "veri", prof.grup, coin, "bosluk_raporu.json")
     bosluk = json.load(open(br, encoding="utf-8")) if ayar.get("reservoir") and os.path.exists(br) else None
+    maliyet = maliyet_bagla(ayar["cikti"], coin, os.path.join(ayar["cikti"], "veri", prof.grup, coin)) \
+        if prof.grup == "scalping" and m is not None else None
     if m is None: return dict(is_adi=is_adi, durum="DATA_BLOCKED", neden=neden)
     contract = ayar.get("contract", {}).get(pid)
     if contract:
@@ -131,6 +133,7 @@ def is_calistir(is_adi, ayar):
     out = dict(is_adi=is_adi, coin=coin, profil=pid, grup=prof.grup, veri_sha256=sha, egitim_hash=a["model_hash"],
                secim=a["secim"], kombinasyon=a.get("kombinasyon"), dis_egitim=a.get("dis"),
                contract=dict(mum_dk=prof.mum_dk,ufuk_dk=prof.mum_dk*prof.ufuk_bar,karar_dk=prof.mum_dk*prof.karar_bar), bosluk=bosluk,
+               maliyet=maliyet,
                yaris={kk: y.get(kk) for kk in ("adaylar", "secilen", "politika", "politika_neden", "rapor_modeli", "dis", "artefakt",
                                                 "isinma", "veri", "havuz")},
                sure_sn=round(time.time() - bas, 1), durum="VALIDATION_PENDING" if model_var else "REJECTED",
@@ -183,6 +186,56 @@ def anahtar(is_adi, ayar, kod_surum):
     return hashlib.sha256(json.dumps([is_adi, kod_surum, g], sort_keys=True).encode()).hexdigest()
 
 
+def maliyet_gunleri(n, defter_bas="2025-12-15", arsiv_bit="2026-11-18"):
+    """Defter kapsamındaki GELİŞTİRME günlerinden eşit aralıklı n gün (dış pencereler kullanılmaz)."""
+    import datetime as dt
+    import numpy as np
+    from nexora.v8 import veri_kapsami as VK
+    gun = []
+    for bas, bit, _ in VK.kapsam()["kullanilabilir"]:
+        d = max(dt.date.fromisoformat(bas), dt.date.fromisoformat(defter_bas)); son = min(dt.date.fromisoformat(bit), dt.date.fromisoformat(arsiv_bit))
+        while d < son: gun.append(d.isoformat()); d += dt.timedelta(days=1)
+    if len(gun) <= n: return gun
+    return [gun[int(i)] for i in np.linspace(0, len(gun) - 1, n).round().astype(int)]
+
+
+def maliyet_olc(veri, reservoir, cikti, n_gun):
+    """Her coin için defterden spread + kayma ölçümü → <cikti>/maliyet/<COIN>/ (bbo.json, kayma.json, ozet.json)."""
+    from nexora.v8 import maliyet_kaniti as MK
+    gunler = maliyet_gunleri(n_gun); out = {}
+    for f in sorted(os.listdir(veri)):
+        coin, uz = os.path.splitext(f)
+        if uz not in (".npz", ".csv", ".parquet"): continue
+        olc, saat, yok = MK.reservoir_defter(reservoir, coin, gunler)
+        oz = MK.ozetle(olc, saat); d = os.path.join(cikti, "maliyet", coin)
+        if not oz["gecerli"]: out[coin] = dict(durum="OLCULEMEDI", bulunamayan=yok[:20]); continue
+        MK.kanit_yaz(d, oz, coin, gunler)
+        out[coin] = dict(durum="OLCULDU", gun=len(gunler) - len(yok), goruntu=oz["gecerli"], spread_bp=oz["spread_bp"],
+                         karsilastirma=MK.varsayim_karsilastir(oz, coin), bulunamayan=yok[:20], fonlama="OLCULMEDI (kaynakta yok)")
+        with open(os.path.join(d, "ozet.json"), "w", encoding="utf-8") as fh: json.dump(out[coin], fh, ensure_ascii=False, indent=1)
+    with open(os.path.join(cikti, "maliyet_ozeti.json"), "w", encoding="utf-8") as fh: json.dump(out, fh, ensure_ascii=False, indent=1)
+    print(json.dumps({k: (v["durum"], (v.get("karsilastirma") or {}).get("muhafazakar")) for k, v in out.items()}, ensure_ascii=False))
+    return 0
+
+
+def maliyet_bagla(cikti, coin, d):
+    """Ölçülmüş kanıt varsa scalping veri klasörüne (manifest) bağlar; scalping aşamalarını döndürür."""
+    import shutil as _sh
+    from nexora.v8 import maliyet_kaniti as MK, veri_hakki as VH
+    k = os.path.join(cikti, "maliyet", coin)
+    if os.path.exists(os.path.join(k, "bbo.json")):
+        for ad in ("bbo.json", "kayma.json"): _sh.copy(os.path.join(k, ad), os.path.join(d, ad))
+        from nexora.v8 import manifest as MAN
+        m = MAN.oku(d); mk = dict(m.get("maliyet_kaniti") or {})
+        for ad in ("bbo", "kayma"): mk[ad] = dict(dosya=f"{ad}.json", sha256=MAN.sha256_dosya(os.path.join(d, f"{ad}.json")))
+        mk["fonlama_neden"] = "Reservoir fonlama oranı geçmişi içermiyor; ölçülmedi (PAPER kapısı kapalı kalır)"; m["maliyet_kaniti"] = mk
+        with open(os.path.join(d, MAN.MANIFEST_AD), "w", encoding="utf-8") as fh: json.dump(m, fh, ensure_ascii=False, indent=1)
+    a = VH.scalping_asamalari(d)
+    oz = os.path.join(k, "ozet.json")
+    return dict(on_egitim=list(a["on_egitim"]), maliyet=list(a["maliyet"]),
+                olcum=json.load(open(oz, encoding="utf-8")) if os.path.exists(oz) else None)
+
+
 def bosluk_gunleri(veri, cikti):
     """Her coin dosyasında dış pencereler DIŞINDA kalan eksik dakikaların günleri → indirilecek Reservoir dosyaları (JSON)."""
     from nexora.v8 import bosluk_onarim as BO, veri_kapsami as VK
@@ -211,8 +264,13 @@ def main(argv=None):
     ap.add_argument("--dot-contract",help="Versioned exact research horizon and cadence in bars")
     ap.add_argument("--reservoir", help="Hydromancer Reservoir kökü (fills_perp/, orderbooks_perps/) → eksik dakika onarımı")
     ap.add_argument("--bosluk-gunleri", action="store_true", help="yalnız onarım için indirilecek gün dosyalarını listele ve çık")
+    ap.add_argument("--maliyet-kaniti", action="store_true", help="--reservoir defterinden spread + kayma ölç ve çık (fonlama yok)")
+    ap.add_argument("--maliyet-gun", type=int, default=14, help="maliyet ölçümü için geliştirme günü sayısı (eşit aralıklı)")
     a = ap.parse_args(argv); os.makedirs(a.cikti, exist_ok=True)
     if a.bosluk_gunleri: return bosluk_gunleri(a.veri, a.cikti)
+    if a.maliyet_kaniti:
+        if not a.reservoir: ap.error("--maliyet-kaniti için --reservoir gerekli")
+        return maliyet_olc(a.veri, a.reservoir, a.cikti, a.maliyet_gun)
     hak = {}
     if a.hak:
         with open(a.hak, encoding="utf-8") as fh: hak = json.load(fh)

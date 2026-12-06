@@ -389,5 +389,82 @@ class AileKumeleme(unittest.TestCase):
         X, adlar = H.aile_ozellikleri(V, kod, a["harita"]); self.assertEqual(X.shape, (5000, 12))
 
 
+
+class MaliyetKaniti(unittest.TestCase):
+    """Defterden spread + kayma ölçümü; fonlama kaynakta yok → maliyet aşaması kapalı kalır (PAPER yok)."""
+    def test_kitap_yurutme(self):
+        from nexora.v8 import maliyet_kaniti as MK
+        o = MK.kitap_olcumu([99.9, 99.8], [50, 100], [100.1, 100.2], [50, 100], nominaller=(1_000, 10_000, 100_000))
+        self.assertAlmostEqual(o["spread_bp"], 20.0, places=6)                         # 0,2 / 100 = 20 bp
+        self.assertAlmostEqual(o["kayma_al_bp"][1_000], 10.0, places=6)                # tümü ilk kademede: yarım spread
+        q1 = 50; q2 = (10_000 - 50 * 100.1) / 100.2; vw = (q1 * 100.1 + q2 * 100.2) / (q1 + q2)
+        self.assertAlmostEqual(o["kayma_al_bp"][10_000], (vw / 100 - 1) * 1e4, places=6)
+        self.assertTrue(np.isnan(o["kayma_al_bp"][100_000]))                           # derinlik yetmez → uydurulmaz
+        self.assertIsNone(MK.kitap_olcumu([100.2], [1], [100.1], [1]))                  # ters defter
+
+    def test_ozet_gercekci_maliyet_ve_varsayim(self):
+        from nexora.v8 import maliyet_kaniti as MK
+        olc = [MK.kitap_olcumu([100 - s], [1e6], [100 + s], [1e6]) for s in np.linspace(0.001, 0.01, 50)]
+        oz = MK.ozetle(olc, [i % 24 for i in range(50)])
+        self.assertEqual(oz["gecerli"], 50); self.assertEqual(len(oz["spread_bp_saat_medyan"]), 24)
+        g = MK.gercekci_maliyet_pct(oz, 10_000, 0.045)
+        self.assertAlmostEqual(g, 0.09 + 2 * oz["kayma_bp"]["10000"]["taraf_ort"]["p90"] / 100, places=9)
+        k = MK.varsayim_karsilastir(oz, "BTC"); self.assertIn(k["muhafazakar"], (True, False))
+
+    @unittest.skipUnless(DUCK, "duckdb yok")
+    def test_reservoir_defter_ve_kanit_kapisi(self):
+        import duckdb
+        from nexora.v8 import maliyet_kaniti as MK
+        k = tempfile.mkdtemp(); os.makedirs(os.path.join(k, "orderbooks_perps")); g = "2026-05-01"
+        c = duckdb.connect()
+        c.execute(f"""COPY (SELECT * FROM (VALUES
+              ('BTC', TIMESTAMP '{g} 10:00:00', [{{'px': '99.9', 'sz': '5', 'n': 1}}], [{{'px': '100.1', 'sz': '5', 'n': 2}}]),
+              ('BTC', TIMESTAMP '{g} 11:00:00', [{{'px': '99.95', 'sz': '5', 'n': 1}}], [{{'px': '100.05', 'sz': '5', 'n': 2}}]),
+              ('ETH', TIMESTAMP '{g} 10:00:00', [{{'px': '9.9', 'sz': '5', 'n': 1}}], [{{'px': '10.1', 'sz': '5', 'n': 2}}]))
+              t(coin, time, bids, asks)) TO '{k}/orderbooks_perps/ob_{g}.parquet' (FORMAT parquet)"""); c.close()
+        olc, saat, yok = MK.reservoir_defter(k, "BTC", [g, "2026-05-02"])
+        self.assertEqual((len(olc), saat, len(yok)), (2, [10, 11], 1))
+        self.assertAlmostEqual(olc[0]["spread_bp"], 20.0, places=6)
+        d = _klasor(tempfile.mkdtemp(), "scalping", "hyperliquid", "perp")
+        MK.kanit_yaz(d, MK.ozetle(olc, saat), "BTC", [g])
+        s = VH.scalping_asamalari(d)
+        self.assertTrue(s["on_egitim"][0]); self.assertFalse(s["maliyet"][0])
+        self.assertEqual(s["maliyet"][1], ["fonlama: yok"])                            # bbo + kayma kanıtlı; fonlama yok → PAPER yok
+
+    def test_maliyet_gunleri_dis_pencereye_girmez(self):
+        import importlib; K = importlib.import_module("kaggle_egitim")
+        g = K.maliyet_gunleri(30); self.assertEqual(len(g), 30)
+        dis = VK.kapsam()["dis_pencereler"]
+        self.assertTrue(all(not (a <= x < b) for x in g for a, b, _ in dis)); self.assertGreaterEqual(min(g), "2025-12-15")
+
+    @unittest.skipUnless(ML and DUCK, "ML kütüphaneleri / duckdb yok")
+    def test_kosucu_maliyet_olc_ve_scalping_bagla(self):
+        import duckdb
+        import importlib; K = importlib.import_module("kaggle_egitim")
+        d = tempfile.mkdtemp(); v = os.path.join(d, "veri"); os.makedirs(v)
+        a = np.array(E.sentetik_1dk(60 * 24 * 20, tohum=4, t0=1776211200), float)
+        np.savez(os.path.join(v, "SOL.npz"), t=a[:, 0].astype(np.int64), o=a[:, 1], h=a[:, 2], l=a[:, 3], c=a[:, 4], v=a[:, 5])
+        with open(os.path.join(v, "lisans.txt"), "w") as f: f.write("TEST")
+        with open(os.path.join(v, "hak.json"), "w") as f:
+            json.dump(dict(kaynak="hl_info_api", belge="lisans.txt", onaylayan="t", tarih="2026-12-06"), f)
+        rs = os.path.join(d, "res"); os.makedirs(os.path.join(rs, "orderbooks_perps")); c = duckdb.connect()
+        for g in K.maliyet_gunleri(3):
+            c.execute(f"""COPY (SELECT 'SOL' AS coin, TIMESTAMP '{g} 12:00:00' AS time, [{{'px': 99.99, 'sz': 1000.0, 'n': 3}}] AS bids,
+                          [{{'px': 100.01, 'sz': 1000.0, 'n': 3}}] AS asks) TO '{rs}/orderbooks_perps/ob_{g}.parquet' (FORMAT parquet)""")
+        c.close()
+        o = os.path.join(d, "o"); base = [sys.executable, "-W", "ignore", os.path.join(KOK, "kaggle_egitim.py"), "--veri", v, "--cikti", o]
+        r = subprocess.run(base + ["--reservoir", rs, "--maliyet-kaniti", "--maliyet-gun", "3"], capture_output=True, text=True, timeout=300)
+        oz = json.load(open(os.path.join(o, "maliyet_ozeti.json")))
+        self.assertEqual(oz["SOL"]["durum"], "OLCULDU", r.stderr[-500:]); self.assertEqual(oz["SOL"]["goruntu"], 3)
+        self.assertAlmostEqual(oz["SOL"]["spread_bp"]["medyan"], 2.0, places=6)
+        r = subprocess.run(base + ["--hak", os.path.join(v, "hak.json"), "--sadece", "SOL:SC_015", "--butce", "2", "--havuzsuz"],
+                           capture_output=True, text=True, timeout=600)
+        db = __import__("sqlite3").connect(os.path.join(o, "kontrol.sqlite"))
+        sonuc = json.loads(db.execute("SELECT sonuc FROM is_ WHERE is_adi='SOL:SC_015'").fetchone()[0] or "{}")
+        self.assertIsNotNone(sonuc.get("maliyet"), r.stdout[-800:])
+        self.assertFalse(sonuc["maliyet"]["maliyet"][0]); self.assertEqual(sonuc["maliyet"]["maliyet"][1], ["fonlama: yok"])
+        self.assertNotEqual(sonuc.get("durum"), "PAPER_APPROVED")
+
+
 if __name__ == "__main__":
     unittest.main()

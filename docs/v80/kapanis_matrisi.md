@@ -124,7 +124,7 @@ Temel olarak bu belge (A + B + E) kullanıldı; FIXED olup etkilenmeyen maddeler
 |---|---|---|---|
 | E-1 | HL hesap ücret kademesi doğrulanmadı (taker %0,045 varsayım); resmi ücret sayfası bu oturumdan erişilemedi | veri / ağ | Sahip HL ücret kademesini belgelerse `UCRET_DOGRULANDI=True`; `veri/hl_ucret_<tarih>.json` güncellenir |
 | E-2 | HL API verisinin model eğitimi için kullanım hakkı hukuken doğrulanmadı | hukuk / veri | Şartların sahip/hukuk onayı → `VeriHakki(dogrulandi=True, dogrulayan=…)` |
-| E-3 | Lab'da tarihsel BBO / L2 defter yok → spread/kayma ölçülemez (vekil) | veri | Gölgede ölçülen işlemler biriktikçe DOĞRULANMIŞ kanıt mümkün |
+| E-3 | ~~Lab'da tarihsel BBO / L2 defter yok~~ → Hydromancer `orderbooks_perps` (2025-12-15+) ile spread/kayma ölçümü eklendi (`maliyet_kaniti.py`); fonlama oranı geçmişi kaynakta yok | veri | Fonlama: HL `fundingHistory` kullanım hakkı doğrulanıp eklenirse ya da gölgede biriktikçe |
 | E-4 | Yeni bağımsız test penceresi henüz yok (dondurmadan sonra yeterli süre geçmedi) | zaman | Strateji dondurulduktan sonraki ilk temiz takvim penceresi |
 | E-5 | ~~Canlı gölge `l2Book` almıyor~~ → kod eklendi (F-16); canlı ölçüm sunucu yeniden başlatılıp gölge biriktikçe | teknik | sunucu sürümü güncellenince |
 | E-6 | Android SDK yerelde yok → derleme GitHub Actions `APK Derle` ile doğrulanır | ortam | CI sonucu teslim paketinde |
@@ -134,3 +134,4 @@ Temel olarak bu belge (A + B + E) kullanıldı; FIXED olup etkilenmeyen maddeler
 | E-10 | Çıkış vekili HL / Binance / Coinbase uçlarını engelliyor | ortam | Ortam ağ izin listesi (kullanıcı onayı) — hak doğrulaması yine gerekli |
 | E-11 | Yeni bağımsız test penceresi yok → gerçek veriyle eğitilse bile VALIDATION_PENDING | zaman | dondurma sonrası temiz pencere |
 | E-12 | `NEXORA_CHECKPOINT.zip` ve `research_runner.py` bu oturumdan erişilemedi (Drive 10 MB sınırı) | erişim | Notebook checkpoint'i Kaggle'da salt-okunur envanterler; yama kaynağı görmeden uygulanır |
+| E-13 | Scalping fonlama maliyeti kanıtsız (Reservoir'da oran yok) → scalping PAPER kapısı kapalı | veri | Hak doğrulanmış fonlama oranı kaynağı |
