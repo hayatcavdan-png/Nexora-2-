@@ -397,6 +397,138 @@ def ema_fiyat(a, p):
     return _yon(a["c"] - _ema(a["c"], int(p["n"])))
 
 
+# ---- ek: ortalama türleri (fiyat − ortalama yönü) ve osilatörler
+def _lsma(x, n):
+    x = np.asarray(x, float); out = np.full(len(x), np.nan); t = np.arange(n, dtype=float); tm = t.mean(); sxx = ((t - tm) ** 2).sum()
+    if len(x) >= n:
+        from numpy.lib.stride_tricks import sliding_window_view as sw
+        w = sw(x, n); b = ((w - w.mean(1, keepdims=True)) * (t - tm)).sum(1) / sxx; out[n - 1:] = w.mean(1) + b * (n - 1 - tm)
+    return out
+
+
+def _dema(x, n): e = _ema(x, n); return 2 * e - _ema(e, n)
+def _tema(x, n): e1 = _ema(x, n); e2 = _ema(e1, n); return 3 * e1 - 3 * e2 + _ema(e2, n)
+def _zlema(x, n):
+    g = (int(n) - 1) // 2; x = np.asarray(x, float); return _ema(x + (x - np.r_[np.full(g, np.nan), x[:-g]]) if g else x, n)
+def _vwma(a, n):
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return _sma(a["c"] * a["v"], n) / _sma(a["v"], n)
+
+
+def _mcginley(x, n):
+    x = np.asarray(x, float); out = np.full(len(x), np.nan); m = np.nan
+    for i in range(len(x)):
+        if i < n - 1: continue
+        if np.isnan(m): m = x[i - n + 1:i + 1].mean()
+        else: m = m + (x[i] - m) / (n * (x[i] / m) ** 4)
+        out[i] = m
+    return out
+
+
+def _kama(x, n, hizli=2, yavas=30):
+    x = np.asarray(x, float); out = np.full(len(x), np.nan); fs, ss = 2 / (hizli + 1), 2 / (yavas + 1); k = np.nan
+    for i in range(n, len(x)):
+        deg = abs(x[i] - x[i - n]); oyn = np.abs(np.diff(x[i - n:i + 1])).sum(); er = deg / oyn if oyn > 0 else 0.0
+        sc = (er * (fs - ss) + ss) ** 2; k = x[i - 1] if np.isnan(k) else k; k = k + sc * (x[i] - k); out[i] = k
+    return out
+
+
+_ORT = dict(wma=lambda a, n: _wma(a["c"], n), dema=lambda a, n: _dema(a["c"], n), tema=lambda a, n: _tema(a["c"], n),
+            zlema=lambda a, n: _zlema(a["c"], n), vwma=_vwma, lsma=lambda a, n: _lsma(a["c"], n),
+            mcginley=lambda a, n: _mcginley(a["c"], n), kama=lambda a, n: _kama(a["c"], n))
+
+
+def ort_fiyat(tur):
+    def f(a, p): return _yon(a["c"] - _ORT[tur](a, int(p["n"])))
+    f.__name__ = f"{tur}_fiyat"; return f
+
+
+def lr_egim(a, p):
+    l = _lsma(a["c"], int(p["n"])); return _yon(l - np.r_[np.nan, l[:-1]])
+
+
+def ppo(a, p):
+    with np.errstate(invalid="ignore", divide="ignore"):
+        x = 100 * (_ema(a["c"], int(p["hizli"])) / _ema(a["c"], int(p["yavas"])) - 1)
+    return _yon(x - _ema(x, int(p["sinyal"])))
+
+
+def dpo(a, p):
+    n = int(p["n"]); kay = n // 2 + 1; s = _sma(a["c"], n)
+    return _yon(a["c"] - np.r_[np.full(kay, np.nan), s[:-kay]])          # nedensel varyant: geçmiş ortalamaya göre
+
+
+def ao(a, p):
+    m = (a["h"] + a["l"]) / 2; x = _sma(m, int(p["hizli"])) - _sma(m, int(p["yavas"])); return _yon(x - np.r_[np.nan, x[:-1]])
+
+
+def stochrsi(a, p):
+    r = _rsi(a["c"], int(p["rsi_n"])); n = int(p["n"]); hi, lo = _en(r, n, np.max), _en(r, n, np.min)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        k = np.where(hi > lo, 100 * (r - lo) / np.where(hi > lo, hi - lo, 1), 50.0)
+    k[np.isnan(hi)] = np.nan; k = _sma(k, int(p["k"])); d = _sma(k, int(p["d"])); return _yon(k - d)
+
+
+def tsi(a, p):
+    d = np.r_[np.nan, np.diff(a["c"])]; r, s = int(p["uzun"]), int(p["kisa"])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        x = 100 * _ema(_ema(d, r), s) / _ema(_ema(np.abs(d), r), s)
+    return _yon(x - _ema(x, int(p["sinyal"])))
+
+
+def uo(a, p):
+    pc = np.r_[np.nan, a["c"][:-1]]; bp = a["c"] - np.fmin(a["l"], pc); tr = _tr(a); bp[0] = tr[0] = np.nan
+    n1, n2, n3 = int(p["n1"]), int(p["n2"]), int(p["n3"])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        av = lambda n: _sma(bp, n) / _sma(tr, n)
+        x = 100 * (4 * av(n1) + 2 * av(n2) + av(n3)) / 7
+    return _esik(x, float(p["alt"]), 100 - float(p["alt"]))
+
+
+def psy(a, p):
+    n = int(p["n"]); up = (np.diff(a["c"], prepend=np.nan) > 0).astype(float); up[0] = np.nan
+    x = 100 * _sma(up, n); return _esik(x, float(p["alt"]), 100 - float(p["alt"]))
+
+
+def qstick(a, p): return _yon(_sma(a["c"] - a["o"], int(p["n"])))
+
+
+def elder_ray(a, p):
+    e = _ema(a["c"], int(p["n"])); bull, bear = a["h"] - e, a["l"] - e
+    return np.where(np.isnan(e), np.nan, np.where(bear > 0, 1.0, np.where(bull < 0, -1.0, 0.0)))
+
+
+def efi(a, p): return _yon(_ema(np.r_[np.nan, np.diff(a["c"])] * a["v"], int(p["n"])))
+
+
+def chaikin_osc(a, p):
+    rng = a["h"] - a["l"]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mfm = np.where(rng > 0, ((a["c"] - a["l"]) - (a["h"] - a["c"])) / np.where(rng > 0, rng, 1), 0.0)
+    adl = np.cumsum(mfm * a["v"]); return _yon(_ema(adl, int(p["hizli"])) - _ema(adl, int(p["yavas"])))
+
+
+def coppock(a, p):
+    c = a["c"]; roc = lambda n: np.r_[np.full(n, np.nan), 100 * (c[n:] / c[:-n] - 1)]
+    x = _wma(roc(int(p["r1"])) + roc(int(p["r2"])), int(p["n"])); return _yon(x - np.r_[np.nan, x[:-1]])
+
+
+def rmi(a, p):
+    m = int(p["m"]); c = a["c"]; d = np.r_[np.full(m, np.nan), c[m:] - c[:-m]]
+    u = np.where(d > 0, d, 0.0); w = np.where(d < 0, -d, 0.0); u[:m] = w[:m] = np.nan
+    au, ad = _rma(u, int(p["n"])), _rma(w, int(p["n"]))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        x = np.where(au + ad > 0, 100 * au / np.where(au + ad > 0, au + ad, 1), 50.0)
+    x[np.isnan(au)] = np.nan; return _esik(x, float(p["alt"]), 100 - float(p["alt"]))
+
+
+def bop(a, p):
+    rng = a["h"] - a["l"]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        x = np.where(rng > 0, (a["c"] - a["o"]) / np.where(rng > 0, rng, 1), 0.0)
+    return _yon(_sma(x, int(p["n"])))
+
+
 # ------------------------------------------------------------------------------------------------ kayıt
 _E = lambda n: int(math.ceil(math.log(50.0) * (int(n) + 1) / 2.0 * 2))        # EMA yakınsama (isinma._ust ile aynı)
 _W = lambda n: int(math.ceil(math.log(50.0) * int(n)))                         # Wilder yakınsama
@@ -473,6 +605,43 @@ GENIS = {
     "ema_fiyat": ("trend_ort", dict(n=(10, 200, True)), ema_fiyat, dict(n=50), lambda p: _E(p["n"]),
                   ("ema20", "ema50", "ema100", "ema200"), "Üstel ortalama; kamu formülü"),
 }
+
+_ORT_KART = dict(wma=("wma20", "Ağırlıklı MA"), dema=("dema20", "Patrick Mulloy DEMA"), tema=("tema20", "Patrick Mulloy TEMA"),
+                 zlema=("zlema20", "Ehlers & Way ZLEMA"), vwma=("vwma20", "Hacim ağırlıklı MA"), lsma=("lsma25", "Doğrusal regresyon MA"),
+                 mcginley=("mcginley", "John McGinley Dynamic"), kama=("kama", "Perry Kaufman KAMA (hızlı 2 / yavaş 30 sabit)"))
+for _t, (_kart, _kay) in _ORT_KART.items():
+    _w = (lambda t: (lambda p: _E(p["n"]) * (3 if t in ("dema", "tema") else 1) + int(p["n"])))(_t)
+    GENIS[f"{_t}_fiyat"] = ("trend_ort", dict(n=(5, 100, True)), ort_fiyat(_t), dict(n=25 if _t == "lsma" else 14 if _t == "mcginley" else
+                            10 if _t == "kama" else 20), _w, (_kart,), f"{_kay}; kamu formülü")
+GENIS.update({
+    "lr_egim": ("trend_egim", dict(n=(10, 60, True)), lr_egim, dict(n=20), lambda p: int(p["n"]) + 1, ("lr_egim",), "Doğrusal regresyon eğimi"),
+    "ppo": ("momentum", dict(hizli=(5, 20, True), yavas=(15, 60, True), sinyal=(3, 15, True)), ppo, dict(hizli=12, yavas=26, sinyal=9),
+            lambda p: _E(max(int(p["yavas"]), int(p["hizli"]) + 1)) + _E(p["sinyal"]), ("ppo",), "Yüzde fiyat osilatörü; kamu formülü"),
+    "dpo": ("dongu", dict(n=(10, 60, True)), dpo, dict(n=20), lambda p: int(p["n"]) + int(p["n"]) // 2 + 1, ("dpo",),
+            "Trendden arındırılmış osilatör — NEDENSEL varyant (geçmiş ortalama)"),
+    "ao": ("momentum", dict(hizli=(3, 10, True), yavas=(20, 60, True)), ao, dict(hizli=5, yavas=34), lambda p: int(p["yavas"]) + 1,
+           ("ao",), "Bill Williams Awesome Oscillator"),
+    "stochrsi": ("osilator_aralik", dict(rsi_n=(5, 30, True), n=(5, 30, True), k=(2, 5, True), d=(2, 5, True)), stochrsi,
+                 dict(rsi_n=14, n=14, k=3, d=3), lambda p: _W(p["rsi_n"]) + int(p["n"]) + int(p["k"]) + int(p["d"]), ("stochrsi",),
+                 "Chande & Kroll StochRSI"),
+    "tsi": ("momentum", dict(uzun=(15, 40, True), kisa=(5, 20, True), sinyal=(5, 15, True)), tsi, dict(uzun=25, kisa=13, sinyal=7),
+            lambda p: _E(p["uzun"]) + _E(p["kisa"]) + _E(p["sinyal"]) + 1, ("tsi_blau",), "William Blau TSI"),
+    "uo": ("osilator_aralik", dict(n1=(4, 10, True), n2=(10, 20, True), n3=(20, 40, True), alt=(20.0, 40.0, False)), uo,
+           dict(n1=7, n2=14, n3=28, alt=30.0), lambda p: int(p["n3"]) + 1, ("uo",), "Larry Williams Ultimate Oscillator"),
+    "psy": ("duyarlilik", dict(n=(8, 30, True), alt=(20.0, 40.0, False)), psy, dict(n=12, alt=25.0), lambda p: int(p["n"]) + 1,
+            ("psy",), "Psikolojik çizgi"),
+    "qstick": ("mum_govde", dict(n=(4, 30, True)), qstick, dict(n=8), lambda p: int(p["n"]), ("qstick",), "Tushar Chande Qstick"),
+    "elder_ray": ("trend_guc", dict(n=(8, 40, True)), elder_ray, dict(n=13), lambda p: _E(p["n"]), ("elder_ray",),
+                  "Alexander Elder Bull/Bear Power"),
+    "efi": ("hacim_kuvvet", dict(n=(2, 30, True)), efi, dict(n=13), lambda p: _E(p["n"]) + 1, ("efi",), "Alexander Elder Force Index"),
+    "chaikin_osc": ("hacim_akis", dict(hizli=(2, 6, True), yavas=(8, 20, True)), chaikin_osc, dict(hizli=3, yavas=10),
+                    lambda p: _E(p["yavas"]), ("chaikin_osc",), "Marc Chaikin osilatörü"),
+    "coppock": ("momentum_uzun", dict(r1=(8, 20, True), r2=(6, 16, True), n=(6, 14, True)), coppock, dict(r1=14, r2=11, n=10),
+                lambda p: max(int(p["r1"]), int(p["r2"])) + int(p["n"]) + 1, ("coppock",), "Edwin Coppock eğrisi"),
+    "rmi": ("osilator_momentum", dict(n=(8, 30, True), m=(2, 10, True), alt=(20.0, 40.0, False)), rmi, dict(n=20, m=5, alt=30.0),
+            lambda p: _W(p["n"]) + int(p["m"]) + 1, ("rmi",), "Roger Altman RMI"),
+    "bop": ("mum_govde", dict(n=(5, 30, True)), bop, dict(n=14), lambda p: int(p["n"]), ("bop",), "Güç dengesi (Balance of Power)"),
+})
 VARSAYILAN = {k: v[3] for k, v in GENIS.items()}
 
 
@@ -487,7 +656,7 @@ TEMEL_KART = dict(ema_x=("ema_9_21", "ema50_200", "sma20_50", "sma50_200"), sma_
                   vwap_sapma=("vwap",), ters_donus=())
 # Parametresi OLMAYAN (tanımı gereği sabit) kartlar — yapay parametre eklenmez
 PARAMETRESIZ = {"heikin_ashi", "mum_yonu", "yutan", "cekic", "onceki_gun", "gun_acilis", "hafta_acilis", "pivot", "vwap_hafta",
-                "adl", "pvt", "clv", "ehlers_it", "ac", "ichimoku_tk"}
+                "adl", "pvt", "clv", "ehlers_it", "ichimoku_tk"}
 # Gerekli veri OHLCV arşivinde yok
 VERI_YOK = {"cvd": "gerçek taker alış hacmi (işlem kaydı) gerekir; 1 dk OHLCV'de yok — Reservoir fills ile türetilebilir (ayrı iş)",
             "obi": "canlı emir defteri; geçmiş L2 arşivi bağlanmadı"}

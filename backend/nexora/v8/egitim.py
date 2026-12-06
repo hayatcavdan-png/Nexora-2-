@@ -156,7 +156,7 @@ VARSAYILAN = dict(ema_x=dict(hizli=12, yavas=26), sma_fiyat=dict(n=30), rsi_aral
                   macd=dict(hizli=12, yavas=26, sinyal=9), roc=dict(n=10), donchian=dict(n=20), bollinger=dict(n=20, k=2.0),
                   stoch=dict(n=14, d=3), obv_egim=dict(n=10), atr_momentum=dict(n=10, k=1.0), vwap_sapma=dict(n=30),
                   ters_donus=dict(n=20, z=1.5))
-# Geniş parametre kapsamı (master komut §6): 29 ek parametrik aile OZ'ye eklenir ama OZELLIKLER'e EKLENMEZ → varsayılan ("temel")
+# Geniş parametre kapsamı (master komut §6): 52 ek parametrik aile OZ'ye eklenir ama OZELLIKLER'e EKLENMEZ → varsayılan ("temel")
 # eğitim, motor27, scalp_lab_perp davranışı değişmez; yalnız egit(kapsam="genis") aşamalı aramada kullanılır.
 from nexora.v8 import parametre_zekasi as _PZ
 for _k, (_aile, _uzay, _f, _vars, *_r) in _PZ.GENIS.items():
