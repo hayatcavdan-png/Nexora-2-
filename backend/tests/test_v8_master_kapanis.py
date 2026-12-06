@@ -175,3 +175,34 @@ class GuvenliYukleme(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GolgeSuzgec(unittest.TestCase):
+    """§9: geriye / ileri ayrımı, hüküm yalnız ileri, nötr kök neden, eski satır doldurulmaz."""
+
+    def test_geriye_ileri_ayri_ve_notr_neden(self):
+        from nexora import havuz_golge as HG
+        yol = os.path.join(tempfile.mkdtemp(), "h.db"); db = HG.db_ac(yol)
+        sat = []
+        for i in range(120): sat.append((i, 1, 0, 1.0 + 0.1 * (i % 3), None))              # aynı yön, ileri
+        for i in range(120, 160): sat.append((i, -1, 0, -1.0 - 0.1 * (i % 3), None))      # ters yön, ileri
+        for i in range(160, 460): sat.append((i, 1, 1, 5.0, None))                         # geriye dönük aynı yön (hükme girmez)
+        for i, (n_) in enumerate(("dusuk_guven", "celiskili", None)): sat.append((500 + i, 0, 0, 0.1, n_))
+        for sid, u, ger, ret, nd in sat:
+            db.execute("INSERT INTO hv_hl(sinyal_id, yon, giris_ts, uyum, durum, getiri_net_pct, geriye, ts, notr_neden) "
+                       "VALUES(?,?,?,?,?,?,?,?,?)", (sid, 1, 1000.0, u, "kapandi", ret, ger, 1001.0, nd))
+        db.commit(); o = HG.hl_ozet(db)
+        self.assertEqual(o["ileri"]["kapanan"], 163); self.assertEqual(o["geriye"]["kapanan"], 300)
+        self.assertEqual(o["ileri"]["dilim"]["ayni"]["n"], 120); self.assertEqual(o["dilim"]["ayni"]["n"], 420)
+        self.assertEqual(o["notr_neden"], {"dusuk_guven": 1, "celiskili": 1, "kayitsiz_eski_satir": 1})
+        self.assertIn("ortalama", o["getiri_turu"]); self.assertEqual(o["zaman_hatasi"], 0)
+        self.assertIn("anlamlı biçimde daha iyi", o["hukum"])                              # 120 / 40 ileri, belirgin fark
+
+    def test_notr_nedeni_sirasi(self):
+        from nexora import havuz_golge as HG
+        self.assertEqual(HG.notr_nedeni(None, 50, None, {}), "model_yok")
+        self.assertEqual(HG.notr_nedeni(object(), 5, None, {}), "eksik_veri")
+        self.assertEqual(HG.notr_nedeni(object(), 50, None, {}), "aile_yetersiz")
+        self.assertEqual(HG.notr_nedeni(object(), 50, dict(yon=0), {"a": 1, "b": -1, "c": 1}), "celiskili")
+        self.assertEqual(HG.notr_nedeni(object(), 50, dict(yon=0), {"a": 1, "b": 1, "c": 1, "d": 0}), "dusuk_guven")
+        self.assertIsNone(HG.notr_nedeni(object(), 50, dict(yon=1), {}))

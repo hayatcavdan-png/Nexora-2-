@@ -325,6 +325,23 @@ private fun CanliGolgeKarti(c: JSONObject?, grup: String?, gruplar: List<JSONObj
                     Triple("Havuzla aynı", dilim("ayni"), Nx.Nane),
                     Triple("Havuza ters", dilim("ters"), Nx.Kirmizi),
                     Triple("Havuz nötr", dilim("notr"), Nx.Soluk)))
+                val il = hl.optJSONObject("ileri"); val ild = il?.optJSONObject("dilim")
+                if (il != null) {
+                    fun idilim(k: String): String = ild?.optJSONObject(k)?.let { "${binlikTr(it.tam("n"))} · ${yzIsaret(it.dbl("ort"), 3)}" } ?: "—"
+                    Text("Canlı (ileri) kayıtlar · hüküm yalnız bunlarla", color = Nx.Metin, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    KutuIzgara(listOf(
+                        Triple("İleri kapanan", binlikTr(il.tam("kapanan")), Nx.Metin),
+                        Triple("Aynı (ileri)", idilim("ayni"), Nx.Nane),
+                        Triple("Ters (ileri)", idilim("ters"), Nx.Kirmizi)))
+                }
+                val nn = hl.optJSONObject("notr_neden")
+                if (nn != null && nn.length() > 0) {
+                    val ad = mapOf("isinma" to "ısınma", "model_yok" to "model yok", "eksik_veri" to "eksik veri", "aile_yetersiz" to "aile yetersiz",
+                        "celiskili" to "çelişkili", "dusuk_guven" to "düşük güven", "kayitsiz_eski_satir" to "eski satır (neden kaydı yok)")
+                    val metin = nn.keys().asSequence().map { k -> "${ad[k] ?: k} ${binlikTr(nn.tam(k))}" }.joinToString(" · ")
+                    Text("Nötr nedenleri: $metin", color = Nx.Soluk, fontSize = 11.sp)
+                }
+                Text("Getiri: ${hl.str("getiri_turu").ifEmpty { "kapanan sinyal başına ortalama %" }}", color = Nx.Soluk, fontSize = 10.5.sp)
                 Text("Hüküm: ${hl.str("hukum").ifEmpty { "—" }} · Welch p ${pBicim(hl.dbl("p"))}", color = Nx.Metin, fontSize = 12.sp)
                 Text("Geriye dönük satırlar, servis ilk açıldığında son 45 günün kopya işlemleri için yalnız işlemden önce kapanmış mumlarla hesaplanır.",
                      color = Nx.Soluk, fontSize = 10.5.sp)
