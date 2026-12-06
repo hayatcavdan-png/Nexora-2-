@@ -137,6 +137,8 @@ Uygulama ekranları bu sınıfı henüz çağırmaz (model indirme akışı ayr�
 **Fonlama:** Hydromancer Reservoir fonlama **oranı** geçmişi içermiyor (yalnız aylık pozisyon `funding_pnl`). Oran türetilmedi / uydurulmadı →
 `scalping_asamalari` maliyet aşaması `eksik: ["fonlama: yok"]` ile kapalı kalır, **scalping PAPER onayı yok** (tasarım gereği).
 
+Devir raporu: [DEVIR_RAPORU_2026-12-06.md](DEVIR_RAPORU_2026-12-06.md)
+
 **Atıf:** Onarım ve maliyet verisi Hydromancer Reservoir (CC BY 4.0) — https://hydromancer.xyz. Çıktı JSON'larında `kaynak` alanı.
 
 **Testler (adım 4 sonrası, etkilenen dosyalar):** venv 371 geçti / 2 atlandı; sistem Python 350 geçti / 23 atlandı.
