@@ -43,6 +43,11 @@ def veri_oku(klasor, grup, en_cok=None):
     if not izin: return None, f"{grup}: DATA_BLOCKED — {neden}"
     import numpy as np
     z = np.load(os.path.join(d, dosyalar[0]))
+    from nexora.v8 import veri_butunlugu as VB            # bozuk OHLCV (tekrar / geri giden zaman, OHLC, hacim) eğitime girmez
+    eksik = [k for k in VB.ALANLAR if k not in z.files]
+    if eksik: return None, f"{grup}: DATA_BLOCKED — alan eksik {eksik}"
+    _, hata = VB.dogrula_ohlcv({k: np.asarray(z[k]) for k in VB.ALANLAR})
+    if hata: return None, f"{grup}: DATA_BLOCKED — veri bütünlüğü: {'; '.join(hata)}"
     n = len(z["t"]) if en_cok is None else min(en_cok, len(z["t"]))
     return [(int(z["t"][i]), float(z["o"][i]), float(z["h"][i]), float(z["l"][i]), float(z["c"][i]), float(z["v"][i]))
             for i in range(len(z["t"]) - n, len(z["t"]))], dosyalar[0]
