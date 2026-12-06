@@ -185,3 +185,28 @@ Adım 2–4'ün gerçek veride etkisi **hâlâ ölçülmedi**.
 Yani bu işler onarımla bile 100'e çıkmayabilir. Asıl engel 179 günlük geliştirme penceresi ve hiç yeni dış dönem olmaması (E-11).
 
 **Karar:** Güvenlik eşikleri gevşetilmedi; hiçbir model terfi etmedi. Yeni kodla (Notebook 4A-2, 4A-3, `--reservoir --dot-contract`) yeniden koşu yapılmadıkça adım 2–4 için sonuç yazılamaz. Yeni koşu da aynı tabloyu verirse 1–15 dk işleri dürüstçe **REJECTED (maliyet sonrası kenar yok)** olarak kapatılacak.
+
+## 14. Entegrasyon (iki hesabın çalışması birleşti)
+Dalda iki hesabın commit'leri var:
+- Adım 1–4: `c5bdcdd` … `8c0a402`.
+- Diğer hesabın 7 commit'i (`2341f90` … `f8a4589`): master §20 bulguları, aile v3, parametre zekâsı, yazma kuyruğu, master final raporu.
+- `/canli` düzeltmesi: `3bddc8b`.
+
+Çakışma yok. Aile v3, v2'nin üstüne kurulu: ortalama bağlantı + kopya kısıtı + `veri_yok` korundu; sabit sütun, işaretli Meff ve aile içi yön eklendi.
+Etkilenen 43 test dosyası birlikte koşuldu: venv 512 geçti / 2 atlandı, sistem Python 491 geçti / 23 atlandı.
+
+**Bulunan entegrasyon açığı ve düzeltmesi:** Sonuç 3 eski `nexora-kod` paketiyle koşuldu. İki neden vardı:
+1. Notebook kodu yalnız `/kaggle/working/nexora_kod` yoksa kopyalıyordu. Kaggle oturumunda eski kopya kaldığında yeni kod hiç gelmiyordu.
+2. `kod_surumu()` onarım, maliyet ve aile sürümlerini içermiyordu. Adım 2–4'ün koşmadığı sonuçtan anlaşılmıyordu.
+
+Düzeltme:
+- `kod_surumu()` artık `ONARIM_SURUM`, `MALIYET_SURUM` ve `aile.YONTEM` sürümlerini içeriyor.
+- `kod_imzasi()` v8 modülleri, koşucu ve yamanın içerik SHA-256'sını hesaplıyor. `ozet.json` dosyasına `surum` ve `kod_imzasi` yazılıyor.
+- `kaggle/paketle.sh`, `nexora-kod` veri setini **commit'ten** üretiyor ve `KOD_SURUMU.json` (commit, sürüm, imza) yazıyor.
+- Notebook 1. hücre kodu her açılışta tazeliyor ve `kaggle_egitim.py --surum` ile doğruluyor. `KOD_SURUMU.json` yoksa ya da imza tutmuyorsa koşu başlamıyor.
+
+**Dot için yeni koşu sırası:**
+1. `bash kaggle/paketle.sh` → `dist/nexora_kod.zip` → Kaggle'da `nexora-kod` veri setini **yeni sürüm** olarak yükle.
+2. Notebook'u baştan çalıştır. 1. hücre `KOD: <commit> …|v8-bosluk-onarim-1|v8-maliyet-kaniti-1|…-v3` yazmalı.
+3. 4A-2 (onarım günleri), 4A-3 (maliyet kanıtı), 4B (eğitim; `--reservoir` otomatik).
+4. Sonuç zip'inde `ozet.json` `surum` / `kod_imzasi`, `bosluk_raporu.json` ve `maliyet_ozeti.json` bulunmalı. Bunlar yoksa adım 2–4 yine koşulmamıştır.

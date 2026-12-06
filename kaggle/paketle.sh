@@ -5,6 +5,7 @@
 # eski ya da karışık kodla koşu başlamaz (sonuç 3'te adım 2–4 eski paket yüzünden koşulmamıştı).
 # Kullanım: bash kaggle/paketle.sh [hedef_klasör]   (varsayılan: ./dist)
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1          # paket içinde denetim çalışır; __pycache__ zip'e girmesin
 kok=$(git rev-parse --show-toplevel)
 hedef=$(realpath -m "${1:-$kok/dist}")
 mkdir -p "$hedef"

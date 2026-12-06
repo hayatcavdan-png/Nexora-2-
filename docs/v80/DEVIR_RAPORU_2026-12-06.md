@@ -56,6 +56,9 @@ Ek olarak iki belge güncellendi:
 
 ## 4. Bundan sonra ne yapılacak? (sırayla)
 
+0. **Güncelleme (aynı gün, entegrasyon):** Diğer hesabın 7 commit'i ve `/canli` düzeltmesi (`3bddc8b`) dalda birleşti. Sonuç 3'ün eski
+   kodla koşulduğu anlaşıldı; nedeni ve düzeltmesi `kaggle_egitim_duzeltme.md` §14'te. Kod paketi artık **`bash kaggle/paketle.sh`** ile
+   üretilmeli; Notebook eski ya da elle kopyalanmış kodu reddeder.
 1. **Dot Kaggle'da Notebook'u yeniden koşmalı:** `kaggle/NEXORA_Kaggle_Egitim.ipynb`, 22 hücre.
    - **4A-2:** Gereken günleri listeler. Ardından yalnız o günler `Hydromancer/hyperliquid-reservoir`'dan indirilir.
    - **4A-3:** Maliyet kanıtı ölçümünü çalıştırır.
