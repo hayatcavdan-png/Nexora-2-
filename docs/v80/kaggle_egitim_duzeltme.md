@@ -144,3 +144,44 @@ Devir raporu: [DEVIR_RAPORU_2026-12-06.md](DEVIR_RAPORU_2026-12-06.md)
 **Testler (adım 4 sonrası, etkilenen dosyalar):** venv 371 geçti / 2 atlandı; sistem Python 350 geçti / 23 atlandı.
 Yeni sınıflar: BoslukSifirlama (5), BoslukOnarim (4), AileKumeleme (3), MaliyetKaniti (5).
 Gerçek veriyle yeniden koşu Dot'un Kaggle oturumunda (Notebook hücreleri 4A-2, 4A-3) yapılmalı; bu oturumda gerçek arşiv yok.
+
+## 13. Dot Kaggle sonucu 3 (`NEXORA_KAGGLE_SONUC_3.zip`) — analiz
+
+**Bütünlük:** `SHA256SUMS.txt` içindeki tüm dosyalar doğrulandı. Eski checkpoint SHA `e8c7cabc…` korundu, 11 eski model `keep` listesinde.
+0 emir, `independent_holdout=false`, `PAPER_APPROVED=false`. Koşunun 14 testi geçti (`TEST_14_KAGGLE.log`). Toplam süre 3928 sn.
+En yüksek RSS 725 MiB (BTC:SC_001).
+
+**Bu koşu dört adımı sınamıyor.** Koşulan kod sürümü `nexora-kaggle-1-dot-gap-1 | v8-havuz-ozellik-1`, yani yalnız adım 1:
+- `dot_code.tar.xz` içinde `bosluk_onarim.py` ve `maliyet_kaniti.py` yok.
+- Havuz sürümü `v8-havuz-ozellik-1`; dalda `-2` var.
+- Bu yüzden `bosluk_raporu.json` ve `maliyet_ozeti.json` yok.
+- Parça sayısı değişmedi: BTC/ETH 26, SOL 39–54.
+- 121 kart yine tek aile, Meff 51,9–55,0.
+
+Adım 2–4'ün gerçek veride etkisi **hâlâ ölçülmedi**.
+
+**Sonuç (sonuç 2 ile aynı tablo):** 25 iş → 7 REJECTED, 18 DATA_BLOCKED.
+
+| İş | n | Taban log-loss | En iyi aday | Log-loss | İsabet | Maliyet sonrası net (ort. [blok %95]) |
+|---|---|---|---|---|---|---|
+| BTC:HL_001 | 48 752 | 0,69316 | optuna_lightgbm | 0,69224 | 51,6% | −0,0112 [−0,0117, −0,0108] |
+| SOL:HL_001 | 46 666 | 0,69314 | lojistik | 0,69210 | 51,9% | −0,0256 [−0,0264, −0,0249] |
+| SOL:HL_005 | 7 170 | 0,69322 | optuna_lightgbm | 0,69190 | 52,2% | −0,0229 [−0,0265, −0,0194] |
+| BTC:SC_001 | 147 140 | 0,69316 | optuna_lightgbm | 0,69182 | 51,9% | −0,0077 [−0,0083, −0,0071] |
+| BTC:SC_003 | 45 353 | 0,69319 | optuna_lightgbm | 0,69095 | 52,8% | −0,0086 [−0,0114, −0,0065] |
+| BTC:SC_005 | 24 933 | 0,69317 | optuna_lightgbm | 0,69060 | 52,9% | −0,0112 [−0,0151, −0,0069] |
+| BTC:SC_015 | 4 818 | 0,69352 | optuna_lightgbm | 0,69097 | 53,5% | −0,0151 [−0,0282, −0,0017] |
+
+- **Yorum:** Log-loss tabanın en çok %0,4 altına iniyor; zayıf ama tutarlı bir yön bilgisi var. Bu bilgi her işte maliyetten küçük kalıyor: net güven aralığının üst sınırı bile sıfırın altında. Holm düzeltmeli p her adayda 1,0.
+- **Maliyet kanıtı (adım 4):** Varsayımı ancak yükseltebilir (p90). Bu nedenle net sonucu iyileştirmesi beklenmez.
+- **Boşluk onarımı (adım 2):** Kenarı değil, uzun barlardaki örnek sayısını etkiler.
+
+**DATA_BLOCKED nedeni:** örtüşmesiz örnek sayısı 100 eşiğinin altında.
+- 60–240 dk HL ve 60–240 dk SC işlerinin çoğunda 0 örnek var.
+- SOL:HL_030'da 52, BTC:SC_030'da 64 örnek var.
+- PREFLIGHT üst sınırları: 60 dk'da en çok 61–69 örtüşmesiz tanı örneği; 180/240 dk'da geliştirme kararı 0.
+- `independent_external_n` her işte 0.
+
+Yani bu işler onarımla bile 100'e çıkmayabilir. Asıl engel 179 günlük geliştirme penceresi ve hiç yeni dış dönem olmaması (E-11).
+
+**Karar:** Güvenlik eşikleri gevşetilmedi; hiçbir model terfi etmedi. Yeni kodla (Notebook 4A-2, 4A-3, `--reservoir --dot-contract`) yeniden koşu yapılmadıkça adım 2–4 için sonuç yazılamaz. Yeni koşu da aynı tabloyu verirse 1–15 dk işleri dürüstçe **REJECTED (maliyet sonrası kenar yok)** olarak kapatılacak.
