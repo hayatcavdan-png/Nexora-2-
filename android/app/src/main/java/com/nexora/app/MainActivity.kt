@@ -389,7 +389,7 @@ fun App() {
                     "islemler" -> uyeIslemler(v, islemFiltre) { islemFiltre = it }
                     "profil" -> uyeProfil(v, url, key) { ekran = it }
                     "btc" -> if (v.kurucu) item(key = "btc") { BtcDetayEkrani(url, key) } else item(key = "btc_yok") { BilgiKutusu("BTC motoru yalnızca kurucuya açık.") }
-                    "ihavuz" -> if (v.kurucu) indikatorHavuzu(havuzD) else item(key = "ih_uye") { BilgiKutusu(KURUCU_NOTU) }    // 8.0
+                    "ihavuz" -> if (v.kurucu) { quantumResearchPanel(); indikatorHavuzu(havuzD) } else item(key = "ih_uye") { BilgiKutusu(KURUCU_NOTU) }    // 8.0
                     "uye" -> item(key = "uye") { UyeEkrani(url, key, sp, v.kurucu) { cekYenile() } }
                     "ayarlar" -> {
                         item(key = "ayarlar") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
