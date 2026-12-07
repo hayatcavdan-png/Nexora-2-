@@ -6,10 +6,17 @@
   - Hata: adım `en_cok_deneme` kez denenir; sonra 'hata' kalır, bağımlıları çalışmaz (sessiz geçiş yok).
   - Ağ, emir, üretim veritabanı yazımı yoktur: ajan yalnız verilen adımları çalıştırır; ağır eğitim adımı eklenmez.
 """
-import graphlib, hashlib, json, sqlite3, time
+import graphlib, hashlib, inspect, json, sqlite3, time
 
 SEMA = """CREATE TABLE IF NOT EXISTS ajan_adim(is_ TEXT, adim TEXT, durum TEXT, deneme INTEGER DEFAULT 0, girdi TEXT, sonuc TEXT,
   hata TEXT, ts REAL, PRIMARY KEY(is_, adim));"""
+
+
+def kod_hash(f):
+    """Adım fonksiyonunun kaynak kodu hash'i: kod değişirse kontrol noktası geçersizleşir (eski sonuç yeniden kullanılmaz)."""
+    try: src = inspect.getsource(f)
+    except (OSError, TypeError): src = getattr(f, "__qualname__", repr(f))
+    return hashlib.sha256(src.encode()).hexdigest()[:12]
 
 
 def _hash(x):
@@ -32,7 +39,8 @@ class Ajan:
         for ad in ts.static_order():
             f, bag = adimlar[ad]
             if any(b in hata or b in atlandi for b in bag): atlandi.append(ad); continue
-            girdi = _hash({b: baglam.get(b) for b in bag} | {"_": baglam.get("_girdi")})
+            girdi = _hash({b: baglam.get(b) for b in bag} | {"_": baglam.get("_girdi"), "_kod": kod_hash(f),
+                                                              "_konfig": baglam.get("_konfig")})   # içerik + kod + konfig
             o = onceki.get(ad)
             if o and o["durum"] == "tamam" and o["girdi"] == girdi:          # kontrol noktası: tekrar çalışmaz
                 baglam[ad] = json.loads(o["sonuc"]); continue
@@ -40,7 +48,7 @@ class Ajan:
             while True:
                 deneme += 1
                 try:
-                    sonuc = f(baglam); json.dumps(sonuc)
+                    sonuc = json.loads(json.dumps(f(baglam), default=str))   # kanonik biçim: kontrol noktasından okunanla aynı
                 except Exception as e:
                     self._yaz(ad, "hata", deneme, girdi, None, f"{type(e).__name__}: {str(e)[:200]}")
                     if deneme >= en_cok_deneme: hata.append(ad); break

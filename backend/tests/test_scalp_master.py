@@ -243,7 +243,7 @@ class MasterTest(unittest.TestCase):
         radar = json.loads(self.db.execute("SELECT v FROM sm_durum WHERE k='radar'").fetchone()[0])
         self.assertEqual(radar["firsat"][0]["izin_neden"], "backtest karnesinde onay yok"); self.assertIsNone(radar["firsat"][0]["olasilik"])
 
-    @mock.patch.object(M, "V8_KAPI", False)                # 8.0.1 akışı; 8.0.2 v8 kapısı tests/test_v8_scalp.py
+    @mock.patch.object(M.Master, "_v8_izin", lambda *a: (True, None))                # 8.0.1 akışı; 8.0.2 v8 kapısı tests/test_v8_scalp.py
     def test_aktif_ancak_karne_ve_canli_teyitle(self):
         m = self.mm(onayli_karne())
         f, ac = m.karar([karar()], {"BTC": dict(ok=True)}, NOW)
@@ -268,7 +268,7 @@ class MasterTest(unittest.TestCase):
             izin, neden = m.aktif_izin("donus", 60, "BTC")
         self.assertFalse(izin); self.assertIn("canlı gölge teyidi", neden)
 
-    @mock.patch.object(M, "V8_KAPI", False)                # 8.0.1 aktif akışı (karantina/durdurma mekaniği)
+    @mock.patch.object(M.Master, "_v8_izin", lambda *a: (True, None))                # 8.0.1 aktif akışı (karantina/durdurma mekaniği)
     def test_karantina_ve_durdurma_aktifi_engeller(self):
         m = self.mm(onayli_karne())
         self.db.execute("INSERT INTO sm_ozet(hesap, strateji, tf, kazandi, kaybetti) VALUES('golge','donus',60,60,40)")
@@ -430,9 +430,11 @@ class ServisTest(unittest.TestCase):
     def tearDown(self):
         self.db.close(); shutil.rmtree(self.d, ignore_errors=True)
 
-    def servis(self, eski_db=None):
+    def servis(self, eski_db=None, arsiv=False):
+        # NEXORA 8: servis varsayılanı arsiv=True (sabit ödemeli Master yeni işlem yazmaz). Eski motorun kendi davranış testleri
+        # arşiv yeniden oynatımı için arsiv=False ile sürer; arşiv kipi test_v8_scalp_perp.py'de sınanır.
         with mock.patch.object(M, "karne_yukle", lambda yol=None: {}):
-            return T.Servis(self.db, self.ist, saat=lambda: NOW, eski_db=eski_db, bekle=lambda s: None)
+            return T.Servis(self.db, self.ist, saat=lambda: NOW, eski_db=eski_db, bekle=lambda s: None, arsiv=arsiv)
 
     @staticmethod
     def bbo(coin, ts, bid, ask, bs=1.0, as_=1.0):
@@ -502,7 +504,7 @@ class ServisTest(unittest.TestCase):
 class EkranTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(); self.yol = os.path.join(self.d, "m.db")
-        p = mock.patch.object(M, "V8_KAPI", False); p.start(); self.addCleanup(p.stop)   # ekran: 8.0.1 aktif işlem örneği
+        p = mock.patch.object(M.Master, "_v8_izin", lambda *a: (True, None)); p.start(); self.addCleanup(p.stop)   # ekran: 8.0.1 aktif işlem örneği
         db = sqlite3.connect(self.yol); m = M.Master(db, saat=lambda: NOW, karne=onayli_karne())
         db.execute("INSERT INTO sm_ozet(hesap, strateji, tf, kazandi, kaybetti) VALUES('golge','donus',60,60,40)"); db.commit()
         m.karar([karar(t=NOW - 200)], {"BTC": dict(ok=True)}, NOW - 200)

@@ -232,14 +232,14 @@ def _operasyon():
     return out
 
 
-def _komuta_onb(uye_id=None):
-    """7.0: /komuta arka plan önbelleğinden (10 sn); istek hesaplamayı beklemez."""
-    return _onbellekli(("komuta", uye_id, os.getenv("NEXORA_DB", "")), 10, lambda: _komuta(uye_id))
+def _komuta_onb(uye_id=None, bekle=8.0):
+    """7.0: /komuta arka plan önbelleğinden (10 sn). İlk değer yoksa en çok `bekle` sn beklenir."""
+    return _onbellekli(("komuta", uye_id, os.getenv("NEXORA_DB", "")), 10, lambda: _komuta(uye_id), bekle=bekle)
 
 
-def _operasyon_onb():
-    """7.0: /operasyon arka plan önbelleğinden (12 sn); istek hesaplamayı beklemez."""
-    return _onbellekli(("operasyon", os.getenv("NEXORA_DB", ""), os.getenv("HL_DB", "")), 12, _operasyon)
+def _operasyon_onb(bekle=8.0):
+    """7.0: /operasyon arka plan önbelleğinden (12 sn). İlk değer yoksa en çok `bekle` sn beklenir."""
+    return _onbellekli(("operasyon", os.getenv("NEXORA_DB", ""), os.getenv("HL_DB", "")), 12, _operasyon, bekle=bekle)
 
 
 def _onbellek_bosalt():
@@ -262,9 +262,14 @@ def _durum_kurucu():
                 takip_nabiz=paper.son_nabiz(), model_filtre=ek.get("model_filtre"), yz=ek.get("yz"))
 
 
+CANLI_BEKLE = 1.5
+
+
 def _canli(uye_id=None, cuzdansiz=None):
     """7.0 TEK HAFİF İSTEK: telefonun 15 sn'lik döngüsü yalnızca bunu ister (eskiden 7 ayrı istek). Durum, portföy, ana ekran
     özeti ve (kurucuda) operasyon özeti. Her parça ayrı korunur: biri hata verirse yalnızca o parça None döner."""
+    # 8.0.1: soğuk önbellekte 2 + 8 + 8 = 18 sn bekleniyordu > telefonun 15 sn zaman aşımı ("Canlı veri alınamadı").
+    # Parça başına en çok CANLI_BEKLE sn; yetişmeyen parça {"hazirlaniyor": true} döner, telefon önceki değeri korur.
     out = dict(ts=time.time(), hatalar={})
     def parca(ad, fn):
         try: return fn()
@@ -273,13 +278,13 @@ def _canli(uye_id=None, cuzdansiz=None):
     if uye_id is None:
         out["durum"] = parca("durum", _durum_kurucu)
         out["portfoy"] = parca("portfoy", _sembollu_portfoy)
-        out["komuta"] = parca("komuta", _komuta_onb)
-        out["operasyon"] = parca("operasyon", _operasyon_onb)
+        out["komuta"] = parca("komuta", lambda: _komuta_onb(bekle=CANLI_BEKLE))
+        out["operasyon"] = parca("operasyon", lambda: _operasyon_onb(bekle=CANLI_BEKLE))
     else:
         from nexora import hesap as _hs
         out["durum"] = dict(mod="PAPER", gercek_islem="KAPALI", acil_durdurma=paper.killed(), takip_nabiz=paper.son_nabiz(), rol="uye")
         out["portfoy"] = parca("portfoy", lambda: cuzdansiz(_hs.portfoy(uye_id)))
-        out["komuta"] = parca("komuta", lambda: _komuta_onb(uye_id))
+        out["komuta"] = parca("komuta", lambda: _komuta_onb(uye_id, bekle=CANLI_BEKLE))
     return out
 
 
@@ -315,6 +320,7 @@ def _grup_detay(kod, uye_id=None):
     if kod == "scalp":
         from nexora import scalp_ekran               # 7.3: Master sekmeleri (scalp) + 7.1 arşivi (arsiv)
         out.update(scalp_ekran.detay(g, now))
+        out["perp"] = scalp_ekran.perp(os.getenv("SCALP_PERP_DB", "nexora_scalp_perp.db"), now)   # NEXORA 8: HL perp PAPER
         arsiv = out.get("arsiv") or {}
         out["stratejiler"], out["robot"] = arsiv.get("stratejiler"), arsiv.get("robot")   # 7.2 uygulaması uyumluluğu
         from nexora import scalp_havuz               # 7.2: scalper gölge havuzu (yalnızca detayda; genel liste yavaşlamaz)

@@ -1,0 +1,263 @@
+{
+ "tur": "ANALİTİK TAHMİN (veri_kapsami.orneklem; gerçek eğitim sonucu değil)",
+ "gun": 179,
+ "satirlar": [
+  {
+   "mum_dk": 60,
+   "parca": 26,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 60,
+   "parca": 26,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 89,
+   "gel_bagimsiz": 359,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 60,
+   "parca": 10,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 57,
+   "gel_bagimsiz": 229,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 60,
+   "parca": 10,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 563,
+   "gel_bagimsiz": 2253,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 60,
+   "parca": 5,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 458,
+   "gel_bagimsiz": 1833,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 60,
+   "parca": 5,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 711,
+   "gel_bagimsiz": 2845,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 60,
+   "parca": 1,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 779,
+   "gel_bagimsiz": 3116,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 60,
+   "parca": 1,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 829,
+   "gel_bagimsiz": 3319,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 120,
+   "parca": 26,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 120,
+   "parca": 26,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 120,
+   "parca": 10,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 120,
+   "parca": 10,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 133,
+   "gel_bagimsiz": 535,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 120,
+   "parca": 5,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 28,
+   "gel_bagimsiz": 115,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 120,
+   "parca": 5,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 281,
+   "gel_bagimsiz": 1127,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 120,
+   "parca": 1,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 349,
+   "gel_bagimsiz": 1398,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 120,
+   "parca": 1,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 400,
+   "gel_bagimsiz": 1600,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 180,
+   "parca": 26,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 180,
+   "parca": 26,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 180,
+   "parca": 10,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 180,
+   "parca": 10,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 180,
+   "parca": 5,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 180,
+   "parca": 5,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 138,
+   "gel_bagimsiz": 554,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 180,
+   "parca": 1,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 206,
+   "gel_bagimsiz": 825,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 180,
+   "parca": 1,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 256,
+   "gel_bagimsiz": 1028,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 240,
+   "parca": 26,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 240,
+   "parca": 26,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 240,
+   "parca": 10,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 240,
+   "parca": 10,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 240,
+   "parca": 5,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 0,
+   "gel_bagimsiz": 0,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 240,
+   "parca": 5,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 66,
+   "gel_bagimsiz": 268,
+   "yeterli": false
+  },
+  {
+   "mum_dk": 240,
+   "parca": 1,
+   "isinma_bar": 400,
+   "dis_bagimsiz": 134,
+   "gel_bagimsiz": 539,
+   "yeterli": true
+  },
+  {
+   "mum_dk": 240,
+   "parca": 1,
+   "isinma_bar": 147,
+   "dis_bagimsiz": 185,
+   "gel_bagimsiz": 741,
+   "yeterli": true
+  }
+ ],
+ "not_": "400 = eski ortak ısınma (arama uzayı üst sınırı), 147 = yeni taban; parça = kopuk veri parçası sayısı (BTC/ETH 26)"
+}

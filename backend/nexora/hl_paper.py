@@ -25,6 +25,9 @@ PENCERE_GUN = 14
 KAYMA_PCT = 0.02            # defter fiyatı yoksa orta fiyata eklenen kayma (%)
 BAKIM_PCT = 1.0             # tasfiye eşiğinden düşülen bakım teminatı payı (%)
 BAYAT_SN = 600              # servis kesintisinden sonra eski sinyaller kopyalanmaz
+# NEW-HL-MICRO (kapanış): günlük gerçekleşen zarar sınırı — UTC gün başı varlığının bu yüzdesi kadar zarar edilince o gün YENİ
+# pozisyon açılmaz (açıklar kapatılmaz). Yalnız sıkılaştırır; 0 kapatır.
+GUNLUK_ZARAR_PCT = float(os.getenv("HLP_GUNLUK_ZARAR_PCT", "0.05"))
 
 SEMA = """
 CREATE TABLE IF NOT EXISTS hlp_poz(id INTEGER PRIMARY KEY AUTOINCREMENT, sinyal_id INTEGER UNIQUE, wallet TEXT, coin TEXT,
@@ -104,6 +107,15 @@ class HlPaper:
         if buyukluk <= olcu + 1e-9: return defter_px, "defter"
         return (max if yon_al > 0 else min)(defter_px, kayma), "defter>boyut"
 
+    def gunluk_kz(self, now):
+        g = now - now % 86400
+        return float(self.db.execute("SELECT COALESCE(SUM(pnl), 0) FROM hlp_poz WHERE durum!='acik' AND kapanis_ts>=?", (g,)).fetchone()[0])
+
+    def gunluk_limit_doldu(self, now):
+        if GUNLUK_ZARAR_PCT <= 0: return False
+        kz = self.gunluk_kz(now)
+        return kz < 0 and -kz >= GUNLUK_ZARAR_PCT * (self.varlik() - kz)
+
     def _giris(self, sg, buyukluk=0.0):
         return self._dolum(sg, sg["giris_defter"], sg["giris_px"], sg["yon"], buyukluk)[0]
 
@@ -118,6 +130,7 @@ class HlPaper:
             if hl_kadro.durum(self.db, sg["wallet"]) != "kopya":
                 continue                                   # kadroda 'kopya' değil: sessizce geç (çoğunluk)
             if durduruldu: self._atla(sg, now, "grup durduruldu (yönetici)"); continue
+            if self.gunluk_limit_doldu(now): self._atla(sg, now, f"günlük zarar sınırı (%{100 * GUNLUK_ZARAR_PCT:g})"); continue
             acik = self._acik()
             if len(acik) >= MAKS_POZ: self._atla(sg, now, f"en fazla {MAKS_POZ} pozisyon"); continue
             if any(p["coin"] == sg["coin"] for p in acik): self._atla(sg, now, "aynı coin'de açık pozisyon var"); continue

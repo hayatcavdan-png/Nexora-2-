@@ -219,3 +219,8 @@ Tam paket: `python -m pytest -q` (backend, 05.12.2026): **950 geçti** (8 alt te
 - **Yeniden başlatma:** canlı servis yeniden başlayınca haftalık göstergeler ilk Pazartesi 00:00 UTC'ye kadar değer vermez (yanlış açılış fiyatı kullanmamak için). Bu, okunan gösterge sayısını birkaç azaltır; 10 sınırını etkilemez.
 - **Canlı gölge verisi dağıtımdan sonra birikir.** Bu ortamda `api.binance.com` engelli olduğu için BTC turu yerel olarak çalıştırılamadı. Üretimdeki BTC motoru aynı uç noktayı zaten kullanıyor.
 - **Model üretimi laboratuvarda yapılır.** Canlı servis kendi kendine model üretmez; yalnızca karnedeki modeli ölçer.
+
+## NEXORA 8 Scalping perp PAPER geçişi
+
+Sabit ödemeli Scalping modeli arşive alındı; yeni motor Hyperliquid BTC/ETH/SOL perp PAPER (LONG/SHORT, maliyetli K/Z). Ayrıntı ve kalan engeller: [kapanis_matrisi.md](kapanis_matrisi.md).
+- 27 AI motoru gerçek durum tablosu: [motor27_durum.md](motor27_durum.md)

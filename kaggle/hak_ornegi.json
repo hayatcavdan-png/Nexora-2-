@@ -1,0 +1,8 @@
+{
+  "kaynak": "hl_info_api",
+  "belge": "lisans.txt",
+  "onaylayan": "<veri sahibinin adı / rolü>",
+  "tarih": "2026-12-05",
+  "amac": "egitim",
+  "_not": "belge: kullanım hakkını gösteren metin/PDF dosyası (bu JSON ile aynı klasörde). SHA-256 koşucu tarafından hesaplanır. Belge yoksa her iş DATA_BLOCKED olur."
+}

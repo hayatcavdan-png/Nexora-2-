@@ -126,3 +126,57 @@ def yeniden_baslatma_paritesi(mumlar, uret, isinma, baslangiclar):
                 fark += 1
                 if len(ornek) < 5: ornek.append(dict(i=i, surekli=tam[i], yeniden=parca[j]))
     return dict(karsilastirilan=kars, farkli=fark, oran=None if not kars else fark / kars, ornek=ornek)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# AUDIT-07 / P0-1: ÇAPALI (anchored) gösterge durumu — yeniden başlatma paritesi YAPI GEREĞİ.
+#
+# Sorun: sürekli çalışan lab ile yalnız son N mumla ısınan canlı servis, uzun hafızalı göstergelerde (EMA 200, NVI/PVI EMA 255,
+# birikimli ADL/PVT …) farklı oy üretiyordu (ölçüm: 250 mumla 70/180 farklı). Daha uzun ısınma farkı küçültür ama SIFIRLAMAZ.
+# Çözüm: göstergenin durumu, mumun kendisinden belirlenen sabit UTC çapalarında başlar. İki kaydırılmış kafes vardır:
+#   A kafesi çapası: t % (R·tf) == 0,  B kafesi çapası: t % (R·tf) == (R/2)·tf.
+# Her kafes çapada SIFIRDAN başlar; karar anındaki değer, çapadan bu yana en az W = R/2 tam mum görmüş (ve arada boşluk olmayan)
+# en ESKİ geçerli kafesten okunur. Böylece t anındaki çıktı yalnız [çapa, t] aralığındaki mumların fonksiyonudur:
+# en az R mumluk kesintisiz geçmişi olan HER süreç (lab, canlı gölge, yeniden başlayan servis) birebir aynı çıktıyı üretir.
+# Boşlukta kafes geçersizleşir ve kendi sonraki çapasına kadar beklenir (eksik mum uydurulmaz). Kafesler geçersizse çıktı None.
+CAPA_R = 960                 # canlı tarafta en çok R (+ birkaç) mum gerekir: Binance klines 1000, HL ISINMA 1000 ile uyumlu
+CAPA_W = CAPA_R // 2         # karar için çapadan sonra gereken en az tam mum (EMA 200 / NVI 255 için ≥ 480)
+
+
+class CapaliOzellik:
+    """fabrika() → .ekle(mum) metodu olan yeni artımlı gösterge nesnesi. ekle(mum, tam=True) → (çıktı | None, bilgi)."""
+
+    def __init__(self, tf, fabrika, R=CAPA_R):
+        if R < 2 or R % 2: raise ValueError("R çift ve ≥ 2 olmalı")
+        self.tf, self.fabrika, self.R, self.W = int(tf), fabrika, int(R), int(R) // 2
+        self.kafes = [dict(ofset=0, nesne=None, yas=0, capa=None), dict(ofset=(self.R // 2) * self.tf, nesne=None, yas=0, capa=None)]
+        self.son_t = None
+
+    def _capa_mi(self, t, k):
+        return t % (self.R * self.tf) == k["ofset"]
+
+    def ekle(self, mum, tam=True):
+        t = int(mum[0])
+        if t % self.tf: raise ValueError("hizasız mum")
+        if self.son_t is not None and t <= self.son_t: raise ValueError("sırasız ya da tekrarlı mum")
+        bosluk = self.son_t is not None and t != self.son_t + self.tf
+        self.son_t = t
+        cikti = {}
+        for i, k in enumerate(self.kafes):
+            if bosluk or not tam: k["nesne"] = None; k["yas"] = 0; k["capa"] = None     # boşluk / eksik mum: kafes geçersiz
+            if tam and self._capa_mi(t, k): k["nesne"] = self.fabrika(); k["yas"] = 0; k["capa"] = t
+            if k["nesne"] is not None:
+                cikti[i] = k["nesne"].ekle(mum); k["yas"] += 1
+        uygun = [i for i, k in enumerate(self.kafes) if k["nesne"] is not None and k["yas"] > self.W]
+        if not uygun: return None, dict(kafes=None, yas=max(k["yas"] for k in self.kafes))
+        i = max(uygun, key=lambda j: self.kafes[j]["yas"])                           # en eski (en uzun ısınmış) geçerli kafes
+        return cikti[i], dict(kafes=i, yas=self.kafes[i]["yas"], capa=self.kafes[i]["capa"])
+
+    def gerekli_gecmis(self):
+        """Canlı tarafın t anında birebir eşlik için isteyeceği en az kesintisiz mum sayısı."""
+        return self.R + 1
+
+
+def capali_seri(mumlar, tf, fabrika, R=CAPA_R):
+    """Kesintisiz/kesintili mum listesinin tamamı için çapalı çıktılar: [(t, çıktı | None)]."""
+    c = CapaliOzellik(tf, fabrika, R); return [(m[0], c.ekle(m)[0]) for m in mumlar]

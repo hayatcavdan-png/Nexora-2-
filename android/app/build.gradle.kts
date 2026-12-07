@@ -14,6 +14,10 @@ android {
     // 8.0.2 (ANDROID-SIGN): üretim anahtarı YALNIZ ortam değişkenlerinden (repoda parola/anahtar yok). Yoksa debug anahtarına
     // düşülür ve uygulama bunu "Debug imzası (test)" olarak açıkça gösterir (BuildConfig.IMZA); debug imzası üretim sayılmaz.
     val uretimAnahtari = System.getenv("NEXORA_KEYSTORE")?.takeIf { it.isNotBlank() && file(it).exists() }
+    // Kapanış (ANDROID-SIGN): üretim derlemesi istenirse (NEXORA_URETIM=1) anahtar yoksa derleme DURUR — debug imzasıyla
+    // "üretim" APK'sı çıkmaz. Varsayılan CI derlemesi test derlemesidir ve uygulama içinde "Debug imzası (test)" yazar.
+    if (System.getenv("NEXORA_URETIM") == "1" && uretimAnahtari == null)
+        throw GradleException("NEXORA_URETIM=1 ama NEXORA_KEYSTORE yok/okunamıyor: debug imzasıyla üretim APK'sı derlenmez")
     if (uretimAnahtari != null) signingConfigs.create("uretim") {
         storeFile = file(uretimAnahtari)
         storePassword = System.getenv("NEXORA_KEYSTORE_PASSWORD"); keyAlias = System.getenv("NEXORA_KEY_ALIAS")

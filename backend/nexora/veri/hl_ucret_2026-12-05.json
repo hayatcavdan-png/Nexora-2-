@@ -1,0 +1,16 @@
+{
+ "surum": "hl-ucret-2026-12-05",
+ "tarih": "2026-12-05",
+ "durum": "DOGRULANAMADI",
+ "kullanilan": {"taker_pct": 0.045, "maker_pct": 0.015, "kademe": "temel (en düşük hacim kademesi) — muhafazakâr standart taker"},
+ "kaynak_denemeleri": [
+  {"url": "https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees", "sonuc": "DNS çözülmedi (oturum ağ politikası)", "tarih": "2026-12-05"},
+  {"url": "https://api.hyperliquid.xyz/info (userFees)", "sonuc": "çıkış vekili HTTP 403", "tarih": "2026-12-05"}
+ ],
+ "kural": [
+  "Kademe bilinmediği için en yüksek (temel) taker oranı uygulanır; maker indirimi varsayılmaz (giriş/çıkış taker).",
+  "Değerler resmi kaynaktan bu tarihte DOĞRULANAMADI; geçmiş maliyet hesapları 'varsayımsal' etiketlidir.",
+  "Gerçekçi dolum kanıtı (l2Book kayması + gerçek ücret) olmadan PAPER onayı verilmez."
+ ],
+ "kod_sabiti": "backend/nexora/v8/scalp_urun.py TAKER_PCT=0.045, MAKER_PCT=0.015, UCRET_DOGRULANDI=False"
+}

@@ -58,3 +58,4 @@ backend/sembol_onbellek.json
 backend/yz_model_rapor.txt
 backend/gercek_ayar.json
 backend/nexora_gercek.db*
+dist/

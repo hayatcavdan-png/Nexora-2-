@@ -258,3 +258,40 @@ def _arsiv(yol, now):
     return dict(stratejiler=g.get("_stratejiler"), robot=g.get("_robot"), deger=g.get("deger"), kapanan=g.get("kapanan"),
                 basari_pct=g.get("basari_pct"), gerceklesen_kz=g.get("gerceklesen_kz"), acik=g.get("acik"),
                 not_="7.1 motoru ve Pocket Robot arşivde: yeni işlem açmaz; kayıtlar silinmedi.")
+
+
+# ---------------------------------------------------------------------------------------------- NEXORA 8: HL perp PAPER
+def perp(yol=None, now=None):
+    """v8 Scalping perp PAPER ekran verisi (SALT OKUNUR). Android 'Scalping' ekranının yeni işlem sözleşmesi bu sözlüktür:
+    LONG/SHORT, giriş/çıkış fiyatı, miktar, nominal, SL/TP/trailing, ücret/fonlama/spread/kayma, brüt/net K/Z, kanıt sınıfı."""
+    from nexora.v8 import scalp_urun as U
+    yol = yol or os.getenv("SCALP_PERP_DB", "nexora_scalp_perp.db")
+    out = dict(model="perp_paper", sabit_odeme=False, urun=U.ozet(), hesap=None, acik=[], kapanan=[], golge=None, red=[],
+               arsiv_not="Sabit ödemeli (Pocket Option benzeri) sistem ARŞİVDE: kayıtları 'arsiv' ve eski sekmelerde salt okunur.")
+    c = K._ro(yol)
+    if c is None:
+        out["neden"] = "perp PAPER veritabanı henüz yok (servis başlamadı)"; return out
+    try:
+        d = {r["k"]: json.loads(r["v"]) for r in K._q(c, "SELECT k, v FROM sp_durum")}
+        alan = ("id, hesap, profil, coin, yon, strateji, durum, karar_ts, giris_ts, giris_px, miktar, nominal, risk_usd, sl, tp, iz, azami_ts, "
+                "cikis_ts, cikis_px, cikis_neden, giris_spread_pct, giris_kayma_pct, cikis_spread_pct, cikis_kayma_pct, giris_ucret, "
+                "cikis_ucret, fonlama, fonlama_bilinmeyen, brut, net, net_r, kanit_sinifi, kanit_neden, bosluk")
+        acik = K._q(c, f"SELECT {alan} FROM sp_poz WHERE hesap='paper' AND durum IN ('bekliyor','acik') ORDER BY id")
+        kap = K._q(c, f"SELECT {alan} FROM sp_poz WHERE hesap='paper' AND durum='kapandi' ORDER BY id DESC LIMIT 60")
+        gol = K._q(c, "SELECT COUNT(*) n, COALESCE(SUM(net_r),0) r, SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) k FROM sp_poz "
+                      "WHERE hesap='golge' AND durum='kapandi'")
+        gol_acik = c.execute("SELECT COUNT(*) FROM sp_poz WHERE hesap='golge' AND durum IN ('bekliyor','acik')").fetchone()[0]
+        red = K._q(c, "SELECT ts, profil, coin, yon, strateji, neden FROM sp_karar WHERE izin=0 ORDER BY id DESC LIMIT 20")
+        gun = (now or time.time()); gun -= gun % 86400
+        gkz = c.execute("SELECT COALESCE(SUM(net),0) FROM sp_poz WHERE hesap='paper' AND durum='kapandi' AND cikis_ts>=?", (gun,)).fetchone()[0]
+    finally:
+        c.close()
+    for r in acik + kap: r["yon_ad"] = U.YON_AD.get(r["yon"])
+    nakit = d.get("nakit") or 0.0
+    out.update(hesap=dict(baslangic=d.get("baslangic"), nakit=round(nakit, 4), varlik=round(nakit + sum(r["nominal"] or 0 for r in acik), 4),
+                          gun_kz=round(gkz, 4), toplam_net=round(sum(r["net"] or 0 for r in kap), 4),
+                          arastirma=sum(1 for r in kap if r["kanit_sinifi"] == "ARASTIRMA")),
+               acik=acik, kapanan=kap, red=red,
+               golge=dict(kapanan=gol[0]["n"] if gol else 0, toplam_r=round(gol[0]["r"] or 0, 4) if gol else 0,
+                          kazanan=(gol[0]["k"] or 0) if gol else 0, acik=gol_acik))
+    return out

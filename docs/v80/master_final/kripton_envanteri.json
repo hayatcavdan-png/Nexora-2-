@@ -1,0 +1,250 @@
+{
+ "ozet": {
+  "kanal_video": 1079,
+  "kataloglanan": 774,
+  "ilgili": 628,
+  "aciklamasi_okunan": 628,
+  "gosterge_gecen": 191,
+  "indikator_ismi_satiri": 76,
+  "iddia_iceren": 137,
+  "stratejiye_donusen": 37,
+  "strateji": 24,
+  "eklenen_gosterge": 17,
+  "eklenmeyen": 30,
+  "gosterge_adi": 70,
+  "etiketler": {
+   "strateji": 400,
+   "indikatör": 357,
+   "sinyal": 233,
+   "tradingview": 109,
+   "gösterge_adi": 56,
+   "scalping": 55,
+   "bot": 38
+  },
+  "en_cok_gecen": {
+   "RSI": 48,
+   "Formasyon": 33,
+   "Supertrend": 32,
+   "MACD": 31,
+   "Heikin Ashi": 24,
+   "Stokastik RSI": 15,
+   "EMA": 13,
+   "Bollinger": 13,
+   "Hareketli Ortalama": 12,
+   "Destek/Direnç": 11,
+   "Lux / AI": 10,
+   "Fibonacci": 8,
+   "QQE": 7,
+   "Uyumsuzluk": 7,
+   "Williams %R": 6,
+   "WaveTrend": 6,
+   "ATR": 5,
+   "Ichimoku": 5,
+   "Momentum": 4,
+   "CCI": 4
+  },
+  "altyazi": "alınamadı: YouTube altyazı ve oynatıcı verisi oturum açmayı gerektiriyor; oturum açma kontrolü aşılmadı",
+  "kaynak": "Yalnızca herkese açık YouTube kanal/video sayfaları, TradingView gösterge sayfaları (HTML) ve yazarların herkese açık GitHub depoları. TradingView kod servisi oturum açmamış kullanıcıya kaynak vermiyor; aşılmadı.",
+  "cikar_catismasi": "Video açıklamalarında aracı kurum ve borsa ortaklık bağlantıları bulunuyor (çıkar çatışması).",
+  "uretim": "2026-12-05"
+ },
+ "eksik": {
+  "kataloglanmamis_video": 305,
+  "stratejiye_donusup_test_edilmeyen": 13,
+  "tespit_edilip_eklenmeyen": 53
+ },
+ "gosterge_durum": {
+  "eklendi": 17,
+  "mevcut": 15,
+  "eklenmedi": 24,
+  "elendi": 4,
+  "eşdeğer": 8,
+  "erişilmedi": 1,
+  "bulunamadı": 1
+ },
+ "eklenmeyen": [
+  {
+   "ad": "Machine Learning: Lorentzian Classification [jdehorty]",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; fakat her mumda 2000 mumluk komşu araması 19 coin × 3 vadede canlı servis için ağır. Sıradaki aday."
+  },
+  {
+   "ad": "QQE WR [racer8]",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; sayfa açıklamasında ayarlar yok, kod okunmadı. Standart QQE kullanıldı."
+  },
+  {
+   "ad": "Normalized MACD [glaz]",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; formül açıklamada yok. Standart MACD kullanıldı."
+  },
+  {
+   "ad": "MA Emperor [EmperorBTC]",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "EMA kesişimi + Heikin Ashi teyidi; periyotlar açıklamada yok."
+  },
+  {
+   "ad": "Open Close Cross Strategy R5 [JustUncleL]",
+   "kod": null,
+   "durum": "elendi",
+   "neden": "YENİDEN ÇİZER: yazarı herkese açık sayfasında 'NoRepaint' sürümü yayımlayıp geriye dönük sonucun o kadar iyi olmayacağını belirtiyor."
+  },
+  {
+   "ad": "McDonald's Pattern [TORYS]",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Herkese açık aramada bulunamadı."
+  },
+  {
+   "ad": "Envelope",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Yüzde ayarı açıklamada yok."
+  },
+  {
+   "ad": "Otomatik trend çizgisi / destek-direnç / Fibonacci / formasyon / piyasa yapısı",
+   "kod": null,
+   "durum": "elendi",
+   "neden": "Pivot tabanlı, sonradan çizilir (geleceği görür) ve öznel. Repaint denetiminde ölçüldü."
+  },
+  {
+   "ad": "Kanalın VIP / Premium / Ultra sistemleri ve robotu",
+   "kod": null,
+   "durum": "erişilmedi",
+   "neden": "Ücretli/kapalı. Satın alınmadı, erişim kısıtı aşılmadı."
+  },
+  {
+   "ad": "Absolute Strength Histogram (ASH)",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; videodaki ayarlar açıklamada yok. Sıradaki aday."
+  },
+  {
+   "ad": "Follow Line Indicator [Dreadblitz] (Angel Attack)",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; ayarlar açıklamada yok."
+  },
+  {
+   "ad": "Coral Trend [LazyBear]",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; ayarlar açıklamada yok."
+  },
+  {
+   "ad": "CM_Ultimate_MA_MTF [ChrisMoody]",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; üst zaman dilimi (request.security) kullanır, canlıda yeniden çizer."
+  },
+  {
+   "ad": "CM_Ultimate RSI MTF [ChrisMoody] (M_ULT_MTF)",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; üst zaman dilimi kullanır, canlıda yeniden çizer. Tek zaman diliminde RSI ile aynı."
+  },
+  {
+   "ad": "Magical Momentum Indicator",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; formül açıklamada yok."
+  },
+  {
+   "ad": "Pivot Point Supertrend [LonesomeTheBlue]",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; pivot tabanlı (pivot ancak N mum sonra teyit edilir). Supertrend kütüphanede var."
+  },
+  {
+   "ad": "RSI HistoAlert Strategy [HPotter]",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; RSI histogram eşiği. Ayarlar açıklamada yok."
+  },
+  {
+   "ad": "Traders Dynamic Index (TDI / TDIGM)",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; RSI + Bollinger türevi. Sıradaki aday."
+  },
+  {
+   "ad": "HARSI (Heikin Ashi RSI)",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak türevleri var; asıl sürüm belirsiz."
+  },
+  {
+   "ad": "Madrid Moving Average Ribbon",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; EMA şeridi (EMA kesişimleri kütüphanede)."
+  },
+  {
+   "ad": "Guppy Multiple Moving Average (GMMA / EMA Guppy)",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; EMA şeridi."
+  },
+  {
+   "ad": "Smoothed Heiken Ashi Candles",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; Heikin Ashi ile aynı dolum sorunu (HA fiyatı gerçek fiyat değildir)."
+  },
+  {
+   "ad": "Fibonacci Bollinger Bands",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; Bollinger türevi."
+  },
+  {
+   "ad": "Bjorgum SuperScript",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; birden çok göstergeyi birleştirir, ayarlar açıklamada yok."
+  },
+  {
+   "ad": "Kaufman Adaptive Moving Average",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; ayarlar açıklamada yok."
+  },
+  {
+   "ad": "IDEAL BB with MA",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "Açık kaynak; Bollinger + hareketli ortalama türevi."
+  },
+  {
+   "ad": "Vortex Indicator",
+   "kod": null,
+   "durum": "eklenmedi",
+   "neden": "TradingView yerleşik göstergesi; standart formül. Sıradaki aday."
+  },
+  {
+   "ad": "Williams Fractals",
+   "kod": null,
+   "durum": "elendi",
+   "neden": "Fraktal 2 mum sonra teyit edilir ama grafikte fraktal mumuna çizilir (pivot gibi geleceği görür)."
+  },
+  {
+   "ad": "Johnny's Trend Lines / Auto Trendline",
+   "kod": null,
+   "durum": "elendi",
+   "neden": "Pivot tabanlı trend çizgisi; sonradan çizilir."
+  },
+  {
+   "ad": "RSI Boom Hunter Pro, TraderXO MACD, Psignal, AAFLI, BUYSELL, Makemoney, bt x",
+   "kod": null,
+   "durum": "bulunamadı",
+   "neden": "Herkese açık TradingView aramasında bu adlarla gösterge bulunamadı (kapalı, kaldırılmış ya da adı farklı olabilir)."
+  }
+ ],
+ "altyazi": "alınamadı: YouTube altyazı ve oynatıcı verisi oturum açmayı gerektiriyor; oturum açma kontrolü aşılmadı",
+ "kayitli_video": 197,
+ "kural": "yeni YouTube araştırması başlatılmadı; 70 göstergenin otomatik eklenmesi hedeflenmedi"
+}

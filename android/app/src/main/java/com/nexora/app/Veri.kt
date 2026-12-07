@@ -169,8 +169,9 @@ class Veri {
     fun canliUygula(c: JSONObject) {
         c.optJSONObject("durum")?.let { durumOku(it) }
         c.optJSONObject("portfoy")?.let { try { portfoyOku(it) } catch (e: Exception) { } }
-        c.optJSONObject("komuta")?.let { komuta = it; komutaYok = false }
-        c.optJSONObject("operasyon")?.let { operasyon = it; operasyonTs = c.optDouble("ts", System.currentTimeMillis() / 1000.0); operasyonYok = false }
+        // 8.0.1: sunucu parçayı henüz hazırlıyorsa ("hazirlaniyor") önceki iyi değer silinmez
+        c.optJSONObject("komuta")?.takeUnless { it.optBoolean("hazirlaniyor") }?.let { komuta = it; komutaYok = false }
+        c.optJSONObject("operasyon")?.takeUnless { it.optBoolean("hazirlaniyor") }?.let { operasyon = it; operasyonTs = c.optDouble("ts", System.currentTimeMillis() / 1000.0); operasyonYok = false }
     }
 
     /** 7.0 bağlantı düzeni. seviye 0: yalnızca /canli (tek küçük istek, her 15 sn) · 1: + işlemler, değer eğrisi, takip (≈60 sn)

@@ -132,13 +132,14 @@ fun BaglantiTestiEkrani(url: String, key: String, kurucu: Boolean) {
             yaz(2, 3, if ("401" in kimlik) "Anahtar ya da oturum geçersiz: Profil › Hesabım'dan yeniden giriş yapın." else "Kimlik denetimi yapılamadı: $kimlik"); dur(2); calisiyor = false; return@launch
         }
         yaz(2, 2, "geçerli")
+        var canliHata = ""
         val canli = withContext(Dispatchers.IO) {
             try { val t = System.nanoTime(); val ham = api(url, key, "/canli", zamanAsimi = 15_000); ((System.nanoTime() - t) / 1_000_000) to ham.length }
-            catch (e: Exception) { -1L to (if ("404" in (e.message ?: "")) -404 else 0) }
+            catch (e: Exception) { canliHata = e.message ?: e.javaClass.simpleName; -1L to (if ("404" in (e.message ?: "")) -404 else 0) }
         }
         if (canli.first < 0) {
             if (canli.second == -404) yaz(3, 3, "Sunucu 7.0 öncesi sürümde: uygulama eski yöntemle çalışır (bağlantı iyileştirmeleri için sudo bash /opt/nexora/deploy/guncelle.sh)")
-            else { yaz(3, 3, "Canlı veri alınamadı (zaman aşımı olabilir)"); dur(3); calisiyor = false; return@launch }
+            else { yaz(3, 3, "Canlı veri alınamadı: ${canliHata.take(120)}"); dur(3); calisiyor = false; return@launch }
             if (a.size > 4) a[4] = a[4].copy(durum = 1); adimlar = a.toList()
         }
         else yaz(3, 2, "${canli.first} ms · ${canli.second / 1024} KB (açılmış)")

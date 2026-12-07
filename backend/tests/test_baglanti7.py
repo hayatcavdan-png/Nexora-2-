@@ -62,6 +62,19 @@ class SunucuTest(unittest.TestCase):
         self.assertNotIn("operasyon", o); self.assertEqual(o["durum"]["rol"], "uye"); self.assertEqual([m["kod"] for m in o["komuta"]["motorlar"]], ["solana"])
         self.assertEqual(self.ham("/canli")[0], 401)
 
+    def test_canli_soguk_onbellekte_telefon_zaman_asimindan_once_doner(self):
+        """8.0.1: ağır parçalar yetişmezse /canli 15 sn'lik telefon zaman aşımına takılmamalı (önceden 2 + 8 + 8 = 18 sn)."""
+        import time
+        olay = threading.Event()
+        def yavas(*a): olay.wait(30)
+        with mock.patch.object(self.server, "_komuta", yavas), mock.patch.object(self.server, "_operasyon", yavas), \
+             mock.patch.object(self.server, "_durum_agir", yavas):
+            t = time.time(); o = self.server._canli(); sure = time.time() - t
+        olay.set()
+        self.assertLess(sure, 8.0)
+        self.assertTrue(o["komuta"]["hazirlaniyor"]); self.assertTrue(o["operasyon"]["hazirlaniyor"])
+        self.assertEqual(o["durum"]["mod"], "PAPER")
+
     def test_gzip_ve_etag_304(self):
         K = {"X-API-Key": "k"}
         c, h, b = self.ham("/canli", **K, **{"Accept-Encoding": "gzip"})

@@ -92,6 +92,7 @@ fun LazyListScope.indikatorHavuzu(d: UcDurum, grup: String? = null, tumHavuz: ((
     }
     item(key = "ih_ozet") { HavuzOzeti(x, grup) }   // grup sekmesinde sayaçlar yalnız o grubun hücreleri
     x.optJSONObject("v8")?.takeIf { it.optBoolean("var") }?.let { v8 -> item(key = "ih_v8") { ProfilKarti(v8, grup) } }
+    x.optJSONObject("v8")?.optJSONObject("motor27")?.takeIf { it.optBoolean("var") }?.let { m -> item(key = "ih_m27") { Motor27Karti(m, grup) } }
     if (!x.optBoolean("karne_var")) item(key = "ih_karne_yok") {
         CamKart(vurgu = Nx.Kehribar) {
             KartBasligi(Ik.UYARI, "Laboratuvar karnesi yok", "Havuz kararı karne olmadan verilmez", Nx.Kehribar)
@@ -138,8 +139,44 @@ private fun ProfilKarti(v8: JSONObject, grup: String?) {
             }
         }
         Text("Karne formülü ${v8.str("karne_formul").ifEmpty { "—" }} · uygulama: $imza", color = imzaRenk, fontSize = 11.sp)
+        EgitimBolumu(v8, ps.map { it.str("id") }.toSet())
     }
 }
+
+/** Kapanış: eğitim / parametre / model durumu / gerçek ajan işleri / risk. Sunucu yalnız çevrimdışı Master AI çıktısını okur;
+ *  çıktı yoksa "bekliyor" gösterilir. Sentetik veya kullanılmış dış blok sonucu performans kanıtı olarak sunulmaz. */
+@Composable
+private fun EgitimBolumu(v8: JSONObject, idler: Set<String>) {
+    val e = v8.optJSONObject("egitim")
+    if (e == null || !e.optBoolean("var")) {
+        Text("Eğitim: bekliyor — ${e?.str("neden") ?: "Master AI çıktısı yok"}", color = Nx.Soluk, fontSize = 11.sp)
+    } else {
+        val pr = e.optJSONObject("profiller")
+        Column(Modifier.horizontalScroll(rememberScrollState())) {
+            for ((id, x) in idler.sorted().mapNotNull { i -> pr?.optJSONObject(i)?.let { i to it } }) {
+                val prm = x.optJSONArray("parametre").nesneler().joinToString(" · ") { p ->
+                    p.str("kod") + " " + (p.optJSONObject("p")?.let { o -> o.keys().asSequence().joinToString(",") { k -> "$k=${o.opt(k)}" } } ?: "") }
+                val dis = x.optJSONObject("dis")
+                Text("$id · ${x.str("durum")} · model ${x.str("model_hash").ifEmpty { "—" }} · aile ${x.tam("aile") ?: 0} · " +
+                     "deneme ${x.tam("deneme") ?: 0} · dış n ${dis?.tam("n") ?: 0} (kabul ${if (dis?.optBoolean("kabul_bagimli") == true) "var" else "yok"})",
+                     color = Nx.Metin, fontSize = 11.sp, maxLines = 1)
+                if (prm.isNotEmpty()) Text("   $prm", color = Nx.Soluk, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                           modifier = Modifier.width(520.dp))
+            }
+        }
+        val isler = e.optJSONArray("isler").nesneler()
+        Text("Ajan işleri (son ${isler.size}): " + isler.take(4).joinToString(" · ") { "${it.str("profil")} ${it.str("durum")}" },
+             color = Nx.Soluk, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    v8.optJSONObject("risk")?.let { r ->
+        val s = r.optJSONObject("sinir")
+        Text("Risk: işlem %${pct(s?.optDouble("islem_pct"))} · grup %${pct(s?.optDouble("grup_pct"))} · toplam %${pct(s?.optDouble("toplam_pct"))}" +
+             " · PAPER izni ${if (r.optBoolean("paper_izni")) "var" else "yok"} · ortak atomik portföy kapısı",
+             color = Nx.Kehribar, fontSize = 11.sp)
+    }
+}
+
+private fun pct(x: Double?): String = if (x == null || x.isNaN()) "—" else String.format(java.util.Locale.ROOT, "%.1f", 100 * x)
 
 @Composable
 private fun HavuzOzeti(x: JSONObject, grup: String?) {
@@ -288,6 +325,23 @@ private fun CanliGolgeKarti(c: JSONObject?, grup: String?, gruplar: List<JSONObj
                     Triple("Havuzla aynı", dilim("ayni"), Nx.Nane),
                     Triple("Havuza ters", dilim("ters"), Nx.Kirmizi),
                     Triple("Havuz nötr", dilim("notr"), Nx.Soluk)))
+                val il = hl.optJSONObject("ileri"); val ild = il?.optJSONObject("dilim")
+                if (il != null) {
+                    fun idilim(k: String): String = ild?.optJSONObject(k)?.let { "${binlikTr(it.tam("n"))} · ${yzIsaret(it.dbl("ort"), 3)}" } ?: "—"
+                    Text("Canlı (ileri) kayıtlar · hüküm yalnız bunlarla", color = Nx.Metin, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    KutuIzgara(listOf(
+                        Triple("İleri kapanan", binlikTr(il.tam("kapanan")), Nx.Metin),
+                        Triple("Aynı (ileri)", idilim("ayni"), Nx.Nane),
+                        Triple("Ters (ileri)", idilim("ters"), Nx.Kirmizi)))
+                }
+                val nn = hl.optJSONObject("notr_neden")
+                if (nn != null && nn.length() > 0) {
+                    val ad = mapOf("isinma" to "ısınma", "model_yok" to "model yok", "eksik_veri" to "eksik veri", "aile_yetersiz" to "aile yetersiz",
+                        "celiskili" to "çelişkili", "dusuk_guven" to "düşük güven", "kayitsiz_eski_satir" to "eski satır (neden kaydı yok)")
+                    val metin = nn.keys().asSequence().map { k -> "${ad[k] ?: k} ${binlikTr(nn.tam(k))}" }.joinToString(" · ")
+                    Text("Nötr nedenleri: $metin", color = Nx.Soluk, fontSize = 11.sp)
+                }
+                Text("Getiri: ${hl.str("getiri_turu").ifEmpty { "kapanan sinyal başına ortalama %" }}", color = Nx.Soluk, fontSize = 10.5.sp)
                 Text("Hüküm: ${hl.str("hukum").ifEmpty { "—" }} · Welch p ${pBicim(hl.dbl("p"))}", color = Nx.Metin, fontSize = 12.sp)
                 Text("Geriye dönük satırlar, servis ilk açıldığında son 45 günün kopya işlemleri için yalnız işlemden önce kapanmış mumlarla hesaplanır.",
                      color = Nx.Soluk, fontSize = 10.5.sp)

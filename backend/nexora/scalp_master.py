@@ -66,7 +66,9 @@ SEMA_V8 = """
 CREATE TABLE IF NOT EXISTS sm_kanit(model_hash TEXT, sozlesme TEXT, tf INTEGER, kazandi INTEGER DEFAULT 0, kaybetti INTEGER DEFAULT 0,
   berabere INTEGER DEFAULT 0, gecersiz INTEGER DEFAULT 0, ilk_ts REAL, son_ts REAL, PRIMARY KEY(model_hash, sozlesme, tf));
 """
-V8_KAPI = os.getenv("SCALP_V8_KAPI", "1") != "0"       # aktif izin için v8 kanıtı (model hash + sözleşme + manuel onay)
+# Kapanış: SCALP_V8_KAPI=0 artık v8 korumasını ATLATMAZ (eski geçiş yolu kapatıldı). Değişken yalnız uyarı için okunur.
+V8_KAPI = True
+V8_KAPI_ORTAM = os.getenv("SCALP_V8_KAPI", "1")      # "0" verilse de kapı açık kalır; durum ekranında uyarı olarak gösterilir
 
 
 def basabas(tf):
@@ -193,13 +195,23 @@ class CevrimiciModel:
 
 # ---------------------------------------------------------------- hesap ve işlemler
 class Master:
-    def __init__(self, db, saat=time.time, karne=None, havuz_karne=None):
+    def __init__(self, db, saat=time.time, karne=None, havuz_karne=None, portfoy=None, arsiv=False):
         self.db, self.saat = db, saat
+        # NEXORA 8 perp geçişi: arsiv=True → sabit ödemeli sistem ARŞİV kipinde. Yeni işlem (aktif / gölge) YAZILMAZ; açık kalan
+        # işlemler mevcut kesin vade kuralıyla sonuçlanır; geçmiş kayıt ve muhasebe değiştirilmez / silinmez.
+        self.arsiv = bool(arsiv)
+        # AUDIT-09: v8 ortak atomik portföy kapısı (HL / BTC / Scalping tek kapı). Verilmezse V8_PORTFOY_DB ortamından açılır;
+        # ikisi de yoksa None (eski 7.x davranışı; v8 aktif izni zaten manuel onay + kanıt ister).
+        if portfoy is None and os.getenv("V8_PORTFOY_DB"):
+            from nexora.v8.portfoy import PortfoyKapisi
+            portfoy = PortfoyKapisi(os.getenv("V8_PORTFOY_DB"), deger=float(os.getenv("V8_PORTFOY_DEGER", BASLANGIC)), saat=saat)
+        self.portfoy = portfoy
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SEMA); self.db.executescript(SEMA_V8)
         if "model_hash" not in {r[1] for r in self.db.execute("PRAGMA table_info(sm_islem)")}:
             self.db.execute("ALTER TABLE sm_islem ADD COLUMN model_hash TEXT")
             self.db.execute("ALTER TABLE sm_islem ADD COLUMN sozlesme TEXT")
+        if self.arsiv: self._yaz("arsiv", json.dumps(dict(ts=saat(), neden="sabit ödemeli model arşivde; v8 Scalping = HL perp PAPER")))
         if self._al("nakit") is None:
             self._yaz("nakit", BASLANGIC); self._yaz("baslangic_ts", saat())
         self.karne = karne if karne is not None else karne_yukle()
@@ -285,13 +297,12 @@ class Master:
         k, n = self.golge_istat(strateji, tf)
         if n < max(1, CANLI_TEYIT_N): return False, f"canlı gölge teyidi bekleniyor ({n}/{CANLI_TEYIT_N})"
         if k / n < basabas(tf): return False, "canlı gölgede başa başın altında"
-        if V8_KAPI: return self._v8_izin(strateji, tf, h)
-        return True, None
+        return self._v8_izin(strateji, tf, h)                       # bypass yok (SCALP_V8_KAPI=0 dahil)
 
     def _kimlik(self, strateji, tf):
         """Gölge işlem satırının model kimliği: (model_hash, gölge sözleşme hash'i) — yalnız İndikatör Havuzu modeli için."""
         if strateji != HAVUZ or tf not in self.havuz: return None, None
-        return self.havuz[tf].hash, SOZ.GOLGE_SOZLESMESI["scalping"].hash()
+        return self.havuz[tf].hash, SOZ.sc_golge(ODEME[tf]).hash()   # P1-VERSION: gerçek ödeme oranı gölge kimliğine bağlı
 
     def v8_kanit(self, model_hash, sozlesme, tf):
         r = self.db.execute("SELECT kazandi, kaybetti FROM sm_kanit WHERE model_hash=? AND sozlesme=? AND tf=?",
@@ -305,7 +316,7 @@ class Master:
         if not mh: return False, "8.0.1 karne hücresi: model hash / ürün sözleşmesi yok → v8 kanıtı değil (manuel v8 onayı gerekir)"
         if strateji != HAVUZ or tf not in self.havuz: return False, "v8 kanıt kaydı yalnız İndikatör Havuzu modeli için tutulur"
         if self.havuz[tf].hash != mh: return False, "karnedeki model hash'i ile yüklü model farklı"
-        golge = SOZ.GOLGE_SOZLESMESI["scalping"]
+        golge = SOZ.sc_golge(ODEME[tf])                              # etkin ödeme oranıyla hash (oran değişirse kanıt sıfırdan)
         if (h.get("model") or {}).get("sozlesme") != golge.hash():
             return False, f"lab ve gölge ürün sözleşmesi farklı ({SOZ.LAB_SOZLESMESI['scalping'].kod} ≠ {golge.kod}): gölge teyit sayılmaz"
         k, n = self.v8_kanit(mh, golge.hash(), tf)
@@ -320,6 +331,8 @@ class Master:
         Gölgeye her sinyal yazılır; aktif hesapta en yüksek beklentili onaylı fırsat(lar) Risk Koruyucu'dan geçerse açılır.
         Dönüş: (fırsat listesi, açılan aktif işlem id'leri)."""
         now = now or self.saat()
+        if self.arsiv:                                   # sabit ödemeli model arşivde: karar yok, işlem yok
+            return [], []
         firsat = []
         for k in kararlar:
             v = veri.get(k.coin) or {}
@@ -354,7 +367,21 @@ class Master:
                 ok, tutar, neden = self.risk.kontrol(f["coin"], f["yon"], d, now)
                 if not ok:
                     f["risk_neden"] = neden; continue
-                acilan.append(self._islem_yaz("aktif", f, tutar, now))
+                pf_anahtar = None
+                if self.portfoy is not None:                          # ortak kapı: atomik rezervasyon (yarış / mükerrer / günlük limit)
+                    pf_anahtar = f"sc:{f['coin']}:{f['tf']}:{f['strateji']}:{now}"
+                    izin, pneden = self.portfoy.rezerve(pf_anahtar, "scalping", f["coin"], f["yon"], tutar,
+                                                        param_hash=self._kimlik(f["strateji"], f["tf"])[0])
+                    if not izin:
+                        f["risk_neden"] = f"portföy kapısı: {pneden}"; continue
+                try:
+                    iid = self._islem_yaz("aktif", f, tutar, now)
+                except Exception:
+                    if pf_anahtar: self.portfoy.geri_al(pf_anahtar, "işlem yazılamadı")
+                    raise
+                if pf_anahtar:
+                    self.portfoy.onayla(pf_anahtar); self._yaz(f"pf:{iid}", pf_anahtar)
+                acilan.append(iid)
                 self._yaz("nakit", self._al("nakit") - tutar)
         self._radar_yaz(firsat, now)
         self.db.commit()
@@ -437,13 +464,19 @@ class Master:
         else: d, kz, iade = "kaybetti", -tutar, 0.0
         self.db.execute("UPDATE sm_islem SET durum=?, cikis_ts=?, cikis_px=?, kz=? WHERE id=?", (d, son[0], px, kz, r["id"]))
         r["durum"] = d; self._ozet(r, d, kz)
-        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + iade)
+        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + iade); self._pf_kapat(r["id"], kz)
         return 1
+
+    def _pf_kapat(self, iid, kz):
+        """Ortak portföy kapısında pozisyonu kapat (günlük zarar sayacı ve açık risk güncellenir)."""
+        if self.portfoy is None: return
+        a = self._al(f"pf:{iid}")
+        if a: self.portfoy.kapat(a, kz)
 
     def _gecersiz(self, r, neden, now):
         self.db.execute("UPDATE sm_islem SET durum='gecersiz', cikis_ts=?, kz=0, sonuc_neden=? WHERE id=?", (now, neden, r["id"]))
         r["durum"] = "gecersiz"; self._ozet(r, "gecersiz", 0.0)
-        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + r["tutar"])
+        if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + r["tutar"]); self._pf_kapat(r["id"], 0.0)
         return 1
 
     def _ozet(self, r, durum, kz):
@@ -575,6 +608,34 @@ class Master:
         self._yaz("nabiz", now or self.saat())
         if ek is not None: self._yaz("saglik", json.dumps(ek, separators=(",", ":")))
         self.db.commit()
+
+
+def arsivle(kaynak_db, hedef_klasor, now=None):
+    """Sabit ödemeli sistemin veritabanının SALT OKUNUR anlık kopyası (SQLite yedekleme API'si) + SHA-256 manifest. Kaynak
+    veritabanına yazılmaz; hedef dosya varsa üstüne yazılmaz. Dönüş: manifest dict."""
+    import hashlib
+    now = now or time.time()
+    os.makedirs(hedef_klasor, exist_ok=True)
+    ad = f"scalp_sabit_odeme_arsiv_{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(now))}.db"
+    yol = os.path.join(hedef_klasor, ad)
+    if os.path.exists(yol): raise FileExistsError(yol)
+    src = sqlite3.connect(f"file:{kaynak_db}?mode=ro", uri=True)
+    dst = sqlite3.connect(yol)
+    try:
+        src.backup(dst)
+        say = {t: dst.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for (t,) in
+               dst.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")}
+        kz = dst.execute("SELECT hesap, COUNT(*), COALESCE(SUM(kz),0) FROM sm_islem WHERE durum IN ('kazandi','kaybetti','berabere') "
+                         "GROUP BY hesap").fetchall() if "sm_islem" in say else []
+    finally:
+        dst.close(); src.close()
+    os.chmod(yol, 0o444)
+    with open(yol, "rb") as f: sha = hashlib.sha256(f.read()).hexdigest()
+    man = dict(tur="scalping sabit ödemeli (Pocket Option benzeri) sistem arşivi", kaynak=os.path.abspath(kaynak_db), dosya=ad,
+               sha256=sha, ts=now, tablo_satir=say, muhasebe={h: dict(islem=n, kz=round(t, 6)) for h, n, t in kz},
+               not_="salt okunur; geçmiş muhasebe değiştirilmedi; yeni v8 Scalping motoru HL perp PAPER (nexora.v8.scalp_paper)")
+    with open(yol + ".manifest.json", "w", encoding="utf-8") as f: json.dump(man, f, ensure_ascii=False, indent=1)
+    return man
 
 
 def durdur_yaz(durdur, yol=None, now=None):

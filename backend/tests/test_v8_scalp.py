@@ -51,6 +51,10 @@ class V8Kapi(unittest.TestCase):
         from tests.test_scalp_master import onayli_karne
         self.karne_dict, self.onayli_karne = karne_dict, onayli_karne
         self.db = sqlite3.connect(":memory:")
+        from unittest import mock
+        from nexora import gosterge_havuzu as GH
+        p = mock.patch.object(GH, "EN_AZ_AILE", 1)        # sözleşme/kanıt mantığını sınamak için; 10 aile kapısı ayrı testte
+        p.start(); self.addCleanup(p.stop)
 
     def test_eski_karne_hucresi_v8_kaniti_degil(self):
         m = M.Master(self.db, saat=lambda: NOW, karne=self.onayli_karne())
@@ -75,7 +79,7 @@ class V8Kapi(unittest.TestCase):
 
     def test_kanit_model_hashe_bagli_ve_manuel_onay_ister(self):
         from nexora.v8 import sozlesme as SOZ
-        g = SOZ.GOLGE_SOZLESMESI["scalping"].hash()
+        g = SOZ.sc_golge(M.ODEME[60]).hash()
         m, mh = self._havuz(g)
         izin, neden = m.aktif_izin("havuz", 60, "BTC")
         self.assertFalse(izin); self.assertIn("v8 gölge kanıtı bekleniyor (0/", neden)       # 600/400 eski sayaç aktarılmaz
@@ -86,10 +90,32 @@ class V8Kapi(unittest.TestCase):
         m._yaz(f"v8_onay:{mh}", 1)
         self.assertEqual(m.aktif_izin("havuz", 60, "BTC"), (True, None))
 
+    def test_ortam_degiskeni_v8_kapisini_atlatamaz(self):
+        """Eski SCALP_V8_KAPI=0 yolu: bayrak kapalı olsa bile aktif izin v8 kapısından geçer (modül yeniden yüklenmez)."""
+        from nexora.v8 import sozlesme as SOZ
+        from unittest import mock
+        with mock.patch.object(M, "V8_KAPI", False), mock.patch.object(M, "V8_KAPI_ORTAM", "0"):
+            m, mh = self._havuz(SOZ.sc_golge(M.ODEME[60]).hash())
+            self.assertFalse(m.aktif_izin("havuz", 60, "BTC")[0])
+
+    def test_odeme_orani_degisirse_kanit_kimligi_degisir(self):
+        from nexora.v8 import sozlesme as SOZ
+        self.assertNotEqual(SOZ.sc_golge(0.85).hash(), SOZ.sc_golge(0.80).hash())
+        m, mh = self._havuz(SOZ.sc_golge(0.80).hash())                                   # model başka ödemeyle kaydedilmiş
+        self.assertIn("sözleşmesi farklı", m.aktif_izin("havuz", 60, "BTC")[1])
+
+    def test_on_aile_yoksa_model_yuklenmez(self):
+        from nexora import gosterge_havuzu as GH
+        from nexora.v8 import sozlesme as SOZ
+        from unittest import mock
+        with mock.patch.object(GH, "EN_AZ_AILE", 10):
+            m, _ = self._havuz(SOZ.sc_golge(M.ODEME[60]).hash())
+            self.assertEqual(m.havuz, {}); self.assertFalse(m.aktif_izin("havuz", 60, "BTC")[0])
+
     def test_golge_islem_model_hash_ile_kanit_biriktirir(self):
         from nexora.v8 import sozlesme as SOZ
         from nexora.scalp_strateji import Sinyal
-        m, mh = self._havuz(SOZ.GOLGE_SOZLESMESI["scalping"].hash())
+        m, mh = self._havuz(SOZ.sc_golge(M.ODEME[60]).hash())
         k = karar(coin="BTC", oylar={"havuz": Sinyal(1, 1.0, "havuz", ["rsi"])})
         m.karar([k], {"BTC": dict(ok=True)}, NOW)
         m.fiyat("BTC", NOW + 0.5, 100.0); m.fiyat("BTC", NOW + 45, 101.0); m.fiyat("BTC", NOW + 61, 101.0)

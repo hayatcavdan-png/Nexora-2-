@@ -1,4 +1,6 @@
-"""Scalping servisi (nexora-scalp) — 7.3 Scalping AI Master Robot. TAMAMEN PAPER: gerçek emir yok, borsa anahtarı yok, gerçek para yok.
+"""Scalping servisi (nexora-scalp) — NEXORA 8 Scalping: Hyperliquid perp PAPER (BTC/ETH/SOL, LONG/SHORT, kaldıraçsız, maliyetli K/Z;
+nexora.v8.scalp_paper). 7.3 sabit ödemeli Master ARŞİVDE (arsiv=True: yeni işlem yok; geçmiş kayıt/muhasebe korunur).
+TAMAMEN PAPER: gerçek emir yok, borsa anahtarı yok, gerçek para yok.
   python3 scalp_takip.py          # servis
   python3 scalp_takip.py rapor    # karne özeti, canlı aktif/gölge durum ve 7.1 arşivi
 
@@ -19,6 +21,7 @@ from nexora.scalp_motor import CoinMotor
 from nexora.scalp_mum import DakikaMum
 from nexora.scalp_strateji import TF_SN
 from nexora.ws_client import WSClient, WSClosed
+from nexora.v8 import scalp_lab_perp as SLP, scalp_paper as SP, scalp_urun as SU
 
 WS = "wss://api.hyperliquid.xyz/ws"
 ADAYLAR = ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "SUI", "TON", "TRX", "DOT", "LTC", "BCH", "APT", "NEAR", "ARB",
@@ -64,16 +67,37 @@ def _mum_rest(ist, coin, bas, son):
     return out
 
 
+L2_TAZE_SN = 2.0
+
+
+def l2_coz(d):
+    """HL l2Book verisi → (alışlar, satışlar, ts) [(px, sz)] en iyiden kötüye. Bozuk / çapraz / boş defter → None."""
+    try:
+        lv = d.get("levels") or []
+        al = [(float(x["px"]), float(x["sz"])) for x in lv[0]]; sat = [(float(x["px"]), float(x["sz"])) for x in lv[1]]
+        ts = float(d["time"]) / 1000
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+    if not al or not sat or al[0][0] >= sat[0][0]: return None
+    if any(p <= 0 or q <= 0 or not math.isfinite(p) or not math.isfinite(q) for p, q in al + sat): return None
+    if any(al[i][0] < al[i + 1][0] for i in range(len(al) - 1)) or any(sat[i][0] > sat[i + 1][0] for i in range(len(sat) - 1)): return None
+    return al, sat, ts
+
+
 class Coin:
     def __init__(self, ad, modeller, kombolar=None, havuz=None):
         self.ad = ad; self.motor = CoinMotor(ad, modeller, kombolar, havuz); self.dmum = None; self.hazir = False; self.tampon = []
         self.dolgu_ts = None; self.son_bbo = None; self.son_mid = None; self.obi = None; self.getiri = deque(maxlen=240)
+        self.defter = None; self.defter_ts = None           # canlı L2 (HL l2Book): perp dolumunda kayma VWAP ile ÖLÇÜLÜR
 
 
 class Servis:
-    def __init__(self, db, ist, saat=time.time, eski_db=None, bekle=time.sleep):
+    def __init__(self, db, ist, saat=time.time, eski_db=None, bekle=time.sleep, arsiv=True, perp_db=None):
         self.db, self.ist, self.saat, self.bekle = db, ist, saat, bekle
-        self.m = M.Master(db, saat=saat)
+        # NEXORA 8: sabit ödemeli Master ARŞİVDE (yeni işlem yok; açıklar kesin vadeyle kapanır). Yeni motor: HL perp PAPER (perp_db).
+        self.m = M.Master(db, saat=saat, arsiv=arsiv)
+        self.perp = SP.PaperMotor(perp_db, saat=saat) if perp_db is not None else None
+        self.uzman = SP.Uzmanlar(self.perp.karne) if self.perp is not None else None
         modeller = {tf: self.m.model(tf) for tf in TF_SN if self.m.model(tf)}
         self.coin = {c: Coin(c, modeller, self.m.kombolar, self.m.havuz) for c in ADAYLAR}
         self.uygun = []; self.likidite = {}
@@ -141,6 +165,8 @@ class Servis:
         for c in self.uygun:
             ws.send_text(json.dumps({"method": "subscribe", "subscription": {"type": "trades", "coin": c}}))
             ws.send_text(json.dumps({"method": "subscribe", "subscription": {"type": "bbo", "coin": c}}))
+            if c in SU.COINLER:                                 # yalnız perp PAPER coinleri (BTC/ETH/SOL): canlı L2 defter
+                ws.send_text(json.dumps({"method": "subscribe", "subscription": {"type": "l2Book", "coin": c}}))
 
     def dolgu(self, now):
         """Zamanı gelen coinler için boşluk doldurma (ISTEK_ARA_SN aralıkla en çok bir REST isteği)."""
@@ -172,6 +198,12 @@ class Servis:
                 if c is None or c.dmum is None: continue
                 for mum in c.dmum.islem(t["time"] / 1000, float(t["px"]), float(t["sz"]), t.get("side") == "B"):
                     self._mum(c, mum, alinma)
+        elif ch == "l2Book":
+            d = m.get("data") or {}
+            c = self.coin.get(d.get("coin"))
+            df = l2_coz(d)
+            if c is not None and df is not None and (c.defter_ts is None or df[2] >= c.defter_ts):
+                c.defter, c.defter_ts = (df[0], df[1]), df[2]
         elif ch == "bbo":
             d = m.get("data") or {}
             c = self.coin.get(d.get("coin"))
@@ -189,6 +221,10 @@ class Servis:
             c.obi = (bs - as_) / (bs + as_) if bs + as_ > 0 else None
             self.gecikme.append(alinma - ts)
             self.m.fiyat(c.ad, ts, mid)
+            if getattr(self, "perp", None) is not None and c.ad in SU.COINLER:
+                df = c.defter if c.defter_ts is not None and abs(ts - c.defter_ts) <= L2_TAZE_SN else None   # bayat defter kullanılmaz
+                try: self.perp.kotasyon(c.ad, ts, bp, ap, alinma, defter=df)
+                except Exception as e: print(f"perp kotasyon hatası: {type(e).__name__}: {str(e)[:120]}", flush=True)
 
     def _mum(self, c, mum, now):
         self._mum_kaydet(c.ad, [mum])
@@ -199,6 +235,26 @@ class Servis:
         c.getiri.append(mum[4] / mum[1] - 1 if mum[1] else 0.0)
         for k in c.motor.mum(mum, obi=c.obi):
             self.bekleyen.setdefault(k.t, []).append(k)
+        if getattr(self, "perp", None) is not None and c.ad in SU.COINLER:
+            self._perp_mum(c, mum, now)
+
+    def _perp_mum(self, c, mum, now):
+        """v8 perp uzmanları: profil barı kapanınca trailing güncellenir; adaylar AI seçici + kanıt + risk + portföy kapısından geçer.
+        Karar anından BAYAT_KARAR_SN sonra işlenen mumla işlem açılmaz; veri sağlığı (likidite, saat, bayat fiyat) motorda da denetlenir."""
+        try:
+            adaylar, atrs, kapanan = self.uzman.mum(c.ad, mum)
+            for pid, t, kapanis in kapanan: self.perp.bar(c.ad, pid, t, kapanis)
+            if not adaylar: return
+            v = self.veri(now).get(c.ad) or {}
+            T = mum[0] + 60
+            if not v.get("ok") or now - T > BAYAT_KARAR_SN:
+                for a in adaylar: self.perp.db.execute("INSERT INTO sp_karar(ts, profil, coin, yon, strateji, izin, neden) VALUES(?,?,?,?,?,?,?)",
+                                                         (now, a["profil"], a["coin"], a["yon"], a["strateji"], 0, f"veri: {v.get('neden') or 'geç karar'}"))
+                self.perp.db.commit(); return
+            r = self.perp.karar(adaylar, now, atrs, korelasyon=self.korelasyon)
+            if r["acilan"]: print(f"perp PAPER pozisyon: {len(r['acilan'])} · gölge {len(r['golge'])}", flush=True)
+        except Exception as e:
+            print(f"perp karar hatası: {type(e).__name__}: {str(e)[:120]}", flush=True)
 
     # ------------------------------------------------------------ sağlık
     def saat_ok(self):
@@ -245,6 +301,7 @@ class Servis:
             except Exception as e:
                 print(f"karar hatası: {type(e).__name__}: {str(e)[:120]}", flush=True)
         self.m.kontrol(now, self.saglikli(now))
+        if getattr(self, "perp", None) is not None: self.perp.zaman(now)
         self._arsiv(now)
         self.dolgu(now)
         if now - self._son["gosterge"] >= 60: self._gosterge_yaz(now); self._son["gosterge"] = now
@@ -258,6 +315,15 @@ class Servis:
         if now - self._son["saatlik"] >= SAATLIK_SN:
             degisen = self.m.saatlik(now); self._son["saatlik"] = now
             if degisen: print(f"saatlik değerlendirme: {degisen}", flush=True)
+            if getattr(self, "perp", None) is not None: self._perp_fonlama(now)
+
+    def _perp_fonlama(self, now):
+        """HL fundingHistory (son 6 saat) → perp motoru. Alınamazsa oran bilinmiyor kalır (sıfır kabul edilmez, varsayım düşülür)."""
+        for coin in SU.COINLER:
+            try:
+                for h, o in SLP.hl_fonlama(self.ist, coin, now - 6 * 3600, now).items(): self.perp.fonlama_orani(coin, h, o)
+            except Exception as e:
+                print(f"fonlama alınamadı ({coin}): {type(e).__name__}", flush=True)
 
     def _gosterge_yaz(self, now):
         out = {}
@@ -292,9 +358,11 @@ def main(argv):
     db.execute("PRAGMA journal_mode=WAL"); db.execute("PRAGMA synchronous=NORMAL")
     eski_db = sqlite3.connect(scalp.DB, timeout=30) if os.path.exists(scalp.DB) else None
     ist = hl.Istemci(zaman_asimi=15)
-    s = Servis(db, ist, eski_db=eski_db)
-    print(f"Scalping Master Robot başladı (7.3 · PAPER; vade 60/180/300 sn; ödeme %{100 * M.ODEME[60]:.0f}; "
-          f"onaylı hücre {len(s.m.onayli)}; gerçek işlem yok)", flush=True)
+    perp_db = sqlite3.connect(SP.DB, timeout=30, check_same_thread=False)
+    perp_db.execute("PRAGMA journal_mode=WAL")
+    s = Servis(db, ist, eski_db=eski_db, arsiv=True, perp_db=perp_db)
+    print(f"Scalping v8 başladı (HL perp PAPER · BTC/ETH/SOL · LONG/SHORT · kaldıraçsız; sabit ödemeli Master ARŞİVDE; "
+          f"perp karne hücresi {sum(len(v) for v in ((s.perp.karne or {}).get('hucreler') or {}).values())}; gerçek işlem yok)", flush=True)
     bekle = 5
     while True:
         try:
