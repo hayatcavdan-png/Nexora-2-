@@ -19,8 +19,10 @@ internal fun LazyListScope.genesisLivePanel(d:UcDurum) {
 
 @Composable
 private fun GenesisLive(d:UcDurum) {
-    var opened by remember { mutableStateOf(true) }
+    val opened=d.acik                      // G12: panel durumu yükleyicide; kapalıyken ağ isteği yapılmaz
     val j=d.veri
+    var simdi by remember { mutableStateOf(System.currentTimeMillis()/1000.0) }
+    LaunchedEffect(opened) { while(opened) { simdi=System.currentTimeMillis()/1000.0; kotlinx.coroutines.delay(5_000) } }
 
     Card(Modifier.fillMaxWidth().padding(8.dp)) {
         Column(
@@ -33,7 +35,7 @@ private fun GenesisLive(d:UcDurum) {
                 color=MaterialTheme.colorScheme.tertiary)
 
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick={opened=!opened}) {
+                OutlinedButton(onClick={d.acik=!d.acik}) {
                     Text(if(opened) "Paneli kapat" else "Paneli aç")
                 }
                 OutlinedButton(onClick={d.yenile()}) {
@@ -89,6 +91,7 @@ private fun GenesisLive(d:UcDurum) {
 
                     val ages=j.optJSONObject("ages")
                     Text("Sunucuda veri yaşı: ${gf(ages?.optDouble("research") ?: Double.NaN)} sn")
+                    Text("Telefonda son yenileme: ${d.ts?.let { gf(simdi-it) } ?: "—"} sn önce")
 
                     HorizontalDivider()
                     Text("CANLI UZMAN PROFİLLERİ",

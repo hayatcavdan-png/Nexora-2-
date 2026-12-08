@@ -262,7 +262,7 @@ fun App() {
     val hlAdayD = rememberUc(url, key, "/hl/aday", 60_000, v.bagli && v.kurucu && ekran == "grup_hl" && grupSekme == "aday")      // 6.0.1
     // 8.0 İndikatör Havuzu: tam ekran ya da Scalping / BTC / Hyperliquid grup sekmesi açıkken (yalnız kurucu)
     val genesisD = rememberUc(url, key, "/genesis", 60_000,
-        v.bagli && v.kurucu && ekran == "ihavuz")
+        v.bagli && v.kurucu && ekran == "ihavuz", maksKarakter = 1_000_000)     // G12: yanıt boyutu sınırı
     val havuzD = rememberUc(url, key, "/havuz", 60_000, v.bagli && v.kurucu &&
                             (ekran == "ihavuz" || (ekran in setOf("grup_scalp", "grup_btc", "grup_hl") && grupSekme == "ihavuz")))
     var hlKomut by remember { mutableStateOf<HlKomut?>(null) }

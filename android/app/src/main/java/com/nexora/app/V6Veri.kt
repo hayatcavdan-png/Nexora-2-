@@ -19,6 +19,8 @@ class UcDurum(baslangic: JSONObject? = null, ts: Double? = null) {
     var hata by mutableStateOf<String?>(null)
     var hazirlaniyor by mutableStateOf(false)
     var tetik by mutableIntStateOf(0)
+    /** G12: panel kapalıyken (acik=false) yükleyici ağ isteği yapmaz; açılınca hemen yeniden ister. Varsayılan açık (eski davranış). */
+    var acik by mutableStateOf(true)
     fun yenile() { tetik++ }
 }
 
@@ -35,14 +37,19 @@ fun kisaHata(e: Exception): String {
 }
 
 @Composable
-fun rememberUc(url: String, key: String, yol: String, periyotMs: Long = 20_000, etkin: Boolean = true): UcDurum {
+fun rememberUc(url: String, key: String, yol: String, periyotMs: Long = 20_000, etkin: Boolean = true,
+               maksKarakter: Int = 0): UcDurum {
     val d = remember(url, key, yol) { UcDurum() }
-    LaunchedEffect(url, key, yol, etkin, d.tetik) {
-        if (!etkin) return@LaunchedEffect
+    LaunchedEffect(url, key, yol, etkin, d.tetik, d.acik) {
+        if (!etkin || !d.acik) return@LaunchedEffect          // G12: kapalı panel / ekran değişimi → coroutine iptal, istek yok
         var bekle = periyotMs
         while (true) {
             try {
-                val j = withContext(Dispatchers.IO) { JSONObject(api(url, key, yol, zamanAsimi = 20_000)) }
+                val j = withContext(Dispatchers.IO) {
+                    val ham = api(url, key, yol, zamanAsimi = 20_000)
+                    if (maksKarakter > 0 && ham.length > maksKarakter) throw IllegalStateException("yanıt çok büyük (${ham.length} > $maksKarakter)")
+                    JSONObject(ham)
+                }
                 if (j.optBoolean("hazirlaniyor")) { d.hazirlaniyor = true; bekle = 5_000 }
                 else { d.veri = j; d.ts = System.currentTimeMillis() / 1000.0; d.hata = null; d.hazirlaniyor = false; bekle = periyotMs }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
