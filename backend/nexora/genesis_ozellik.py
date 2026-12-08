@@ -140,14 +140,16 @@ def veri_sha(b):
 
 # ----------------------------------------------------------------------------------------------------- önbellek + profil
 class OzellikOnbellegi:
-    """LRU. Anahtar: (coin, tf, son_bar_t, veri_sha, model_sha, FORMUL_SURUMU). Değişmeyen kapalı mum için yeniden hesap yok."""
+    """LRU. Anahtar: (coin, tf, son_bar_t, bar sayısı, içerik parmak izi, model_sha, FORMUL_SURUMU). Değişmeyen kapalı mum için
+    yeniden hesap yok. Parmak izi süreç içi hash(tuple(bar)) (C hızında); denetim için SHA-256 (veri_sha) yalnız çıktıda üretilir —
+    SHA-256'yı anahtar yapmak 1200 barda yeniden hesaptan YAVAŞTI (ölçüm: kanit/genesis_olcum.json)."""
 
     def __init__(self, kapasite=64):
         self.k = kapasite; self.d = OrderedDict(); self.say = dict(isabet=0, hesap=0, gecersiz_kilinan=0)
         self.son_anahtar = {}
 
     def al(self, coin, tf, b, model_sha):
-        anahtar = (coin, tf, b[-1][0], veri_sha(b), model_sha, FORMUL_SURUMU)
+        anahtar = (coin, tf, b[-1][0], len(b), hash(tuple(b)), model_sha, FORMUL_SURUMU)
         onceki = self.son_anahtar.get((coin, tf))
         if onceki is not None and onceki[2] == anahtar[2] and onceki != anahtar: self.say["gecersiz_kilinan"] += 1   # aynı bar, veri revize
         self.son_anahtar[(coin, tf)] = anahtar
