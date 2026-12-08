@@ -19,5 +19,13 @@ jobs:
           fonttools varLib.instancer /tmp/orbitron_var.ttf wght=700 -o android/app/src/main/res/font/orbitron_bold.ttf
           ls -la android/app/src/main/res/font
       - run: gradle -p android assembleRelease --no-daemon
+      - run: sha256sum android/app/build/outputs/apk/release/app-release.apk | tee apk.sha256
       - uses: actions/upload-artifact@v4
-        with: { name: nexora-apk, path: android/app/build/outputs/apk/release/app-release.apk }
+        with: { name: nexora-apk, path: "android/app/build/outputs/apk/release/app-release.apk\napk.sha256" }
+      # G12.1: lint sonucu kaydedilir (APK derlemesini engellemez; rapor artefakt olarak saklanır)
+      - id: lint
+        continue-on-error: true
+        run: gradle -p android lintRelease --no-daemon
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: nexora-lint, path: android/app/build/reports/, if-no-files-found: warn }

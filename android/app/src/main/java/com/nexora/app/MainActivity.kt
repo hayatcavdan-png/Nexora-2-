@@ -92,7 +92,8 @@ fun App() {
     DisposableEffect(yasam) {
         var arka = 0L
         val g = androidx.lifecycle.LifecycleEventObserver { _, olay ->
-            if (olay == androidx.lifecycle.Lifecycle.Event.ON_STOP) arka = System.currentTimeMillis()
+            if (olay == androidx.lifecycle.Lifecycle.Event.ON_STOP) { arka = System.currentTimeMillis(); OnPlan.aktif = false }   // G12.1
+            if (olay == androidx.lifecycle.Lifecycle.Event.ON_START) OnPlan.aktif = true
             if (olay == androidx.lifecycle.Lifecycle.Event.ON_START && arka > 0 &&
                 System.currentTimeMillis() - arka > 60_000 && Kilit.var_(sp)) kilitli = true
         }

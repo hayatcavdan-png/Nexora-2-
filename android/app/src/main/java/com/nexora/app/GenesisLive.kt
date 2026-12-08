@@ -45,7 +45,7 @@ private fun GenesisLive(d:UcDurum) {
 
             if(opened) {
                 if(d.hata!=null) {
-                    Text("Canlı veri doğrulanamadı: ${d.hata}",
+                    Text("Canlı veri doğrulanamadı: ${g121HataMetni(d.hata)}",
                         color=MaterialTheme.colorScheme.error)
                 } else if(j==null) {
                     CircularProgressIndicator()
@@ -57,7 +57,9 @@ private fun GenesisLive(d:UcDurum) {
                     j.optBoolean("stale",true) ||
                     j.optString("mode")!="RESEARCH_ONLY"
                 ) {
-                    Text("GENESIS güvenlik veya güncellik kontrolü başarısız.")
+                    Text(if (j.optBoolean("stale", true)) "Veri bayat: GENESIS özeti güncel değil (HTTP 503 sözleşmesi); değerler gösterilmiyor."
+                         else "GENESIS güvenlik kontrolü başarısız (aktivasyon/onay bayrağı beklenmedik); değerler gösterilmiyor.",
+                         color=MaterialTheme.colorScheme.error)
                 } else {
                     val research=j.optJSONObject("research")
                     val memory=j.optJSONObject("memory")

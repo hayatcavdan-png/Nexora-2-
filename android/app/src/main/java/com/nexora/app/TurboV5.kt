@@ -12,8 +12,8 @@ import org.json.JSONObject
 fun rememberTurboScalp(url: String, key: String, etkin: Boolean): UcDurum {
     val oturum = Oturum.deger
     val d = remember(url, key, oturum) { UcDurum() }
-    LaunchedEffect(url, key, oturum, etkin, d.tetik) {
-        if (!etkin) return@LaunchedEffect
+    LaunchedEffect(url, key, oturum, etkin, d.tetik, OnPlan.aktif) {
+        if (!etkin || !OnPlan.aktif) return@LaunchedEffect      // G12.1: arka plan / ekran kapalı → iptal
         var bekle = 20_000L
         var sonGrafikMs = 0L
         while (true) {

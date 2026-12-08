@@ -218,6 +218,7 @@ private fun LazyListScope.masterGenel(s: JSONObject) {
                 Triple("Radar", g?.optJSONObject("saglik")?.optJSONArray("uygun")?.length()?.let { "$it coin" } ?: "—", Nx.Metin)))
         }
     }
+    item(key = "sm_g_g121") { ScalpSaglikKarti(g) }      // G12.1
     item(key = "sm_g_saglik") {
         val h = g?.optJSONObject("saglik")
         CamKart {

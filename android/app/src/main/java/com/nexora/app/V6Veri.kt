@@ -28,6 +28,7 @@ fun kisaHata(e: Exception): String {
     val m = e.message ?: e.javaClass.simpleName
     return when {
         "404" in m -> "sunucu güncel değil (guncelle.sh)"
+        "503" in m -> "veri bayat (503)"
         "403" in m -> "yetki yok"
         "401" in m -> "oturum yok"
         "timed out" in m || "timeout" in m.lowercase() -> "zaman aşımı"
@@ -40,8 +41,8 @@ fun kisaHata(e: Exception): String {
 fun rememberUc(url: String, key: String, yol: String, periyotMs: Long = 20_000, etkin: Boolean = true,
                maksKarakter: Int = 0): UcDurum {
     val d = remember(url, key, yol) { UcDurum() }
-    LaunchedEffect(url, key, yol, etkin, d.tetik, d.acik) {
-        if (!etkin || !d.acik) return@LaunchedEffect          // G12: kapalı panel / ekran değişimi → coroutine iptal, istek yok
+    LaunchedEffect(url, key, yol, etkin, d.tetik, d.acik, OnPlan.aktif) {
+        if (!etkin || !d.acik || !OnPlan.aktif) return@LaunchedEffect   // G12.1: arka plan / ekran kapalı → iptal          // G12: kapalı panel / ekran değişimi → coroutine iptal, istek yok
         var bekle = periyotMs
         while (true) {
             try {
