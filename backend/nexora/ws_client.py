@@ -1,10 +1,6 @@
 """Yalnızca standart kütüphaneyle minimal WebSocket istemcisi (RFC 6455).
-Termux'ta paket derleme gerektirmez. Hata mesajlarına URL (API anahtarı) yazılmaz.
-
-G12 (geriye uyumlu): soket yazımları kilit altında (okuyucu thread'in pong'u ile ana döngünün ping / abonelik yazıları
-çerçeveleri karıştıramaz); sunucu kapanışında kod (RFC 6455 §7.4) ve kısaltılmış neden saklanır (WSKapanis); karşı uçtan kapanış
-çerçevesi olmadan gelen EOF ayrı sınıftır (WSEOF). İkisi de WSClosed alt sınıfıdır: mevcut `except WSClosed` aynen çalışır."""
-import base64, hashlib, os, socket, ssl, struct, threading, time
+Termux'ta paket derleme gerektirmez. Hata mesajlarına URL (API anahtarı) yazılmaz."""
+import base64, hashlib, os, socket, ssl, struct
 from urllib.parse import urlparse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -13,29 +9,9 @@ MAX_MESSAGE = 16 * 1024 * 1024
 class WSClosed(Exception):
     pass
 
-
-class WSEOF(WSClosed):
-    """TCP/TLS akışı kapanış çerçevesi olmadan bitti (karşı uç ya da ağ aracı bağlantıyı düşürdü)."""
-
-
-class WSKapanis(WSClosed):
-    """Sunucu kapanış çerçevesi gönderdi. kod: 1000..4999 ya da None (gövdesiz kapanış); neden: en çok 60 yazdırılabilir karakter."""
-    def __init__(self, kod, neden=""):
-        self.kod, self.neden = kod, neden
-        super().__init__(f"Sunucu bağlantıyı kapattı (kod {kod if kod is not None else 'yok'})")
-
-
-def _kapanis_coz(data):
-    if len(data) < 2: return None, ""
-    kod = struct.unpack(">H", data[:2])[0]
-    neden = "".join(ch for ch in data[2:].decode("utf-8", "replace") if ch.isprintable())[:60]
-    return kod, neden
-
 class WSClient:
     def __init__(self, sock):
         self.sock = sock
-        self._yaz_kilit = threading.Lock()       # sendall birden çok thread'den çağrılabilir
-        self.kapanis_kodu = None; self.kapanis_nedeni = ""; self.son_rfc_pong = None
 
     @classmethod
     def connect(cls, url, timeout=30):
@@ -45,13 +21,8 @@ class WSClient:
         port = u.port or (443 if u.scheme == "wss" else 80)
         path = (u.path or "/") + ("?" + u.query if u.query else "")
         raw = socket.create_connection((u.hostname, port), timeout=timeout)
-        if u.scheme == "wss":
-            ctx = ssl.create_default_context()           # sertifika ve ana bilgisayar adı doğrulaması zorunlu
-            ctx.check_hostname = True; ctx.verify_mode = ssl.CERT_REQUIRED
-            try: sock = ctx.wrap_socket(raw, server_hostname=u.hostname)
-            except BaseException: raw.close(); raise
-        else:
-            sock = raw
+        sock = (ssl.create_default_context().wrap_socket(raw, server_hostname=u.hostname)
+                if u.scheme == "wss" else raw)
         key = base64.b64encode(os.urandom(16)).decode()
         host = u.hostname if not u.port else f"{u.hostname}:{u.port}"
         sock.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\n"
@@ -81,7 +52,7 @@ class WSClient:
         out = self._pending[:n]; self._pending = self._pending[n:]
         while len(out) < n:
             chunk = self.sock.recv(n - len(out))
-            if not chunk: raise WSEOF("Bağlantı kapandı")
+            if not chunk: raise WSClosed("Bağlantı kapandı")
             out += chunk
         return out
 
@@ -92,8 +63,7 @@ class WSClient:
         if n < 126: head += bytes([0x80 | n])
         elif n < 65536: head += bytes([0x80 | 126]) + struct.pack(">H", n)
         else: head += bytes([0x80 | 127]) + struct.pack(">Q", n)
-        frame = head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
-        with self._yaz_kilit: self.sock.sendall(frame)
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
 
     def send_text(self, text): self._send_frame(0x1, text.encode())
     def ping(self): self._send_frame(0x9, b"nx")
@@ -111,12 +81,11 @@ class WSClient:
             data = self._recv_exact(n)
             if mask: data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
             if op == 0x8:
-                self.kapanis_kodu, self.kapanis_nedeni = _kapanis_coz(data)
                 try: self._send_frame(0x8, data[:2])
                 except OSError: pass
-                raise WSKapanis(self.kapanis_kodu, self.kapanis_nedeni)
+                raise WSClosed("Sunucu bağlantıyı kapattı")
             if op == 0x9: self._send_frame(0xA, data); continue
-            if op == 0xA: self.son_rfc_pong = time.time(); continue
+            if op == 0xA: continue
             if op in (0x0, 0x1, 0x2):
                 parts.append(data); total += n
                 if total > MAX_MESSAGE: raise WSClosed("Mesaj çok büyük")
@@ -126,8 +95,6 @@ class WSClient:
 
     def close(self):
         try: self._send_frame(0x8, struct.pack(">H", 1000))
-        except OSError: pass
-        try: self.sock.shutdown(socket.SHUT_RDWR)      # başka thread'de bloklu recv'i uyandırır (yalnız close uyandırmaz)
         except OSError: pass
         try: self.sock.close()
         except OSError: pass
