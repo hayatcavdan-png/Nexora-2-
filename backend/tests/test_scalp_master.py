@@ -335,6 +335,98 @@ class MasterTest(unittest.TestCase):
 
 
 # ====================================================================== Risk Koruyucu
+class G121ScalpTest(unittest.TestCase):
+    """G12.1: karar teşhisi (sinyal yok / veto ayrımı), gecikme ayrımı, bakiye-iade değişmezleri, çökme atomikliği, eski açık kayıtlar."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(); self.yol = os.path.join(self.d, "m.db"); self.db = sqlite3.connect(self.yol)
+
+    def tearDown(self):
+        self.db.close(); shutil.rmtree(self.d, ignore_errors=True)
+
+    def aktif_master(self, db=None, saat=NOW):
+        m = M.Master(db or self.db, saat=lambda: saat, karne=onayli_karne())
+        m.aktif_izin = lambda s, tf, c: (True, None)                    # canlı teyit varsayımı (yalnız test)
+        return m
+
+    def test_sinyal_yok_ile_vetolar_ayri_sayilir(self):
+        m = M.Master(self.db, saat=lambda: NOW, karne={})
+        m.karar([karar(oylar={"donus": None})], {"BTC": dict(ok=True)}, NOW)
+        m.karar([karar(t=NOW + 60)], {"BTC": dict(ok=False, neden="bayat fiyat (40 sn)")}, NOW + 60)
+        m.karar([karar(t=NOW + 120)], {"BTC": dict(ok=True)}, NOW + 120)
+        m.karar([karar(t=NOW + 180, tam=False)], {"BTC": dict(ok=True)}, NOW + 180)
+        k = m.teshis_ozet()["karar"]
+        self.assertEqual(k["SINYAL_YOK"], 1); self.assertEqual(k["VERI_BAYAT_FIYAT"], 1); self.assertEqual(k["VETO_KARNE"], 1)
+        self.assertEqual(k["VERI_EKSIK_MUM"], 1); self.assertEqual(k["mum_karari"], 4)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM sm_islem").fetchone()[0], 1)    # eksik mum/bayat → gölge yazılmaz
+
+    def test_manuel_durdurma_ve_risk_vetosu_ayri(self):
+        m = self.aktif_master()
+        m._yaz("durduruldu", 1); m.karar([karar()], {"BTC": dict(ok=True)}, NOW)
+        self.assertEqual(m.teshis_ozet()["karar"].get("VETO_MANUEL_DURDURMA"), 1)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM sm_islem WHERE hesap='aktif'").fetchone()[0], 0)
+        m._yaz("durduruldu", 0); m.risk.kontrol = lambda *a: (False, 0, "test risk")
+        m.karar([karar(t=NOW + 60)], {"BTC": dict(ok=True)}, NOW + 60)
+        self.assertEqual(m.teshis_ozet()["karar"].get("VETO_RISK"), 1)
+
+    def test_sinyal_ve_giris_gecikmesi_ayri(self):
+        m = M.Master(self.db, saat=lambda: NOW, karne={})
+        m.karar([karar(t=NOW - 0.4)], {"BTC": dict(ok=True)}, NOW)       # mum bitişi → karar 400 ms
+        m.fiyat("BTC", NOW + 1.5, 100.0)                                 # karar → giriş 1500 ms
+        o = m.teshis_ozet(); self.assertEqual(o["sinyal_gecikme_ms"]["p50"], 400); self.assertEqual(o["giris_gecikme_ms"]["p50"], 1500)
+        m.nabiz(NOW, dict(ws_ok=True))
+        self.assertIn("karar_teshis", json.loads(self.db.execute("SELECT v FROM sm_durum WHERE k='saglik'").fetchone()[0]))
+
+    def test_bakiye_iade_degismezi(self):
+        """nakit + açık aktif tutarlar == başlangıç + kapanmış aktif kz (kazanç, kayıp, beraberlik, geçersiz/iade)."""
+        m = self.aktif_master()
+        def degismez():
+            nakit = m._al("nakit"); acik = sum(r["tutar"] for r in m.acik())
+            kz = self.db.execute("SELECT COALESCE(SUM(kz),0) FROM sm_islem WHERE hesap='aktif' AND durum IN ('kazandi','kaybetti','berabere','gecersiz')").fetchone()[0]
+            self.assertAlmostEqual(nakit + acik, M.BASLANGIC + kz, places=6)
+        t = NOW
+        for coin, cikis, kes in (("BTC", 101.0, False), ("ETH", 99.0, False), ("SOL", 100.0, False), ("XRP", 101.0, True)):
+            m.karar([karar(coin=coin, t=t)], {coin: dict(ok=True)}, t); degismez()
+            m.fiyat(coin, t + 1, 100.0); degismez()
+            if kes: m.akis_kesildi(coin, t + 20)
+            m.fiyat(coin, t + 60, cikis); m.fiyat(coin, t + 62, cikis); degismez()
+            t += 400
+        d = dict(self.db.execute("SELECT coin, durum FROM sm_islem WHERE hesap='aktif'").fetchall())
+        self.assertEqual(d, {"BTC": "kazandi", "ETH": "kaybetti", "SOL": "berabere", "XRP": "gecersiz"})
+
+    def test_cokme_aninda_sonuclandirma_yarim_kalmaz_ve_yeniden_oynatilir(self):
+        m = self.aktif_master(); m.karar([karar()], {"BTC": dict(ok=True)}, NOW); m.fiyat("BTC", NOW + 1, 100.0)
+        nakit0 = m._al("nakit")
+        def coktu(*a): raise RuntimeError("güç kesildi")
+        m._ozet = coktu
+        with self.assertRaises(RuntimeError): m.fiyat("BTC", NOW + 61, 101.0); m.fiyat("BTC", NOW + 62, 101.0)
+        self.db.close()                                                  # commit edilmeden süreç öldü
+        self.db = sqlite3.connect(self.yol)
+        durum = dict(self.db.execute("SELECT hesap, durum FROM sm_islem").fetchall())
+        self.assertEqual(durum, {"aktif": "acik", "golge": "acik"})        # yarım sonuç yok
+        m2 = self.aktif_master(self.db, saat=NOW + 61); self.assertEqual(m2._al("nakit"), nakit0)
+        m2.fiyat("BTC", NOW + 61, 101.0); m2.fiyat("BTC", NOW + 62, 101.0)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM sm_islem WHERE durum='kazandi'").fetchone()[0], 2)
+        self.assertEqual(self.db.execute("SELECT SUM(kazandi) FROM sm_ozet").fetchone()[0], 2)          # bir kez sayıldı
+
+    def test_eski_surum_acik_kaydi_guvenle_sonuclanir(self):
+        M.Master(self.db, saat=lambda: NOW, karne={})
+        self.db.execute("""INSERT INTO sm_islem(hesap, karar_ts, coin, tf, yon, strateji, tutar, giris_ts, giris_px, vade_ts, durum)
+                           VALUES('golge', ?, 'BTC', 60, 1, 'donus', 1.0, ?, 100.0, ?, 'acik')""", (NOW - 30, NOW - 29, NOW + 31))
+        self.db.commit()
+        m = M.Master(self.db, saat=lambda: NOW, karne={}); m.akis_kesildi("BTC", NOW)       # yeniden başlatma = kesinti
+        m.fiyat("BTC", NOW + 31, 101.0); m.fiyat("BTC", NOW + 33, 101.0)
+        r = self.db.execute("SELECT durum, sonuc_neden FROM sm_islem").fetchone()
+        self.assertEqual(r[0], "gecersiz"); self.assertIn("kesildi", r[1])                  # kesinti içeren eski açık işlem kazanç sayılmaz
+
+    def test_vade_fiyati_yalniz_bbo_ortasindan_trade_ohlc_sonuc_vermez(self):
+        import inspect
+        kaynak = inspect.getsource(T.Servis.mesaj)
+        self.assertEqual(kaynak.count("self.m.fiyat("), 1)
+        self.assertLess(kaynak.index('elif ch == "bbo"'), kaynak.index("self.m.fiyat("))        # yalnız BBO dalında
+        self.assertNotIn("self.m.fiyat(", inspect.getsource(T._mum_rest) + inspect.getsource(T.Servis.tohumla))
+
+
 class RiskTest(unittest.TestCase):
     def d(self, **k):
         x = dict(nakit=1000.0, deger=1000.0, gun_kz=0.0, gun_bas_deger=1000.0, acik=[], seri=0, son_kayip_ts=None, veri_ok=True,
@@ -489,6 +581,12 @@ class ServisTest(unittest.TestCase):
     @staticmethod
     def islem(coin, ts, px, sz, taraf):
         return dict(channel="trades", data=[dict(coin=coin, side=taraf, px=str(px), sz=str(sz), time=int(ts * 1000))])
+
+    def test_g121_mum_kaynagi_etiketlenir_rest_duz_ayri(self):
+        s = self.servis(); s.likidite_guncelle(NOW - 20)
+        c = s.coin["BTC"]; s.tohumla(c, int(NOW // 60) * 60 - 60)
+        mk = s.mum_kaynak; self.assertGreater(mk["rest"], 0); self.assertGreaterEqual(mk["rest_duz"], 1)    # eksik dakika = düz dolgu
+        self.assertEqual(mk["canli"], 0)
 
     def test_likidite_suzgeci(self):
         s = self.servis(); self.assertEqual(s.likidite_guncelle(NOW), ["BTC"])

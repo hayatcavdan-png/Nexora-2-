@@ -12,7 +12,7 @@ Karar: her 1 / 3 / 5 dk mum kapanışında (UTC sınırı) bütün uygun coinler
 Önceki sürüm (7.1) ARŞİVDE: yeni işlem açmaz; açık kalan işlemleri kesin vade kuralıyla (vadeden en çok 3 sn sonra okunan fiyat,
 yoksa iade) sonuçlanır."""
 import json, math, os, queue, socket, sqlite3, sys, threading, time
-from collections import deque
+from collections import Counter, deque
 
 from nexora import hl, scalp, scalp_master as M, scalp_robot
 from nexora.scalp_motor import CoinMotor
@@ -66,6 +66,7 @@ class Servis:
         self.coin = {c: Coin(c, modeller, self.m.kombolar, self.m.havuz) for c in ADAYLAR}
         self.uygun = []; self.likidite = {}
         self.bekleyen = {}; self.gecikme = deque(maxlen=300); self.son_mesaj = 0.0
+        self.mum_kaynak = Counter()        # G12.1: mum kaynağı etiketi (canli / onbellek / rest / rest_duz = işlemsiz dakika dolgusu)
         self.eski = scalp.Scalp(eski_db) if eski_db is not None else None
         self.robot = scalp_robot.Robot(eski_db) if eski_db is not None else None
         self._son = dict(nabiz=0.0, likidite=0.0, saatlik=saat(), ping=0.0, gosterge=0.0)
@@ -105,12 +106,14 @@ class Servis:
             eski = [m for m in self._onbellek(c.ad) if bas <= m[0] <= son_dk]
             # önbellek kesintisizse onu kullan
             if eski and eski[0][0] == bas and all(b[0] - a[0] == 60 for a, b in zip(eski, eski[1:])):
+                self.mum_kaynak["onbellek"] += len(eski)
                 for m in eski:
                     c.motor.mum(m); c.getiri.append(m[4] / m[1] - 1 if m[1] else 0.0)
         sonraki = (c.motor.son_t + 60) if c.motor.son_t is not None else bas
         yeni = []
         if sonraki <= son_dk:
             yeni = _mum_rest(self.ist, c.ad, sonraki, son_dk)
+            for m in yeni: self.mum_kaynak["rest_duz" if m[5] == 0.0 and m[1] == m[2] == m[3] == m[4] else "rest"] += 1
             for m in yeni:
                 c.motor.mum(m); c.getiri.append(m[4] / m[1] - 1 if m[1] else 0.0)
             self._mum_kaydet(c.ad, yeni)
@@ -174,6 +177,7 @@ class Servis:
             self.m.fiyat(c.ad, ts, mid)
 
     def _mum(self, c, mum, now):
+        self.mum_kaynak["canli"] += 1
         self._mum_kaydet(c.ad, [mum])
         if not c.hazir: c.tampon.append(mum); return
         self._canli_mum(c, mum, now)
@@ -238,6 +242,7 @@ class Servis:
                       gecikme_ms=round(1000 * sorted(self.gecikme)[len(self.gecikme) // 2]) if self.gecikme else None,
                       uygun=self.uygun, hazir=[c.ad for c in self.coin.values() if c.hazir])
             if self.akis is not None: ek["akis"] = akis_ozet(self.akis, now)
+            ek["mum_kaynak"] = dict(self.mum_kaynak)
             self.m.nabiz(now, ek)
             self._son["nabiz"] = now
             self.db.execute("DELETE FROM sm_mum WHERE t < ?", (now - MUM_SAKLA_DK * 60,)); self.db.commit()

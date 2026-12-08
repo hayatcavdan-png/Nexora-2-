@@ -16,6 +16,7 @@ iade edilir. Vadeden sonraki rastgele güncel fiyatla sonuçlandırma yapılmaz.
 Risk Koruyucu sabitleri modül sabitidir; öğrenme motoru bunları okuyamaz ve değiştiremez. Martingale yok: tutar her zaman
 güncel varlığın %0,5'idir (kayıptan sonra varlık küçülür, tutar da küçülür); sermaye hiçbir zaman sıfırlanmaz."""
 import json, math, os, sqlite3, time
+from collections import Counter, deque
 
 from nexora import gosterge_havuzu as GH, scalp_lab
 from nexora.scalp_gosterge import aile_teyidi, ozet_degerler, sinyal_skoru
@@ -59,6 +60,22 @@ CREATE TABLE IF NOT EXISTS sm_saat(hesap TEXT, strateji TEXT, tf INTEGER, saat I
   berabere INTEGER DEFAULT 0, gecersiz INTEGER DEFAULT 0, kz REAL DEFAULT 0, PRIMARY KEY(hesap, strateji, tf, saat)) WITHOUT ROWID;
 """
 BITTI = ("kazandi", "kaybetti", "berabere", "gecersiz")
+
+
+def izin_kodu(neden):
+    """aktif_izin nedeni → makine okunur veto kodu (G12.1)."""
+    if not neden: return "IZINLI"
+    if "karnesinde onay yok" in neden: return "VETO_KARNE"
+    if "karantina" in neden: return "VETO_KARANTINA"
+    if "teyidi bekleniyor" in neden: return "VETO_CANLI_TEYIT"
+    if "başa başın altında" in neden: return "VETO_BASABAS"
+    return "VETO_DIGER"
+
+
+def veri_kodu(neden):
+    """Veri sağlığı veto nedeni → kod (sayısal ayrıntı atılır)."""
+    n = (neden or "veri yok").split("(")[0].strip().upper().replace(" ", "_")
+    return "VERI_" + "".join(ch for ch in n if ch.isalnum() or ch == "_")[:40]
 
 
 def basabas(tf):
@@ -233,6 +250,8 @@ class Master:
         self.kesinti = KesintiDefteri()             # G12: coin → TÜM yakın kesintiler (son kesinti öncekini ezmez)
         self.gozlemler = {}                         # AI gözlemleri: coin → [[tf, karar_ts, x, giris_ts, giris_px, vade_ts]]
         self.bellek = {}                            # coin → bekleyen/açık işlemler (her fiyatta veritabanı sorgusu olmasın)
+        # G12.1 karar teşhisi: yalnız bellekte; nabız JSON'una eklenir (yeni tablo / ek yazma yok); yeniden başlatmada sıfırlanır
+        self.teshis = dict(karar=Counter(), sinyal_gecikme=deque(maxlen=2000), giris_gecikme=deque(maxlen=2000), bas=saat())
         for r in self.db.execute("SELECT * FROM sm_islem WHERE durum IN ('bekliyor','acik')"):
             self.bellek.setdefault(r["coin"], []).append(dict(r))
         self.modeller = self._modeller_yukle()
@@ -312,9 +331,12 @@ class Master:
         Dönüş: (fırsat listesi, açılan aktif işlem id'leri)."""
         now = now or self.saat()
         firsat = []
+        T = self.teshis["karar"]
         for k in kararlar:
             v = veri.get(k.coin) or {}
             if not k.tam: v = dict(v, ok=False, neden="eksik mum")
+            T["mum_karari"] += 1; self.teshis["sinyal_gecikme"].append(now - k.t)
+            if not any(k.oylar.get(s) for s in k.oylar): T["SINYAL_YOK"] += 1
             for s in list(STRATEJILER) + [x for x in k.oylar if x.startswith("kk:") or x == HAVUZ]:
                 sg = k.oylar.get(s)
                 if not sg: continue
@@ -337,16 +359,27 @@ class Master:
                 self._islem_yaz("golge", dict(f, strateji=f["strateji"] + "_ters", yon=y, skor=sinyal_skoru(f["_b"], y),
                                               aile=aile_teyidi(f["_b"], y), neden="ters yön hipotezi: " + f["neden"]), 1.0, now)
         # aktif: en yüksek beklenen değer
+        for f in firsat:
+            f["_kod"] = veri_kodu(f["izin_neden"]) if not f["veri_ok"] else izin_kodu(f["izin_neden"])
         acilan = []
-        if not self.durduruldu():
+        durdu = self.durduruldu()
+        if durdu:
+            for f in firsat:
+                if f["_kod"] == "IZINLI": f["_kod"] = "VETO_MANUEL_DURDURMA"
+        if not durdu:
             adaylar = sorted((f for f in firsat if f["izin"] and f["ev"] is not None and f["ev"] > 0), key=lambda f: (-f["ev"], -(f["skor"] or 0)))
             for f in adaylar:
                 d = self._risk_durumu(now, veri)
                 ok, tutar, neden = self.risk.kontrol(f["coin"], f["yon"], d, now)
                 if not ok:
-                    f["risk_neden"] = neden; continue
+                    f["risk_neden"] = neden; f["_kod"] = "VETO_RISK"; continue
+                f["_kod"] = "AKTIF_ACILDI"
                 acilan.append(self._islem_yaz("aktif", f, tutar, now))
                 self._yaz("nakit", self._al("nakit") - tutar)
+        for f in firsat:
+            kod = f.pop("_kod")
+            if kod == "IZINLI": kod = "VETO_EV" if not (f["ev"] is not None and f["ev"] > 0) else "IZINLI_SECILMEDI"
+            T[kod] += 1
         self._radar_yaz(firsat, now)
         self.db.commit()
         return firsat, acilan
@@ -388,6 +421,7 @@ class Master:
             for r in L:
                 if r["durum"] == "bekliyor" and r["karar_ts"] <= ts:
                     r.update(durum="acik", giris_ts=ts, giris_px=px, vade_ts=ts + r["tf"])
+                    self.teshis["giris_gecikme"].append(ts - r["karar_ts"])
                     c = self.db.execute("UPDATE sm_islem SET durum='acik', giris_ts=?, giris_px=?, vade_ts=? WHERE id=? AND durum='bekliyor'",
                                         (ts, px, ts + r["tf"], r["id"]))
                     if c.rowcount != 1: r["durum"] = "baska_ornek"     # G12: başka örnek girişi yazdı; bu örnek bırakır
@@ -548,7 +582,17 @@ class Master:
         """Temel + Kripton stratejileri + karnedeki gölge kombinasyonları (karantina / izleme bunların hepsine uygulanır)."""
         return list(STRATEJILER) + sorted({k for L in self.kombolar.values() for k in L}) + ([HAVUZ] if self.havuz else [])
 
+    def teshis_ozet(self):
+        """Sinyal yok / veri vetosu / karne / karantina / canlı teyit / başa baş / risk / manuel durdurma / EV ayrımı; sinyal gecikmesi
+        (mum bitişi → karar) ile giriş gecikmesi (karar → ilk BBO) AYRI (ms, p50/p95)."""
+        def yuzde(d):
+            g = sorted(d)
+            return dict(n=len(g), p50=round(1000 * g[len(g) // 2]) if g else None, p95=round(1000 * g[min(len(g) - 1, int(0.95 * len(g)))]) if g else None)
+        return dict(bas=self.teshis["bas"], karar=dict(self.teshis["karar"]), sinyal_gecikme_ms=yuzde(self.teshis["sinyal_gecikme"]),
+                    giris_gecikme_ms=yuzde(self.teshis["giris_gecikme"]))
+
     def nabiz(self, now=None, ek=None):
+        if ek is not None: ek = dict(ek, karar_teshis=self.teshis_ozet())
         self._yaz("nabiz", now or self.saat())
         if ek is not None: self._yaz("saglik", json.dumps(ek, separators=(",", ":")))
         self.db.commit()
