@@ -19,6 +19,7 @@ from nexora.scalp_motor import CoinMotor
 from nexora.scalp_mum import DakikaMum
 from nexora.scalp_strateji import TF_SN
 from nexora.ws_client import WSClient, WSClosed
+from nexora import akis_baglanti as AB
 
 WS = "wss://api.hyperliquid.xyz/ws"
 ADAYLAR = ("BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "SUI", "TON", "TRX", "DOT", "LTC", "BCH", "APT", "NEAR", "ARB",
@@ -32,6 +33,9 @@ KARAR_BEKLE_SN = 4
 BAYAT_KARAR_SN = 12               # karar anından bu kadar sonra işlenen mumla işlem açılmaz
 BBO_BAYAT_SN = 15
 SESSIZ_WS_SN = 20
+# G12: bağlantı modu. "eski" (varsayılan) = mevcut tek bağlantı döngüsü, davranış DEĞİŞMEZ. "tek" / "cift" = akis_baglanti yöneticisi
+# (nesil, bağımsız ping/pong, abonelik onayı, sınırlı kuyruk, jitter'lı geri çekilme, coin başına kapsama; kapsama yoksa WAIT).
+AKIS_MODLARI = ("eski", "tek", "cift")
 
 
 def _mum_rest(ist, coin, bas, son):
@@ -66,6 +70,7 @@ class Servis:
         self.robot = scalp_robot.Robot(eski_db) if eski_db is not None else None
         self._son = dict(nabiz=0.0, likidite=0.0, saatlik=saat(), ping=0.0, gosterge=0.0)
         self.arsiv_bitti = self.eski is None
+        self.akis = None                      # G12: AkisYoneticisi (tek/cift modda); None = eski mod
 
     # ------------------------------------------------------------ likidite süzgeci
     def likidite_guncelle(self, now):
@@ -190,6 +195,7 @@ class Servis:
         for c in self.coin.values():
             if c.ad not in self.uygun: neden = (self.likidite.get(c.ad) or {}).get("neden", "likidite bilinmiyor")
             elif not ws_ok: neden = "fiyat akışı sessiz"
+            elif self.akis is not None and self.akis.karar(c.ad) != "OK": neden = "akış kapsaması yok"
             elif not c.hazir: neden = "mum geçmişi dolduruluyor"
             elif c.son_bbo is None or now - c.son_bbo > BBO_BAYAT_SN: neden = "bayat fiyat"
             elif not self.saat_ok(): neden = "saat uyumsuzluğu"
@@ -204,7 +210,8 @@ class Servis:
 
     def saglikli(self, now):
         ws_ok = now - self.son_mesaj < SESSIZ_WS_SN
-        return {c.ad: ws_ok and c.son_bbo is not None and now - c.son_bbo <= M.BAYAT_SN for c in self.coin.values()}
+        return {c.ad: ws_ok and c.son_bbo is not None and now - c.son_bbo <= M.BAYAT_SN
+                and (self.akis is None or self.akis.karar(c.ad) == "OK") for c in self.coin.values()}
 
     # ------------------------------------------------------------ zamanlayıcı
     def tik(self, now):
@@ -227,9 +234,11 @@ class Servis:
         self.dolgu(now)
         if now - self._son["gosterge"] >= 60: self._gosterge_yaz(now); self._son["gosterge"] = now
         if now - self._son["nabiz"] >= NABIZ_SN:
-            self.m.nabiz(now, dict(ws_ok=now - self.son_mesaj < SESSIZ_WS_SN, saat_ok=self.saat_ok(),
-                                   gecikme_ms=round(1000 * sorted(self.gecikme)[len(self.gecikme) // 2]) if self.gecikme else None,
-                                   uygun=self.uygun, hazir=[c.ad for c in self.coin.values() if c.hazir]))
+            ek = dict(ws_ok=now - self.son_mesaj < SESSIZ_WS_SN, saat_ok=self.saat_ok(),
+                      gecikme_ms=round(1000 * sorted(self.gecikme)[len(self.gecikme) // 2]) if self.gecikme else None,
+                      uygun=self.uygun, hazir=[c.ad for c in self.coin.values() if c.hazir])
+            if self.akis is not None: ek["akis"] = akis_ozet(self.akis, now)
+            self.m.nabiz(now, ek)
             self._son["nabiz"] = now
             self.db.execute("DELETE FROM sm_mum WHERE t < ?", (now - MUM_SAKLA_DK * 60,)); self.db.commit()
         if now - self._son["saatlik"] >= SAATLIK_SN:
@@ -262,9 +271,74 @@ def _okuyucu(ws, q, dur):
         q.put((None, e))
 
 
+def akis_ozet(y, now):
+    """Nabız için kısa akış özeti (sm_durum 'saglik' JSON'u içinde; yeni tablo yok)."""
+    o = y.ozet(now)
+    return dict(mod=o["mod"], cift_engel=o["cift_engel"], kapsama=sum(o["kapsama"].values()), coin=len(o["kapsama"]),
+                baglanti={ad: dict(ok=b["ok"], neden=b["neden"], nesil=b["nesil"], tasma=b["tasma"]) for ad, b in o["baglantilar"].items()},
+                kuyruk=o["kuyruk"], gecikme_ms=o["kuyruk_gecikme_ms"], birlestirme=o["birlestirme"], eski_nesil=o["eski_nesil"],
+                bayat=o["bayat"], deneme=o["baglanti_denemesi"], kapsama_kaybi=o["kapsama_kaybi"])
+
+
+def akis_adimi(s, y, now):
+    """Yönetici olaylarını servise uygular. Kesinti coin başına kaydedilir; HİÇ bağlantı kalmadıysa yeni bağlantıda mumlar
+    yeniden kurulur (aradaki dakikalar REST ile doldurulur). Bir akış ayaktayken diğerinin kopması mum sürekliliğini bozmaz."""
+    onceki = len(y.b)
+    olay = y.adim(now)
+    for tur, ad, ek in olay:
+        if tur == "kesinti": s.m.akis_kesildi(ad, now)
+        elif tur == "baglanti_kapandi": print(f"akış {ad} kapandı: {ek}", flush=True)
+    if onceki == 0 and len(y.b) > 0: s.baglandi(now)
+    if len(y.b) == 0:
+        for c in s.uygun: s.m.akis_kesildi(c, now)
+    return olay
+
+
+def akis_mesajlari(s, y, timeout=0.5):
+    """Bayat BBO fiyat olarak kullanılmaz (işlem fiyatı/vade fiyatı olamaz); trade'ler kendi zaman damgalarıyla mum'a girer."""
+    n = 0
+    for ad, m, t, bayat in y.al(timeout=timeout):
+        if bayat and m.get("channel") == "bbo": continue
+        s.mesaj(m, t); n += 1
+    return n
+
+
+def main_akis(s, mod):
+    print(f"G12 akış modu: {mod}", flush=True)
+    bekle = 5
+    while True:
+        y = None
+        try:
+            s.likidite_guncelle(time.time())
+            print(f"radar: {len(s.uygun)} coin ({', '.join(s.uygun)})", flush=True)
+            y = AB.AkisYoneticisi(WS, s.uygun, cift=(mod == "cift")); s.akis = y
+            if y.cift_engel: print(f"ikinci akış açılmadı: {y.cift_engel}", flush=True)
+            son_lik = time.time(); son_tik = 0.0; bekle = 5
+            while True:
+                now = time.time()
+                akis_adimi(s, y, now)
+                akis_mesajlari(s, y, timeout=0.25)
+                now = time.time()
+                if now - son_tik >= 0.25: s.tik(now); son_tik = now
+                if now - son_lik >= LIKIDITE_SN:
+                    son_lik = now; once = list(s.uygun); s.likidite_guncelle(now)
+                    if s.uygun != once:
+                        print(f"radar değişti: {once} → {s.uygun}; akış yeniden kuruluyor", flush=True); break
+        except (OSError, WSClosed, ValueError, socket.timeout, KeyError, TypeError) as e:
+            print(f"akış döngüsü hatası: {type(e).__name__}: {str(e)[:100]}; {bekle} sn sonra yeniden", flush=True)
+            for c in s.coin.values(): s.m.akis_kesildi(c.ad, time.time())
+            time.sleep(bekle); bekle = min(bekle * 2, 300)
+        finally:
+            if y is not None: y.kapat()
+            s.akis = None
+
+
 def main(argv):
     if argv[:1] == ["rapor"]:
         rapor(); return
+    mod = os.environ.get("SCALP_AKIS_MODU", "eski").strip().lower()
+    if mod not in AKIS_MODLARI:
+        print(f"Geçersiz SCALP_AKIS_MODU={mod!r}; izin verilen {AKIS_MODLARI}. Başlatılmadı.", flush=True); sys.exit(2)
     db = sqlite3.connect(M.DB, timeout=30, check_same_thread=False)
     db.execute("PRAGMA journal_mode=WAL"); db.execute("PRAGMA synchronous=NORMAL")
     eski_db = sqlite3.connect(scalp.DB, timeout=30) if os.path.exists(scalp.DB) else None
@@ -272,6 +346,8 @@ def main(argv):
     s = Servis(db, ist, eski_db=eski_db)
     print(f"Scalping Master Robot başladı (7.3 · PAPER; vade 60/180/300 sn; ödeme %{100 * M.ODEME[60]:.0f}; "
           f"onaylı hücre {len(s.m.onayli)}; gerçek işlem yok)", flush=True)
+    if mod != "eski":
+        main_akis(s, mod); return
     bekle = 5
     while True:
         try:
