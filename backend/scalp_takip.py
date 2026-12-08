@@ -18,7 +18,7 @@ from nexora import hl, scalp, scalp_master as M, scalp_robot
 from nexora.scalp_motor import CoinMotor
 from nexora.scalp_mum import DakikaMum
 from nexora.scalp_strateji import TF_SN
-from nexora.ws_client import WSClient, WSClosed
+from nexora.ws_scalp_safe import WSClient, WSClosed
 from nexora import akis_baglanti as AB
 
 WS = "wss://api.hyperliquid.xyz/ws"
@@ -266,25 +266,28 @@ class Servis:
 def _okuyucu(ws, q, dur):
     try:
         while not dur.is_set():
-            q.put((json.loads(ws.recv()), time.time()))
+            q.put((json.loads(ws.recv()), time.time()), timeout=2)
     except Exception as e:
-        q.put((None, e))
+        try:
+            q.put((None, e), timeout=2)
+        except queue.Full:
+            dur.set()
 
 
 def akis_ozet(y, now):
     """Nabız için kısa akış özeti (sm_durum 'saglik' JSON'u içinde; yeni tablo yok)."""
-    o = y.ozet(now)
+    o = y.ozet()
     return dict(mod=o["mod"], cift_engel=o["cift_engel"], kapsama=sum(o["kapsama"].values()), coin=len(o["kapsama"]),
                 baglanti={ad: dict(ok=b["ok"], neden=b["neden"], nesil=b["nesil"], tasma=b["tasma"]) for ad, b in o["baglantilar"].items()},
                 kuyruk=o["kuyruk"], gecikme_ms=o["kuyruk_gecikme_ms"], birlestirme=o["birlestirme"], eski_nesil=o["eski_nesil"],
                 bayat=o["bayat"], deneme=o["baglanti_denemesi"], kapsama_kaybi=o["kapsama_kaybi"])
 
 
-def akis_adimi(s, y, now):
+def akis_adimi(s, y, now, mono=None):
     """Yönetici olaylarını servise uygular. Kesinti coin başına kaydedilir; HİÇ bağlantı kalmadıysa yeni bağlantıda mumlar
     yeniden kurulur (aradaki dakikalar REST ile doldurulur). Bir akış ayaktayken diğerinin kopması mum sürekliliğini bozmaz."""
     onceki = len(y.b)
-    olay = y.adim(now)
+    olay = y.adim(mono)                  # sağlık süreleri monotonik; now (duvar) yalnız kesinti kaydı için
     for tur, ad, ek in olay:
         if tur == "kesinti": s.m.akis_kesildi(ad, now)
         elif tur == "baglanti_kapandi": print(f"akış {ad} kapandı: {ek}", flush=True)
@@ -355,17 +358,20 @@ def main(argv):
             print(f"radar: {len(s.uygun)} coin ({', '.join(s.uygun)})", flush=True)
             ws = WSClient.connect(WS, timeout=60); q = queue.Queue(maxsize=20000); dur = threading.Event()
             threading.Thread(target=_okuyucu, args=(ws, q, dur), daemon=True).start()
-            s.abone_ol(ws); s.baglandi(time.time()); bekle = 5
+            s.abone_ol(ws); s.baglandi(time.time()); baglanti_bas = time.monotonic()
             son_ping = son_lik = time.time(); son_tik = 0.0
             try:
                 while True:
                     try:
+                        if dur.is_set():
+                            raise WSClosed("okuyucu kuyruk hatasi")
                         m, ek = q.get(timeout=0.5)
                         if m is None: raise ek if isinstance(ek, Exception) else WSClosed("okuyucu durdu")
                         s.mesaj(m, ek)
                     except queue.Empty:
                         pass
                     now = time.time()
+                    if time.monotonic() - baglanti_bas >= 120: bekle = 5
                     if now - son_tik >= 0.25: s.tik(now); son_tik = now
                     if now - son_ping >= PING_SN: ws.send_text('{"method":"ping"}'); son_ping = now
                     if now - s.son_mesaj > SESSIZ_WS_SN * 3: raise WSClosed("akış sessiz")

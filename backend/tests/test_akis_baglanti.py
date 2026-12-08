@@ -3,7 +3,7 @@ import unittest.mock
 import base64, hashlib, json, os, random, socket, ssl, struct, sys, threading, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from nexora.ws_client import WSClient, WSClosed, WSEOF, WSKapanis, GUID
+from nexora.ws_scalp_safe import WSClient, WSClosed, WSEOF, WSKapanis, GUID
 from nexora import akis_baglanti as ab
 from test_ws import frame, read_client_frame
 
@@ -236,13 +236,13 @@ class Entegrasyon(unittest.TestCase):
 
     def test_abonelik_onayi_ping_pong_ve_kapsama(self):
         s, y = self.kur(cift=True)
-        y.adim(time.time())
+        y.adim(time.monotonic())
         self.assertTrue(bekle(lambda: all(all(v is not None for v in b.abonelik.values()) for b in y.b.values())))
         self.assertEqual(len([m for m in s.gelen if m.get("method") == "subscribe"]), 8)   # 2 bağlantı × 2 coin × 2 kanal
         self.assertEqual(y.karar("BTC"), "WAIT")                                           # BBO yok → fail closed
         s.yay(bbo("BTC", 1)); s.yay(bbo("ETH", 1))
         self.assertTrue(bekle(lambda: all(b.coin_son.get("BTC", {}).get("bbo") and b.coin_son.get("ETH", {}).get("bbo") for b in y.b.values())))
-        y.adim(time.time()); self.assertEqual(y.karar("BTC"), "OK")
+        y.adim(time.monotonic()); self.assertEqual(y.karar("BTC"), "OK")
         self.assertTrue(bekle(lambda: all(b.son_pong for b in y.b.values())))           # ping thread bağımsız çalışıyor
         out = []
         bekle(lambda: out.extend(y.al(timeout=0.05)) or (y.birlestir.say["bbo_tekrar"] >= 2))
@@ -251,7 +251,7 @@ class Entegrasyon(unittest.TestCase):
 
     def test_parcali_cerceve_ve_arada_ping(self):
         s, y = self.kur(parcali=True)
-        y.adim(time.time())
+        y.adim(time.monotonic())
         self.assertTrue(bekle(lambda: "A" in y.b and all(v is not None for v in y.b["A"].abonelik.values())))
         s.yay(trades("BTC", 7)); out = []
         self.assertTrue(bekle(lambda: out.extend(y.al(timeout=0.05)) or out))
@@ -259,31 +259,31 @@ class Entegrasyon(unittest.TestCase):
 
     def test_onaysiz_abonelik_sagliksiz(self):
         s, y = self.kur(onay=False)
-        y.adim(time.time()); time.sleep(0.6)
-        ok, neden = y.b["A"].saglik(time.time()); self.assertFalse(ok); self.assertEqual(neden, "ABONELIK_ONAYSIZ")
+        y.adim(time.monotonic()); time.sleep(0.6)
+        ok, neden = y.b["A"].saglik(); self.assertFalse(ok); self.assertEqual(neden, "ABONELIK_ONAYSIZ")
 
     def test_pong_yoksa_sagliksiz(self):
         s, y = self.kur(pong=False)
-        y.adim(time.time())
-        self.assertTrue(bekle(lambda: y.b["A"].saglik(time.time())[1] == "PONG_YOK", 2))
+        y.adim(time.monotonic())
+        self.assertTrue(bekle(lambda: y.b["A"].saglik()[1] == "PONG_YOK", 2))
 
     def test_kopma_kesinti_wait_ve_yeni_nesil(self):
         s, y = self.kur(kapat_sonra=6, kapanis_kodu=1012)          # 4 abonelik + 2 ping sonra sunucu 1012 ile kapatır
-        y.adim(time.time()); n1 = y.b["A"].nesil
+        y.adim(time.monotonic()); n1 = y.b["A"].nesil
         s.yay(bbo("BTC", 1)); bekle(lambda: y.b["A"].coin_son.get("BTC"))
-        y.adim(time.time())
+        y.adim(time.monotonic())
         self.assertTrue(bekle(lambda: y.b["A"].hata is not None, 3))
         self.assertEqual(ab.hata_sinifi(y.b["A"].hata), "KAPANIS_1012")
-        olay = y.adim(time.time())
+        olay = y.adim(time.monotonic())
         self.assertIn(("baglanti_kapandi", "A", "KAPANIS_1012"), olay)
         self.assertEqual(y.karar("BTC"), "WAIT")
         self.assertTrue(y.kesintiler[-1]["threadler_kapandi"])
-        self.assertTrue(bekle(lambda: (y.adim(time.time()), "A" in y.b)[1], 3))
+        self.assertTrue(bekle(lambda: (y.adim(time.monotonic()), "A" in y.b)[1], 3))
         self.assertNotEqual(y.b["A"].nesil, n1)
 
     def test_eski_nesil_mesaji_islenmez(self):
         s, y = self.kur()
-        y.adim(time.time())
+        y.adim(time.monotonic())
         y.q.put(("A-eski", "A", bbo("BTC", 99), time.time()))
         self.assertEqual(y.al(timeout=0.2), []); self.assertEqual(y.say["eski_nesil"], 1)
 
@@ -291,49 +291,49 @@ class Entegrasyon(unittest.TestCase):
         s = self.s = SahteHL()
         y = self.y = ab.AkisYoneticisi(s.url, ["BTC"], kuyruk=5, kaynak=KAYNAK_OK, baglanti_ayar=dict(KISA, zaman_asimi=5),
                                        geri=lambda: ab.GeriCekilme(taban=5, tavan=5, rng=random.Random(0)))
-        y.adim(time.time()); bekle(lambda: all(v is not None for v in y.b["A"].abonelik.values()))
+        y.adim(time.monotonic()); bekle(lambda: all(v is not None for v in y.b["A"].abonelik.values()))
         for i in range(20): s.yay(trades("BTC", i))
         self.assertTrue(bekle(lambda: y.b["A"].hata is not None))
         self.assertEqual(y.b["A"].say["tasma"], 1)
-        olay = y.adim(time.time()); self.assertIn(("baglanti_kapandi", "A", "KUYRUK_TASMASI"), olay)
+        olay = y.adim(time.monotonic()); self.assertIn(("baglanti_kapandi", "A", "KUYRUK_TASMASI"), olay)
         self.assertEqual(y.kesintiler[-1]["sinif"], "KUYRUK_TASMASI")
 
     def test_bayat_mesaj_isaretlenir(self):
         s, y = self.kur()
-        y.adim(time.time())
+        y.adim(time.monotonic())
         y.q.put((y.b["A"].nesil, "A", bbo("BTC", 5), time.time() - 10))
         out = y.al(timeout=0.2); self.assertTrue(out[0][3]); self.assertEqual(y.say["bayat"], 1)
 
     def test_cift_birinde_kopma_digeri_kapsar(self):
         s, y = self.kur(cift=True)
-        y.adim(time.time())
+        y.adim(time.monotonic())
         bekle(lambda: all(all(v is not None for v in b.abonelik.values()) for b in y.b.values()))
         s.yay(bbo("BTC", 1)); s.yay(bbo("ETH", 1)); bekle(lambda: all(b.coin_son.get("BTC") for b in y.b.values()))
-        y.adim(time.time()); self.assertEqual(y.karar("BTC"), "OK")
+        y.adim(time.monotonic()); self.assertEqual(y.karar("BTC"), "OK")
         y.b["A"].kapat(1.0); y.b["A"].hata = WSEOF("test")       # A düşer
-        olay = y.adim(time.time())
+        olay = y.adim(time.monotonic())
         self.assertIn(("baglanti_kapandi", "A", "EOF"), olay)
         self.assertEqual(y.karar("BTC"), "OK")                   # B kapsıyor; kesinti yok
         self.assertFalse(any(o[0] == "kesinti" and o[1] == "BTC" for o in olay))
 
     def test_iki_akis_da_duserse_wait(self):
         s, y = self.kur(cift=True)
-        y.adim(time.time())
+        y.adim(time.monotonic())
         bekle(lambda: all(all(v is not None for v in b.abonelik.values()) for b in y.b.values()))
         s.yay(bbo("BTC", 1)); bekle(lambda: all(b.coin_son.get("BTC") for b in y.b.values()))
-        y.adim(time.time()); self.assertEqual(y.karar("BTC"), "OK")
+        y.adim(time.monotonic()); self.assertEqual(y.karar("BTC"), "OK")
         for b in list(y.b.values()): b.kapat(1.0); b.hata = WSEOF("test")
-        y.sonraki = {k: time.time() + 60 for k in y.sonraki}; y.geri = {k: ab.GeriCekilme(taban=60, tavan=60) for k in y.geri}
-        olay = y.adim(time.time())
+        y.sonraki = {k: time.monotonic() + 60 for k in y.sonraki}; y.geri = {k: ab.GeriCekilme(taban=60, tavan=60) for k in y.geri}
+        olay = y.adim(time.monotonic())
         self.assertIn("kesinti", [o[0] for o in olay if o[1] == "BTC"])
         self.assertEqual(y.karar("BTC"), "WAIT")
 
     def test_bbo_bayatlarsa_kesinti(self):
         s, y = self.kur(pong_sn=5)
-        y.adim(time.time()); bekle(lambda: all(v is not None for v in y.b["A"].abonelik.values()))
-        s.yay(bbo("BTC", 1)); bekle(lambda: y.b["A"].coin_son.get("BTC")); y.adim(time.time())
+        y.adim(time.monotonic()); bekle(lambda: all(v is not None for v in y.b["A"].abonelik.values()))
+        s.yay(bbo("BTC", 1)); bekle(lambda: y.b["A"].coin_son.get("BTC")); y.adim(time.monotonic())
         self.assertEqual(y.karar("BTC"), "OK")
-        olay = y.adim(time.time() + 1.5)
+        olay = y.adim(time.monotonic() + 1.5)
         self.assertIn(("kesinti", "BTC", "BBO_BAYAT"), olay); self.assertEqual(y.karar("BTC"), "WAIT")
 
     def test_baglanamayinca_siniflanir_ve_geri_cekilir(self):
@@ -371,7 +371,7 @@ class ScalpTakipEntegrasyon(unittest.TestCase):
         T.akis_adimi(sv, y, time.time()); self.assertEqual(sv.kesilen, [])
         time.sleep(0.3); self.s.yay(bbo("ETH", 2))
         self.assertTrue(bekle(lambda: y.b["A"].coin_son["ETH"]["bbo"] > y.b["A"].coin_son["BTC"]["bbo"] + 0.2))
-        olay = T.akis_adimi(sv, y, y.b["A"].coin_son["BTC"]["bbo"] + 1.01)     # yalnız BTC bayat
+        olay = T.akis_adimi(sv, y, time.time(), y.b["A"].coin_son["BTC"]["bbo"] + 1.01)     # yalnız BTC bayat (monotonik)
         self.assertIn(("kesinti", "BTC", "BBO_BAYAT"), olay); self.assertEqual(sv.kesilen, ["BTC"])
 
     def test_tum_baglantilar_duserse_tum_coinler_kesinti(self):
@@ -399,3 +399,76 @@ class ScalpTakipEntegrasyon(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class G121(unittest.TestCase):
+    """G12.1: monotonik süreler, giden mesaj hız sınırı, üretim ws_scalp_safe korumaları, kuyruk zaman aşımı, boşluk."""
+
+    def test_ws_scalp_safe_keepalive_ve_kilit_korunur(self):
+        s = SahteHL(); ws = WSClient.connect(s.url, timeout=5)
+        try:
+            self.assertEqual(ws.sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE), 1)
+            if hasattr(socket, "TCP_KEEPIDLE"): self.assertEqual(ws.sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE), 30)
+            self.assertIsInstance(ws._send_lock, type(threading.RLock()))
+        finally: ws.close(); s.kapat()
+
+    def test_kapanis_mesaji_uretim_bicimiyle_ayni(self):
+        e = WSKapanis(1001, "x"); self.assertIsInstance(e, WSClosed); self.assertEqual(str(e), "Sunucu bağlantıyı kapattı; kod=1001")
+
+    def test_duvar_saati_sicramasi_baglantiyi_dusurmez(self):
+        s = SahteHL(); duvar = [time.time()]
+        y = ab.AkisYoneticisi(s.url, ["BTC"], kaynak=KAYNAK_OK, saat=lambda: duvar[0], mono=time.monotonic,
+                              baglanti_ayar=dict(KISA, zaman_asimi=5), bbo_taze_sn=5.0)
+        try:
+            y.adim(); self.assertTrue(bekle(lambda: all(v is not None for v in y.b["A"].abonelik.values())))
+            s.yay(bbo("BTC", 1)); self.assertTrue(bekle(lambda: y.b["A"].coin_son.get("BTC")))
+            y.adim(); self.assertEqual(y.karar("BTC"), "OK")
+            duvar[0] += 3600                                   # NTP / elle saat sıçraması (+1 saat)
+            olay = y.adim(); self.assertEqual(y.karar("BTC"), "OK"); self.assertEqual(olay, [])
+            self.assertEqual(y.b["A"].saglik(), (True, None))
+            duvar[0] -= 7200                                   # geri sıçrama
+            y.adim(); self.assertEqual(y.karar("BTC"), "OK")
+        finally: y.kapat(); s.kapat()
+
+    def test_jeton_kovasi_dakika_siniri(self):
+        t = [0.0]; k = ab.JetonKovasi(60, mono=lambda: t[0])
+        self.assertEqual(sum(k.al() for _ in range(100)), 60); self.assertEqual(k.reddedilen, 40)
+        t[0] += 1.0; self.assertTrue(k.al()); self.assertFalse(k.al())       # saniyede 1 jeton dolar
+        t[0] += 1000; self.assertEqual(sum(k.al() for _ in range(100)), 60)  # kapasiteyi aşmaz
+
+    def test_abonelik_butcesi_yoksa_hiz_siniri(self):
+        s = SahteHL()
+        y = ab.AkisYoneticisi(s.url, ["BTC", "ETH", "SOL"], kaynak=KAYNAK_OK, giden_dk=3,
+                              baglanti_ayar=dict(KISA, zaman_asimi=5))
+        try:
+            ab.ABONE_BEKLE_SN, eski = 0.2, ab.ABONE_BEKLE_SN
+            try: y.adim()
+            finally: ab.ABONE_BEKLE_SN = eski
+            self.assertNotIn("A", y.b)
+            self.assertEqual(y.kesintiler[-1]["sinif"], "HIZ_SINIRI"); self.assertEqual(y.karar("BTC"), "WAIT")
+            self.assertLessEqual(len([m for m in s.gelen if m.get("method") == "subscribe"]), 3)
+        finally: y.kapat(); s.kapat()
+
+    def test_kuyruk_zaman_asimi_uretimdeki_gibi_bekler_sonra_tasar(self):
+        s = SahteHL()
+        y = ab.AkisYoneticisi(s.url, ["BTC"], kaynak=KAYNAK_OK, kuyruk=1,
+                              baglanti_ayar=dict(KISA, zaman_asimi=5, kuyruk_bekle_sn=0.3))
+        try:
+            y.adim(); bekle(lambda: all(v is not None for v in y.b["A"].abonelik.values()))
+            s.yay(bbo("BTC", 1)); s.yay(bbo("BTC", 2)); t0 = time.monotonic()
+            self.assertTrue(bekle(lambda: y.b["A"].say["tasma"] == 1, 3)); self.assertGreaterEqual(time.monotonic() - t0, 0.25)
+            self.assertIn(("baglanti_kapandi", "A", "KUYRUK_TASMASI"), y.adim())
+        finally: y.kapat(); s.kapat()
+
+    def test_bosluk_sonrasi_kapsama_yeni_bbo_olmadan_donmez(self):
+        s = SahteHL()
+        y = ab.AkisYoneticisi(s.url, ["BTC"], kaynak=KAYNAK_OK, baglanti_ayar=dict(KISA, zaman_asimi=5, pong_sn=30, sessiz_sn=30),
+                              bbo_taze_sn=0.3)
+        try:
+            y.adim(); bekle(lambda: all(v is not None for v in y.b["A"].abonelik.values()))
+            s.yay(bbo("BTC", 1)); bekle(lambda: y.b["A"].coin_son.get("BTC")); y.adim(); self.assertEqual(y.karar("BTC"), "OK")
+            time.sleep(0.4); olay = y.adim(); self.assertIn(("kesinti", "BTC", "BBO_BAYAT"), olay)
+            s.yay(trades("BTC", 7)); time.sleep(0.05); y.adim(); self.assertEqual(y.karar("BTC"), "WAIT")   # trade BBO devamlılığı değil
+            s.yay(bbo("BTC", 2)); bekle(lambda: time.monotonic() - y.b["A"].coin_son["BTC"]["bbo"] < 0.2)
+            self.assertIn(("kapsama", "BTC", None), y.adim())
+        finally: y.kapat(); s.kapat()

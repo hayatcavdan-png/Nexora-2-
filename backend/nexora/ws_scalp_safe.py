@@ -1,6 +1,14 @@
 """Yalnızca standart kütüphaneyle minimal WebSocket istemcisi (RFC 6455).
-Termux'ta paket derleme gerektirmez. Hata mesajlarına URL (API anahtarı) yazılmaz."""
-import base64, hashlib, os, socket, ssl, struct
+Termux'ta paket derleme gerektirmez. Hata mesajlarına URL (API anahtarı) yazılmaz.
+
+Scalping'e özel (paylaşılan nexora.ws_client'a dokunulmaz). Üretim sürümü 7c9f50b1'in korunan iyileştirmeleri: gönderim kilidi
+(RLock), TCP keepalive (30/10/3), kapanış kodu. G12.1 eklemeleri (geriye uyumlu; mesaj metinleri aynı biçimde):
+  * WSKapanis(WSClosed): sunucu kapanış çerçevesi; .kod / .neden (en çok 60 yazdırılabilir karakter).
+  * WSEOF(WSClosed): kapanış çerçevesi olmadan TCP/TLS akışı bitti.
+  * son_rfc_pong: son RFC pong'un MONOTONİK zamanı.
+  * TLS: CERT_REQUIRED + check_hostname açıkça; el sıkışma hatasında ham soket kapatılır.
+  * close(): shutdown(SHUT_RDWR) ile başka thread'de bloklu recv uyandırılır (yalnız close Linux'ta uyandırmaz)."""
+import base64, hashlib, os, socket, ssl, struct, time
 from urllib.parse import urlparse
 import threading
 
@@ -10,10 +18,28 @@ MAX_MESSAGE = 16 * 1024 * 1024
 class WSClosed(Exception):
     pass
 
+
+class WSEOF(WSClosed):
+    """Akış kapanış çerçevesi olmadan bitti (karşı uç ya da ağ aracı düşürdü)."""
+
+
+class WSKapanis(WSClosed):
+    """Sunucu kapanış çerçevesi gönderdi. kod: int ya da None (gövdesiz)."""
+    def __init__(self, kod, neden=""):
+        self.kod, self.neden = kod, neden
+        super().__init__("Sunucu bağlantıyı kapattı; kod=" + str(kod))
+
+
+def _kapanis_coz(data):
+    if len(data) < 2: return None, ""
+    kod = struct.unpack(">H", data[:2])[0]
+    return kod, "".join(ch for ch in data[2:].decode("utf-8", "replace") if ch.isprintable())[:60]
+
 class WSClient:
     def __init__(self, sock):
         self.sock = sock
         self._send_lock = threading.RLock()
+        self.kapanis_kodu = None; self.kapanis_nedeni = ""; self.son_rfc_pong = None
 
     @classmethod
     def connect(cls, url, timeout=30):
@@ -28,8 +54,13 @@ class WSClient:
             if hasattr(socket,name):
                 try: raw.setsockopt(socket.IPPROTO_TCP,getattr(socket,name),value)
                 except OSError: pass
-        sock = (ssl.create_default_context().wrap_socket(raw, server_hostname=u.hostname)
-                if u.scheme == "wss" else raw)
+        if u.scheme == "wss":
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = True; ctx.verify_mode = ssl.CERT_REQUIRED
+            try: sock = ctx.wrap_socket(raw, server_hostname=u.hostname)
+            except BaseException: raw.close(); raise
+        else:
+            sock = raw
         key = base64.b64encode(os.urandom(16)).decode()
         host = u.hostname if not u.port else f"{u.hostname}:{u.port}"
         sock.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\n"
@@ -59,7 +90,7 @@ class WSClient:
         out = self._pending[:n]; self._pending = self._pending[n:]
         while len(out) < n:
             chunk = self.sock.recv(n - len(out))
-            if not chunk: raise WSClosed("Bağlantı kapandı")
+            if not chunk: raise WSEOF("Bağlantı kapandı")
             out += chunk
         return out
 
@@ -91,9 +122,10 @@ class WSClient:
             if op == 0x8:
                 try: self._send_frame(0x8, data[:2])
                 except OSError: pass
-                raise WSClosed("Sunucu bağlantıyı kapattı; kod=" + str(struct.unpack(">H",data[:2])[0] if len(data)>=2 else None))
+                self.kapanis_kodu, self.kapanis_nedeni = _kapanis_coz(data)
+                raise WSKapanis(self.kapanis_kodu, self.kapanis_nedeni)
             if op == 0x9: self._send_frame(0xA, data); continue
-            if op == 0xA: continue
+            if op == 0xA: self.son_rfc_pong = time.monotonic(); continue
             if op in (0x0, 0x1, 0x2):
                 parts.append(data); total += n
                 if total > MAX_MESSAGE: raise WSClosed("Mesaj çok büyük")
@@ -103,6 +135,8 @@ class WSClient:
 
     def close(self):
         try: self._send_frame(0x8, struct.pack(">H", 1000))
+        except OSError: pass
+        try: self.sock.shutdown(socket.SHUT_RDWR)
         except OSError: pass
         try: self.sock.close()
         except OSError: pass

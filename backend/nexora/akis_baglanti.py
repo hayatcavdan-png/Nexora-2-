@@ -4,7 +4,12 @@ Hyperliquid herkese açık WebSocket'i için dayanıklı tek / çift bağlantı 
   * Bağlantı NESLİ: her bağlantı denemesi benzersiz kimlik alır (ör. "A-7"). Okuyucu thread çıktıyı ortak kuyruğa nesil etiketiyle
     koyar; tüketici yalnız GÜNCEL neslin mesajını işler (eski okuyucu yeni nesle mesaj yazamaz).
   * Ping okuyucudan ve tüketiciden BAĞIMSIZ thread'de gönderilir ({"method":"ping"} → {"channel":"pong"}); yanıt gelmezse bağlantı
-    sağlıksızdır. RFC ping'e pong ws_client'ta verilir; soket yazımları ws_client içinde kilitlidir.
+    sağlıksızdır. RFC ping'e pong ws_scalp_safe'te verilir; soket yazımları orada kilitlidir (paylaşılan ws_client'a dokunulmaz).
+  * Süreler MONOTONİK saatle ölçülür (sessizlik, pong, abonelik onayı, geri çekilme, kararlılık): duvar saati sıçraması bağlantıyı
+    düşürmez. Duvar saati yalnız kayıt zaman damgası ve kuyruk gecikmesi içindir.
+  * Giden mesajlar jeton kovası ile sınırlıdır (HL: tüm bağlantılarda dakikada 2000; Scalping payı GIDEN_DK). Abonelik jeton
+    bekler (en çok ABONE_BEKLE_SN); jeton yoksa bağlantı HIZ_SINIRI ile açılmaz. Ping jeton yoksa atlanır (sayılır).
+  * Kuyruk: üretim sürümündeki gibi put(timeout=KUYRUK_BEKLE_SN); süre dolarsa taşma → bağlantı kapanır, kesinti kaydı.
   * Her abonelik için subscriptionResponse beklenir; ONAY_SN içinde gelmeyen abonelik bağlantıyı sağlıksız yapar.
   * Kuyruk sınırlıdır ve okuyucu BLOKLANMAZ: dolarsa taşma sayılır ve bağlantı kapatılır (sessiz kayıp yok → kesinti kaydedilir).
   * Kuyruk gecikmesi (alınma → işlenme) ölçülür; BAYAT_SN'den eski mesaj `bayat=True` işaretlenir (fiyat olarak kullanılmaz).
@@ -20,7 +25,7 @@ Hyperliquid herkese açık WebSocket'i için dayanıklı tek / çift bağlantı 
 import itertools, json, queue, re, random, socket, ssl, threading, time
 from collections import deque
 
-from nexora.ws_client import WSClient, WSClosed, WSEOF, WSKapanis
+from nexora.ws_scalp_safe import WSClient, WSClosed, WSEOF, WSKapanis
 
 # Resmi belge (doğrulama 2026-12-08): IP başına 10 WS bağlantısı, dakikada 30 yeni bağlantı, 1000 abonelik, tüm bağlantılarda
 # dakikada 2000 giden mesaj; sunucu 60 sn mesaj göndermediği bağlantıyı kapatır (ping ile canlı tutulur).
@@ -30,6 +35,9 @@ PING_SN, PONG_SN, SESSIZ_SN, ONAY_SN, BAYAT_SN = 20.0, 45.0, 60.0, 10.0, 2.0
 BBO_TAZE_SN = 15.0
 KUYRUK = 20000
 TEKIL_PENCERE = 50000
+GIDEN_DK = 600                   # Scalping giden mesaj payı / dk (HL toplamı 2000; diğer servislere pay bırakılır)
+ABONE_BEKLE_SN = 5.0
+KUYRUK_BEKLE_SN = 2.0            # üretim scalp_takip._okuyucu ile aynı
 PAYLASIMLI_BAGLANTI = 3          # aynı IP'deki diğer servisler (nexora-hl, scalphavuz, ws_listener) için ayrılan bağlantı payı
 
 
@@ -37,6 +45,28 @@ class KuyrukTasmasi(WSClosed): pass
 class SessizAkis(WSClosed): pass
 class PongYok(WSClosed): pass
 class AbonelikOnaysiz(WSClosed): pass
+class HizSiniri(WSClosed): pass
+
+
+class JetonKovasi:
+    """Dakikada en çok `dk` mesaj; thread güvenli; monotonik saat."""
+
+    def __init__(self, dk=GIDEN_DK, mono=time.monotonic):
+        self.kapasite = float(dk); self.hiz = dk / 60.0; self.jeton = float(dk); self.mono = mono
+        self.son = mono(); self.kilit = threading.Lock(); self.reddedilen = 0
+
+    def al(self, n=1):
+        with self.kilit:
+            t = self.mono(); self.jeton = min(self.kapasite, self.jeton + (t - self.son) * self.hiz); self.son = t
+            if self.jeton >= n: self.jeton -= n; return True
+            self.reddedilen += 1; return False
+
+    def bekle_al(self, azami_sn, uyku=time.sleep):
+        bitis = self.mono() + azami_sn
+        while not self.al():
+            if self.mono() >= bitis: return False
+            uyku(min(0.05, max(0.0, bitis - self.mono())))
+        return True
 
 
 def hata_sinifi(e):
@@ -45,6 +75,7 @@ def hata_sinifi(e):
     if isinstance(e, SessizAkis): return "SESSIZ_AKIS"
     if isinstance(e, PongYok): return "PONG_YOK"
     if isinstance(e, AbonelikOnaysiz): return "ABONELIK_ONAYSIZ"
+    if isinstance(e, HizSiniri): return "HIZ_SINIRI"
     if isinstance(e, WSKapanis): return f"KAPANIS_{e.kod}" if e.kod is not None else "KAPANIS_KODSUZ"
     if isinstance(e, WSEOF): return "EOF"
     if isinstance(e, WSClosed):
@@ -97,25 +128,31 @@ class Baglanti:
     _sayac = itertools.count(1)
 
     def __init__(self, ad, url, coinler, cikis, baglan=WSClient.connect, saat=time.time, kanallar=("trades", "bbo"),
-                 ping_sn=PING_SN, pong_sn=PONG_SN, sessiz_sn=SESSIZ_SN, onay_sn=ONAY_SN, zaman_asimi=60):
+                 ping_sn=PING_SN, pong_sn=PONG_SN, sessiz_sn=SESSIZ_SN, onay_sn=ONAY_SN, zaman_asimi=60, mono=None,
+                 kova=None, kuyruk_bekle_sn=KUYRUK_BEKLE_SN):
         self.ad, self.url, self.coinler, self.cikis = ad, url, list(coinler), cikis
         self.baglan, self.saat, self.kanallar = baglan, saat, kanallar
+        # monotonik saat: verilmezse gerçek monotonik; saat enjekte edilmişse (test) aynı sahte saat
+        self.mono = mono or (time.monotonic if saat is time.time else saat)
+        self.kova = kova or JetonKovasi(mono=self.mono); self.kuyruk_bekle_sn = kuyruk_bekle_sn
         self.ping_sn, self.pong_sn, self.sessiz_sn, self.onay_sn, self.zaman_asimi = ping_sn, pong_sn, sessiz_sn, onay_sn, zaman_asimi
         self.nesil = f"{ad}-{next(Baglanti._sayac)}"
         self.ws = None; self.dur = threading.Event(); self.okuyucu = self.pinger = None
         self.acilis = self.son_mesaj = self.son_ping = self.son_pong = self.bekleyen_ping = None
         self.abonelik = {}; self.coin_son = {}; self.hata = None
-        self.say = dict(alinan=0, tasma=0, bozuk=0, giden=0, sunucu_hata=0)
+        self.say = dict(alinan=0, tasma=0, bozuk=0, giden=0, sunucu_hata=0, ping_atlandi=0)
 
     # -- yaşam döngüsü
     def ac(self):
         self.ws = self.baglan(self.url, timeout=self.zaman_asimi)
-        self.acilis = self.son_mesaj = self.saat()
+        self.acilis = self.son_mesaj = self.mono()
         for c in self.coinler:
             for k in self.kanallar: self.abonelik[(k, c)] = None
         self.okuyucu = threading.Thread(target=self._oku, name=f"oku-{self.nesil}", daemon=True); self.okuyucu.start()
         for c in self.coinler:
-            for k in self.kanallar: self._gonder({"method": "subscribe", "subscription": {"type": k, "coin": c}})
+            for k in self.kanallar:
+                if not self.kova.bekle_al(ABONE_BEKLE_SN): raise HizSiniri("giden mesaj bütçesi doldu (abonelik)")
+                self._gonder({"method": "subscribe", "subscription": {"type": k, "coin": c}})
         self.pinger = threading.Thread(target=self._ping, name=f"ping-{self.nesil}", daemon=True); self.pinger.start()
         return self
 
@@ -136,7 +173,8 @@ class Baglanti:
     def _ping(self):
         while not self.dur.wait(self.ping_sn):
             try:
-                self.son_ping = self.saat()
+                if not self.kova.al(): self.say["ping_atlandi"] += 1; continue
+                self.son_ping = self.mono()
                 if self.bekleyen_ping is None: self.bekleyen_ping = self.son_ping   # yanıtsız İLK ping (her ping'de sıfırlanmaz)
                 self._gonder({"method": "ping"})
             except Exception as e:                     # yazma hatası: bağlantı bitti
@@ -146,19 +184,19 @@ class Baglanti:
     def _oku(self):
         try:
             while not self.dur.is_set():
-                raw = self.ws.recv(); t = self.saat(); self.son_mesaj = t
+                raw = self.ws.recv(); t = self.saat(); tm = self.mono(); self.son_mesaj = tm
                 try: m = json.loads(raw)
                 except ValueError: self.say["bozuk"] += 1; continue
                 ch = m.get("channel") if isinstance(m, dict) else None
-                if ch == "pong": self.son_pong = t; self.bekleyen_ping = None; continue
+                if ch == "pong": self.son_pong = tm; self.bekleyen_ping = None; continue
                 if ch == "subscriptionResponse":
                     s = ((m.get("data") or {}).get("subscription") or {})
                     k = (s.get("type"), s.get("coin"))
-                    if k in self.abonelik: self.abonelik[k] = t
+                    if k in self.abonelik: self.abonelik[k] = tm
                     continue
                 if ch == "error": self.say["sunucu_hata"] += 1; continue
-                self._tazelik(ch, m.get("data"), t)
-                try: self.cikis.put_nowait((self.nesil, self.ad, m, t))
+                self._tazelik(ch, m.get("data"), tm)
+                try: self.cikis.put((self.nesil, self.ad, m, t), timeout=self.kuyruk_bekle_sn)
                 except queue.Full:
                     self.say["tasma"] += 1; raise KuyrukTasmasi("kuyruk dolu: tüketici yavaş")
                 self.say["alinan"] += 1
@@ -174,8 +212,9 @@ class Baglanti:
                 if isinstance(x, dict) and x.get("coin"): self.coin_son.setdefault(x["coin"], {})["trades"] = t
 
     # -- sağlık
-    def saglik(self, now):
-        """(ok, neden). Neden makine okunur kısa koddur."""
+    def saglik(self, now=None):
+        """(ok, neden). now: MONOTONİK zaman (verilmezse self.mono()). Neden makine okunur kısa koddur."""
+        if now is None: now = self.mono()
         if self.ws is None: return False, "ACILMADI"
         if self.hata is not None: return False, hata_sinifi(self.hata)
         if self.dur.is_set(): return False, "KAPANDI"
@@ -184,7 +223,8 @@ class Baglanti:
         if now - self.acilis > self.onay_sn and any(v is None for v in self.abonelik.values()): return False, "ABONELIK_ONAYSIZ"
         return True, None
 
-    def kapsar(self, coin, now, bbo_taze_sn=BBO_TAZE_SN):
+    def kapsar(self, coin, now=None, bbo_taze_sn=BBO_TAZE_SN):
+        if now is None: now = self.mono()
         ok, neden = self.saglik(now)
         if not ok: return False, neden
         if ("bbo", coin) in self.abonelik and self.abonelik[("bbo", coin)] is None: return False, "BBO_ONAYSIZ"
@@ -192,7 +232,8 @@ class Baglanti:
         if b is None or now - b > bbo_taze_sn: return False, "BBO_BAYAT"
         return True, None
 
-    def ozet(self, now):
+    def ozet(self, now=None):
+        if now is None: now = self.mono()
         ok, neden = self.saglik(now)
         return dict(nesil=self.nesil, ok=ok, neden=neden, acik_sn=round(now - self.acilis, 1) if self.acilis else None,
                     onayli=sum(v is not None for v in self.abonelik.values()), abonelik=len(self.abonelik), **self.say)
@@ -257,8 +298,11 @@ class AkisYoneticisi:
     """Tek ya da çift bağlantı. Tüketici: al() → [(ad, mesaj, alinma_ts, bayat)]; adim(now) → olaylar (kesinti / kapsama)."""
 
     def __init__(self, url, coinler, cift=False, baglan=WSClient.connect, saat=time.time, kaynak=kaynak_kontrol,
-                 kuyruk=KUYRUK, bayat_sn=BAYAT_SN, geri=None, baglanti_ayar=None, bbo_taze_sn=BBO_TAZE_SN):
+                 kuyruk=KUYRUK, bayat_sn=BAYAT_SN, geri=None, baglanti_ayar=None, bbo_taze_sn=BBO_TAZE_SN, mono=None,
+                 giden_dk=GIDEN_DK):
         self.url, self.coinler, self.baglan, self.saat, self.bayat_sn = url, list(coinler), baglan, saat, bayat_sn
+        self.mono = mono or (time.monotonic if saat is time.time else saat)
+        self.kova = JetonKovasi(giden_dk, mono=self.mono)          # tüm bağlantılarda ORTAK giden bütçe
         self.bbo_taze_sn = bbo_taze_sn
         self.q = queue.Queue(maxsize=kuyruk); self.ayar = baglanti_ayar or {}
         self.adlar = ["A"]; self.cift_engel = None
@@ -275,16 +319,19 @@ class AkisYoneticisi:
     # -- bağlantı bakımı
     def _ac(self, ad, now):
         g = self.geri[ad]; g.deneme(now); self.say["baglanti_denemesi"] += 1
-        b = Baglanti(ad, self.url, self.coinler, self.q, baglan=self.baglan, saat=self.saat, **self.ayar)
+        b = Baglanti(ad, self.url, self.coinler, self.q, baglan=self.baglan, saat=self.saat, mono=self.mono, kova=self.kova,
+                     **self.ayar)
         try:
             self.b[ad] = b.ac()
         except Exception as e:
             b.hata = e; b.kapat(0.5)
-            self.kesintiler.append(dict(ts=now, ad=ad, nesil=b.nesil, sinif=hata_sinifi(e)))
+            self.kesintiler.append(dict(ts=self.saat(), ad=ad, nesil=b.nesil, sinif=hata_sinifi(e)))
             self.b.pop(ad, None); self.sonraki[ad] = now + g.sonraki(now)
 
-    def adim(self, now):
-        """Ölü bağlantıyı kapatır, geri çekilmeyle yeniden açar; coin kapsamasını günceller. Dönüş: olay listesi."""
+    def adim(self, now=None):
+        """Ölü bağlantıyı kapatır, geri çekilmeyle yeniden açar; coin kapsamasını günceller. Dönüş: olay listesi.
+        now: MONOTONİK zaman (verilmezse self.mono()); kesinti kayıtlarının ts alanı duvar saatidir."""
+        if now is None: now = self.mono()
         olay = []
         for ad in self.adlar:
             b = self.b.get(ad)
@@ -293,7 +340,7 @@ class AkisYoneticisi:
                 if not ok:
                     kapandi = b.kapat(1.0)
                     if not kapandi: self.say["threadler_acik_kaldi"] += 1
-                    self.kesintiler.append(dict(ts=now, ad=ad, nesil=b.nesil, sinif=neden, threadler_kapandi=kapandi))
+                    self.kesintiler.append(dict(ts=self.saat(), ad=ad, nesil=b.nesil, sinif=neden, threadler_kapandi=kapandi))
                     olay.append(("baglanti_kapandi", ad, neden))
                     g = self.geri[ad]; g.kapandi(now - b.acilis, b.say["alinan"] > 0)
                     self.b.pop(ad); self.sonraki[ad] = now + g.sonraki(now)
@@ -307,7 +354,8 @@ class AkisYoneticisi:
             self.kapsama[c] = k
         return olay
 
-    def coin_neden(self, c, now):
+    def coin_neden(self, c, now=None):
+        if now is None: now = self.mono()
         n = [b.kapsar(c, now, self.bbo_taze_sn)[1] for b in self.b.values()]
         return "BAGLANTI_YOK" if not n else ",".join(sorted(set(x for x in n if x)))
 
@@ -339,11 +387,13 @@ class AkisYoneticisi:
     def kapat(self):
         return {ad: b.kapat() for ad, b in list(self.b.items())}
 
-    def ozet(self, now):
+    def ozet(self, now=None):
+        if now is None: now = self.mono()
         g = sorted(self.gecikme)
         p = (lambda q: round(1000 * g[min(len(g) - 1, int(q * len(g)))], 1)) if g else (lambda q: None)
         return dict(mod="cift" if len(self.adlar) == 2 else "tek", cift_engel=self.cift_engel,
                     baglantilar={ad: b.ozet(now) for ad, b in self.b.items()}, kapsama=dict(self.kapsama),
                     kuyruk=self.q.qsize(), kuyruk_gecikme_ms=dict(p50=p(0.5), p95=p(0.95), p99=p(0.99)),
                     birlestirme=dict(self.birlestir.say), son_kesintiler=list(self.kesintiler)[-20:], **self.say,
+                    giden_reddedilen=self.kova.reddedilen, saat="monotonik" if self.mono is time.monotonic else "enjekte",
                     hl_limit=HL_LIMIT)
