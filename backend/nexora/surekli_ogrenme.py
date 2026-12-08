@@ -284,3 +284,94 @@ def river_durumu():
 
 def terfi_et(*_a, **_k):
     raise PermissionError("Otomatik ağırlık terfisi kapalı (KILIT.otomatik_terfi=False)")
+
+
+# ---- G12.1: disk/WAL sınırı, saklama-arşiv (veri kaybı yok), rejim yeterliliği, salt okunur tekillik denetimi
+WAL_MB_MAKS = 64
+DISK_BOS_MB_MIN = 500
+REJIM_MIN_ORNEK = 100
+ARSIV_TABLOLARI = ("og_tahmin", "og_sonuc", "og_ogrenme")
+
+
+def disk_wal_kapisi(ogrenici, wal_mb_maks=WAL_MB_MAKS, disk_bos_mb_min=DISK_BOS_MB_MIN, bos_mb=None):
+    """WAL sınırı aşılırsa TRUNCATE checkpoint dener; disk boşluğu alt sınırın altındaysa öğrenmeyi DURDURUR (veri silinmez)."""
+    import shutil
+    bos = bos_mb if bos_mb is not None else shutil.disk_usage(os.path.dirname(os.path.abspath(ogrenici.yol))).free / 2 ** 20
+    if bos < disk_bos_mb_min: return dict(durum="DURDURULDU", neden=f"DISK_BOS {bos:.0f}MB<{disk_bos_mb_min}MB")
+    wal = ogrenici.disk()["wal"] / 2 ** 20
+    if wal > wal_mb_maks:
+        r = ogrenici.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        wal2 = ogrenici.disk()["wal"] / 2 ** 20
+        if r[0] != 0 or wal2 > wal_mb_maks: return dict(durum="DURDURULDU", neden="WAL_KUCULTULEMEDI", wal_mb=round(wal2, 2))
+        return dict(durum="OK", wal_mb=round(wal2, 2), checkpoint="TRUNCATE")
+    return dict(durum="OK", wal_mb=round(wal, 2))
+
+
+def ogren_korumali(ogrenici, **k):
+    """Disk/WAL kapısından geçerse öğrenir; aksi hâlde hiçbir şey yazmadan durur."""
+    g = disk_wal_kapisi(ogrenici, **k)
+    return g if g["durum"] != "OK" else ogrenici.ogren()
+
+
+def _tablo_ozeti(c, tablo, kosul="", arg=()):
+    satir = c.execute(f'SELECT * FROM "{tablo}" {kosul} ORDER BY olay_id', arg).fetchall()
+    h = hashlib.sha256()
+    for s in satir: h.update(json.dumps(list(s), default=str).encode())
+    return len(satir), h.hexdigest()
+
+
+def arsivle(ogrenici, arsiv_yolu, once_ts):
+    """Saklama politikası: hedef_bit_ts < once_ts olan ÖĞRENİLMİŞ olaylar ayrı arşiv DB'ye KOPYALANIR; satır sayısı ve içerik
+    SHA'sı kaynakla eşleşmezse arşiv geçersiz sayılır. Ana DB'den kayıt kaldırılmaz (tetikleyiciler zaten engeller); idempotent."""
+    if os.path.abspath(arsiv_yolu) == os.path.abspath(ogrenici.yol): raise ValueError("ARSIV_AYNI_DB")
+    c = ogrenici.db
+    c.execute("ATTACH DATABASE ? AS ar", (arsiv_yolu,))
+    try:
+        for t in ARSIV_TABLOLARI:
+            ddl = c.execute("SELECT sql FROM main.sqlite_master WHERE type='table' AND name=?", (t,)).fetchone()[0]
+            c.execute(ddl.replace(f"CREATE TABLE {t}", f"CREATE TABLE IF NOT EXISTS ar.{t}", 1)
+                      .replace(f"CREATE TABLE IF NOT EXISTS {t}", f"CREATE TABLE IF NOT EXISTS ar.{t}", 1)
+                      .replace("REFERENCES og_tahmin(olay_id)", ""))
+        sec = "SELECT o.olay_id FROM main.og_ogrenme o JOIN main.og_tahmin t ON t.olay_id=o.olay_id WHERE t.hedef_bit_ts < ?"
+        with c:
+            for t in ARSIV_TABLOLARI:
+                c.execute(f"INSERT OR IGNORE INTO ar.{t} SELECT * FROM main.{t} WHERE olay_id IN ({sec})", (once_ts,))
+        sonuc = {}
+        for t in ARSIV_TABLOLARI:
+            kos = f"WHERE olay_id IN ({sec})"
+            n1, h1 = _tablo_ozeti(c, f'main"."{t}', kos, (once_ts,))
+            n2, h2 = _tablo_ozeti(c, f'ar"."{t}', kos, (once_ts,))
+            sonuc[t] = dict(kaynak=n1, arsiv=n2, sha_eslesir=h1 == h2)
+        ok = all(v["kaynak"] == v["arsiv"] and v["sha_eslesir"] for v in sonuc.values())
+        return dict(durum="OK" if ok else "ARSIV_UYUSMAZ", once_ts=once_ts, tablolar=sonuc, kaldirilan=0)
+    finally:
+        c.execute("DETACH DATABASE ar")
+
+
+def rejim_yeterliligi(kayitlar, en_az=REJIM_MIN_ORNEK):
+    """kayitlar: (rejim, y) dizisi. Rejim başına örnek, beraberlik/geçersiz hariç; eşik altı rejim YETERSIZ (genelleme yapılmaz)."""
+    say = {}
+    for rj, y in kayitlar:
+        d = say.setdefault(rj or "BILINMIYOR", dict(n=0, yukari=0, haric=0))
+        if y in (1, -1): d["n"] += 1; d["yukari"] += y == 1
+        else: d["haric"] += 1
+    return {k: dict(v, durum="YETERLI" if v["n"] >= en_az else "YETERSIZ") for k, v in sorted(say.items())}
+
+
+def hafiza_tekillik(yol, tablo, anahtar, model_sutunu=None):
+    """research_memory.sqlite3 gibi mevcut hafızayı SALT OKUNUR denetler: anahtar tekrarları, model kimliği boş satırlar."""
+    if not os.path.exists(yol): return dict(durum="DATA_BLOCKED", neden="DOSYA_YOK")
+    c = sqlite3.connect(f"file:{os.path.abspath(yol)}?mode=ro", uri=True)
+    try:
+        c.execute("PRAGMA query_only=ON")
+        sut = [r[1] for r in c.execute(f'PRAGMA table_info("{tablo}")')]
+        eksik = [x for x in list(anahtar) + ([model_sutunu] if model_sutunu else []) if x not in sut]
+        if eksik: return dict(durum="SEMA_UYUMSUZ", eksik=eksik, sutunlar=sut)
+        a = ", ".join(f'"{x}"' for x in anahtar)
+        tekrar = c.execute(f'SELECT COUNT(*) FROM (SELECT {a} FROM "{tablo}" GROUP BY {a} HAVING COUNT(*) > 1)').fetchone()[0]
+        n = c.execute(f'SELECT COUNT(*) FROM "{tablo}"').fetchone()[0]
+        bos_model = (c.execute(f'SELECT COUNT(*) FROM "{tablo}" WHERE "{model_sutunu}" IS NULL OR "{model_sutunu}"=\'\'').fetchone()[0]
+                     if model_sutunu else None)
+        return dict(durum="OK" if tekrar == 0 and not bos_model else "SORUN", n=n, tekrar_grubu=tekrar, model_kimligi_bos=bos_model)
+    finally:
+        c.close()
