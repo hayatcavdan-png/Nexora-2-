@@ -223,6 +223,56 @@ class MasterTest(unittest.TestCase):
         r = self.db.execute("SELECT durum, sonuc_neden FROM sm_islem WHERE coin='SOL'").fetchone()
         self.assertEqual(r[0], "gecersiz"); self.assertIn("kesildi", r[1])
 
+    def test_g12_coklu_kesinti_sonraki_kesinti_oncekini_silmez(self):
+        """G12 görev 84/85: işlem süresindeki kesinti, vadeden SONRA gelen ikinci kesintiyle ezilmemeli (eski kod geçerli sayıyordu)."""
+        m = self.mm()
+        m.karar([karar(coin="SOL")], {"SOL": dict(ok=True)}, NOW)
+        m.fiyat("SOL", NOW + 1, 5.0)                                                      # giriş NOW+1, vade NOW+61
+        m.akis_kesildi("SOL", NOW + 20)                                                   # işlem içinde kesinti
+        m.fiyat("SOL", NOW + 55, 6.0)
+        m.akis_kesildi("SOL", NOW + 62)                                                   # vadeden sonra ikinci kesinti
+        m.fiyat("SOL", NOW + 63, 6.0)
+        r = self.db.execute("SELECT durum, sonuc_neden FROM sm_islem WHERE coin='SOL'").fetchone()
+        self.assertEqual(r[0], "gecersiz"); self.assertIn("kesildi", r[1])
+
+    def test_g12_kesinti_defteri_budama_ve_sinir(self):
+        d = M.KesintiDefteri(saklama_sn=100, coin_basina=5)
+        for t in range(10): d.ekle("BTC", NOW + t)
+        self.assertEqual(len(d.kayit["BTC"]), 5)                                          # sınırlı
+        self.assertTrue(d.kesisir("BTC", NOW + 9, NOW + 9)); self.assertFalse(d.kesisir("ETH", NOW, NOW + 9))
+        d.ekle("BTC", NOW + 500)                                                          # eskiler budanır
+        self.assertEqual(list(d.kayit["BTC"]), [NOW + 500])
+        self.assertFalse(d.kesisir("BTC", NOW + 10, NOW + 499)); self.assertTrue(d.kesisir("BTC", NOW + 499, NOW + 501))
+        self.assertGreaterEqual(M.KESINTI_SAKLAMA_SN, max(M.ODEME) + M.GIRIS_BEKLE_SN + M.VADE_SESSIZ_SN)
+
+    def test_g12_kesinti_disindaki_islem_gecerli(self):
+        m = self.mm()
+        m.akis_kesildi("SOL", NOW - 5)                                                    # işlemden ÖNCE kesinti
+        m.karar([karar(coin="SOL")], {"SOL": dict(ok=True)}, NOW)
+        m.fiyat("SOL", NOW + 1, 5.0); m.fiyat("SOL", NOW + 60, 6.0)
+        m.akis_kesildi("SOL", NOW + 62); m.fiyat("SOL", NOW + 63, 6.0)                    # vadeden sonra kesinti: sonucu bozmaz
+        self.assertEqual(self.db.execute("SELECT durum FROM sm_islem WHERE coin='SOL'").fetchone()[0], "kazandi")
+
+    def test_g12_yeniden_baslatmada_acik_islem_gecersiz(self):
+        """Defter bellekte; yeniden başlatma, Servis.baglandi → akis_kesildi(now) ile açık işlemin penceresine kesinti yazar."""
+        m = self.mm(); m.karar([karar(coin="SOL")], {"SOL": dict(ok=True)}, NOW); m.fiyat("SOL", NOW + 1, 5.0)
+        m2 = M.Master(self.db, saat=lambda: NOW + 30, karne={})                           # süreç yeniden başladı
+        m2.akis_kesildi("SOL", NOW + 30)
+        m2.fiyat("SOL", NOW + 60, 6.0); m2.fiyat("SOL", NOW + 63, 6.0)
+        r = self.db.execute("SELECT durum, sonuc_neden FROM sm_islem WHERE coin='SOL'").fetchone()
+        self.assertEqual(r[0], "gecersiz"); self.assertIn("kesildi", r[1])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM sm_islem WHERE coin='SOL'").fetchone()[0], 1)   # çift sonuç yok
+
+    def test_g12_cift_sonuclandirma_yok(self):
+        """İki Master örneği (ör. eski süreç kapanmadan yenisi başladı) aynı işlemi sonuçlandırsa da özet ve nakit bir kez değişir."""
+        m = self.mm(); m.karar([karar()], {"BTC": dict(ok=True)}, NOW); m.fiyat("BTC", NOW + 1, 100.0)
+        m2 = M.Master(self.db, saat=lambda: NOW, karne={})
+        m.fiyat("BTC", NOW + 60, 101.0); m.fiyat("BTC", NOW + 62, 101.0)
+        m2.fiyat("BTC", NOW + 60, 101.0); m2.fiyat("BTC", NOW + 62, 101.0)
+        oz = self.db.execute("SELECT kazandi, kz FROM sm_ozet WHERE hesap='golge' AND strateji='donus' AND tf=60").fetchone()
+        self.assertEqual(oz[0], 1)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM sm_islem WHERE durum='kazandi'").fetchone()[0], 1)
+
     def test_sessiz_vade_saglikliysa_son_fiyat_degilse_iade(self):
         m = self.mm()
         m.karar([karar(), karar(coin="ETH")], {"BTC": dict(ok=True), "ETH": dict(ok=True)}, NOW)

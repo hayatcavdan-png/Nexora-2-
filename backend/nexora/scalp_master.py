@@ -184,6 +184,35 @@ class CevrimiciModel:
 
 
 # ---------------------------------------------------------------- hesap ve işlemler
+# G12 (görev 84/85): eski kod coin başına YALNIZ son kesintiyi tutuyordu; vadeden sonra gelen ikinci kesinti, işlem içindeki
+# kesintiyi siliyor ve işlem yanlışlıkla geçerli sayılabiliyordu. Defter, açık bir işlemin ömrü boyunca tüm kesintileri saklar.
+KESINTI_SAKLAMA_SN = 3600              # ≥ en uzun vade (300) + giriş bekleme + vade sessizliği; geniş pay (yeniden başlatma dahil)
+
+
+class KesintiDefteri:
+    """coin → sıralı kesinti zamanları. Sınırlı (coin başına en çok coin_basina kayıt) ve saklama süresinden eskiler budanır.
+    Kayıt dolarsa en eski düşer; bu, yalnız saklama penceresi içinde coin_basina'dan fazla kesinti olursa geçerli sayıma etki
+    edebilir — o durumda en eski kesinti zaten işlem ömrü dışında kalacak kadar eskidir (coin_basina × min aralık ≥ saklama)."""
+
+    def __init__(self, saklama_sn=KESINTI_SAKLAMA_SN, coin_basina=4096):
+        from collections import deque
+        self._deque = deque; self.saklama_sn, self.coin_basina = saklama_sn, coin_basina; self.kayit = {}
+
+    def ekle(self, coin, ts):
+        d = self.kayit.get(coin)
+        if d is None: d = self.kayit[coin] = self._deque(maxlen=self.coin_basina)
+        if d and ts < d[-1]:                                   # sıra dışı: sıralı ekle (nadir)
+            x = sorted(list(d) + [ts]); d.clear(); d.extend(x[-self.coin_basina:])
+        else: d.append(ts)
+        while d and d[-1] - d[0] > self.saklama_sn: d.popleft()
+
+    def kesisir(self, coin, bas, son):
+        return any(bas <= k <= son for k in self.kayit.get(coin, ()))
+
+    def son(self, coin):
+        d = self.kayit.get(coin); return d[-1] if d else None
+
+
 class Master:
     def __init__(self, db, saat=time.time, karne=None, havuz_karne=None):
         self.db, self.saat = db, saat
@@ -201,7 +230,7 @@ class Master:
         for tf, h in GH.onayli(self.havuz_karne, "scalping").items(): self.onayli[(HAVUZ, tf, None)] = h
         self.risk = RiskKoruyucu()
         self.son = {}                               # coin → (ts, px) son geçerli fiyat
-        self.kesinti = {}                           # coin → son akış kesintisi zamanı
+        self.kesinti = KesintiDefteri()             # G12: coin → TÜM yakın kesintiler (son kesinti öncekini ezmez)
         self.gozlemler = {}                         # AI gözlemleri: coin → [[tf, karar_ts, x, giris_ts, giris_px, vade_ts]]
         self.bellek = {}                            # coin → bekleyen/açık işlemler (her fiyatta veritabanı sorgusu olmasın)
         for r in self.db.execute("SELECT * FROM sm_islem WHERE durum IN ('bekliyor','acik')"):
@@ -359,7 +388,9 @@ class Master:
             for r in L:
                 if r["durum"] == "bekliyor" and r["karar_ts"] <= ts:
                     r.update(durum="acik", giris_ts=ts, giris_px=px, vade_ts=ts + r["tf"])
-                    self.db.execute("UPDATE sm_islem SET durum='acik', giris_ts=?, giris_px=?, vade_ts=? WHERE id=?", (ts, px, ts + r["tf"], r["id"]))
+                    c = self.db.execute("UPDATE sm_islem SET durum='acik', giris_ts=?, giris_px=?, vade_ts=? WHERE id=? AND durum='bekliyor'",
+                                        (ts, px, ts + r["tf"], r["id"]))
+                    if c.rowcount != 1: r["durum"] = "baska_ornek"     # G12: başka örnek girişi yazdı; bu örnek bırakır
                     yaz = True
             L[:] = [r for r in L if r["durum"] in ("bekliyor", "acik")]
             if n or yaz: self.db.commit()
@@ -380,8 +411,7 @@ class Master:
     def _gecerli_vade_fiyati(self, coin, son, vade_ts, giris_ts):
         if son is None or son[0] > vade_ts: return None, "vade fiyatı yok"
         if vade_ts - son[0] > BAYAT_SN: return None, f"vade fiyatı bayat ({vade_ts - son[0]:.0f} sn)"
-        k = self.kesinti.get(coin)
-        if k is not None and giris_ts <= k <= vade_ts: return None, "işlem süresince fiyat akışı kesildi"
+        if self.kesinti.kesisir(coin, giris_ts, vade_ts): return None, "işlem süresince fiyat akışı kesildi"
         return son[1], None
 
     def _vade(self, r, son, now):
@@ -391,14 +421,20 @@ class Master:
         if px == r["giris_px"]: d, kz, iade = "berabere", 0.0, tutar
         elif (px > r["giris_px"]) == (r["yon"] > 0): d, kz, iade = "kazandi", round(tutar * ODEME[tf], 6), round(tutar * (1 + ODEME[tf]), 6)
         else: d, kz, iade = "kaybetti", -tutar, 0.0
-        self.db.execute("UPDATE sm_islem SET durum=?, cikis_ts=?, cikis_px=?, kz=? WHERE id=?", (d, son[0], px, kz, r["id"]))
-        r["durum"] = d; self._ozet(r, d, kz)
+        c = self.db.execute("UPDATE sm_islem SET durum=?, cikis_ts=?, cikis_px=?, kz=? WHERE id=? AND durum='acik'",
+                            (d, son[0], px, kz, r["id"]))
+        r["durum"] = d
+        if c.rowcount != 1: return 0                 # G12: başka örnek zaten sonuçlandırdı → özet/nakit ikinci kez değişmez
+        self._ozet(r, d, kz)
         if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + iade)
         return 1
 
     def _gecersiz(self, r, neden, now):
-        self.db.execute("UPDATE sm_islem SET durum='gecersiz', cikis_ts=?, kz=0, sonuc_neden=? WHERE id=?", (now, neden, r["id"]))
-        r["durum"] = "gecersiz"; self._ozet(r, "gecersiz", 0.0)
+        c = self.db.execute("UPDATE sm_islem SET durum='gecersiz', cikis_ts=?, kz=0, sonuc_neden=? WHERE id=? AND durum IN ('bekliyor','acik')",
+                            (now, neden, r["id"]))
+        r["durum"] = "gecersiz"
+        if c.rowcount != 1: return 0                 # G12: çift sonuçlandırma yok
+        self._ozet(r, "gecersiz", 0.0)
         if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + r["tutar"])
         return 1
 
@@ -413,7 +449,7 @@ class Master:
                         (kz, r["hesap"], r["strateji"], r["tf"], saat))
 
     def akis_kesildi(self, coin, now=None):
-        self.kesinti[coin] = now or self.saat()
+        self.kesinti.ekle(coin, now or self.saat())
 
     def kontrol(self, now=None, saglikli=None):
         """Zamanlayıcı: girişi gelmeyen işlemler geçersiz; vadesi geçip yeni fiyat gelmeyenler son geçerli fiyatla (akış sağlıklıysa)
