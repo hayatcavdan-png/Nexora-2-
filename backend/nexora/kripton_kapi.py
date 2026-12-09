@@ -5,8 +5,10 @@ Kripton stratejileri aktif karardan çıkarılır; kod, karne, katalog ve geçmi
       göstergeleri kümelerinde kullanan İndikatör Havuzu modelleri HOLD (sinyal yok) verir — eğitilmiş model, üyeleri eksik
       bırakılarak sessizce değiştirilmez.
   NEXORA_KRIPTON=aktif: 7.4 / 8.0.1 davranışı aynen (yalnız geri alma).
-NATIVE V2: pasifte Kripton'a özgü 15 gösterge HİÇ hesaplanmaz (alanları `g`'de yoktur; sıfır ya da sahte değer yazılmaz);
-  EMA 100 / RSI 7 ortak_matematik.OrtakGostergeler ile hesaplanır. Laboratuvar betikleri Kripton'u kendiliğinden AÇMAZ: eski araştırma
+NATIVE V2: EMA 100 / RSI 7 ortak_matematik'e ayrıldı. İZOLE ADAY: NEXORA_KRIPTON_HESAP=kapali (yalnız pasifte geçerli) Kripton'a
+  özgü 15 göstergenin HESABINI da durdurur (alanları `g`'de olmaz; sıfır ya da sahte değer yazılmaz); EMA 100 / RSI 7
+  OrtakGostergeler ile sürer. Varsayılan KAPALI DEĞİLDİR (hesap V1'deki gibi sürer, karara girmez): DOT v8 havuz_ozellik 121 kartının
+  16'sının ısınma ölçümü bu göstergelerden gelir; anahtarı açmak DOT eğitim özellik setini 105'e düşürür ve DOT onayı ister. Laboratuvar betikleri Kripton'u kendiliğinden AÇMAZ: eski araştırma
   yalnız `--kripton-arastirma` bayrağıyla, o süreç içinde (arastirma_modu_ac) açılır; servis ortamından açılamaz.
 Değer her çağrıda okunur; servis ortamı değişince yeniden başlatma gerekir (yeniden başlatma sahibin kararıdır).
 Kripton'un kaldırılması bir finansal sonuç DEĞİLDİR; kârlılık etkisi ölçülmemiştir.
@@ -56,8 +58,16 @@ def aktif():
     return _arastirma or os.environ.get("NEXORA_KRIPTON", "pasif").strip().lower() == "aktif"
 
 
+HESAP_ANAHTARI = "NEXORA_KRIPTON_HESAP"
+
+
+def hesap_kapali():
+    """İzole aday anahtar: pasifte Kripton'a özgü gösterge hesabı da durur. Aktif / araştırma modunda her zaman hesaplanır."""
+    return not aktif() and os.environ.get(HESAP_ANAHTARI, "").strip().lower() == "kapali"
+
+
 def ortak_ekle(sahip, mum, g):
-    """Pasif mod: yalnız ortak EMA 100 / RSI 7 (sahip başına tek durum)."""
+    """Hesap kapalı (izole aday): yalnız ortak EMA 100 / RSI 7 (sahip başına tek durum)."""
     o = sahip.__dict__.get("_ortak_gos")
     if o is None: o = sahip.__dict__["_ortak_gos"] = OrtakGostergeler()
     return o.ekle(mum, g)

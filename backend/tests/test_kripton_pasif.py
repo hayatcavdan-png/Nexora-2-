@@ -24,8 +24,9 @@ def _son_g(n=1500):
 
 
 class PasifTest(unittest.TestCase):
+    """Pasif + izole aday (NEXORA_KRIPTON_HESAP=kapali): en sıkı pasif; Kripton hesabı da durur."""
     def setUp(self):
-        self._m = mod("pasif"); self._m.__enter__()
+        self._m = mod("pasif", "kapali"); self._m.__enter__(); self.assertTrue(kripton_kapi.hesap_kapali())
         self.assertFalse(kripton_kapi.aktif()); self.assertFalse(kripton_kapi.arastirma_modu())
 
     def tearDown(self):
@@ -65,7 +66,7 @@ class PasifTest(unittest.TestCase):
         self.assertIsNotNone(oy["ema100"]); self.assertIsNotNone(oy["rsi7"])
 
     def test_temel_strateji_ve_ai_vektoru_degismez(self):
-        pas, akt = motor_kos("pasif"), motor_kos("aktif")
+        pas, akt = motor_kos("pasif", hesap="kapali"), motor_kos("aktif")
         self.assertEqual(len(pas), len(akt)); self.assertGreater(len(pas), 300)
         for p, a in zip(pas, akt):
             self.assertFalse([s for s in p.oylar if s in KRIPTON or s.startswith("kk:")]); self.assertIsNone(p.av)
@@ -132,6 +133,41 @@ class PasifTest(unittest.TestCase):
     def test_bagimlilik_sozlesmesi(self):
         self.assertEqual(kripton_kapi.sozlesme_ihlalleri(["rsi", "ema100", "rsi7", "macd_hist"]), [])
         self.assertEqual(kripton_kapi.sozlesme_ihlalleri(["rsi", "wt1", "crsi"]), ["crsi", "wt1"])
+
+
+
+class PasifVarsayilanTest(unittest.TestCase):
+    """Varsayılan pasif (anahtar yok): Kripton karara girmez ama özgü gösterge hesabı sürer — DOT v8 havuz kartları bunu kullanır."""
+    def setUp(self):
+        self._m = mod("pasif"); self._m.__enter__(); self.addCleanup(self._m.__exit__, None, None, None)
+
+    def test_anahtar_varsayilan_kapali_degil_ve_aktifte_gecersiz(self):
+        self.assertFalse(kripton_kapi.aktif()); self.assertFalse(kripton_kapi.hesap_kapali())
+        with mod("aktif", "kapali"): self.assertFalse(kripton_kapi.hesap_kapali())   # geri alma modunda hesap hep açık
+        with mod("pasif", "evet"): self.assertFalse(kripton_kapi.hesap_kapali())     # yalnız tam "kapali" değeri
+
+    def test_hesap_surer_havuz_oylari_aktifle_ayni(self):
+        g = _son_g()
+        self.assertEqual(sorted(kripton_kapi.OZGU_ALANLAR - set(g)), [])
+        with mod("aktif"): ga = _son_g()
+        oy, oya = GH.oylar(g), GH.oylar(ga)
+        self.assertEqual({k: v is None for k, v in oy.items()}, {k: v is None for k, v in oya.items()})   # DOT kart ısınması korunur
+        self.assertEqual(oy, oya)
+
+    def test_karar_kripton_siz_temel_ve_vektor_ayni(self):
+        pas, akt = motor_kos("pasif"), motor_kos("aktif")
+        self.assertEqual(len(pas), len(akt)); self.assertGreater(len(pas), 300)
+        for p, a in zip(pas, akt):
+            self.assertFalse([s for s in p.oylar if s in KRIPTON or s.startswith("kk:")]); self.assertIsNone(p.av)
+            for s in TEMEL: self.assertEqual(p.oylar.get(s), a.oylar.get(s), s)
+            self.assertEqual(list(p.x), list(a.x)); self.assertEqual(p.b, a.b); self.assertEqual(p.rejim, a.rejim)
+
+    def test_havuz_bagimli_modeller_hold(self):
+        karne = GH.karne_yukle(); g = _son_g(); n = 0
+        for grup in karne["gruplar"]:
+            for tf, md in GH.modeller(karne, grup, hepsi=True).items():
+                if kripton_kapi.havuz_bagimli(md): n += 1; self.assertIsNone(md.karar(g))
+        self.assertEqual(n, 6)
 
 
 if __name__ == "__main__":

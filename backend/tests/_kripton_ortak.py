@@ -10,21 +10,24 @@ HAVUZ_KARNE_SHA256 = "c3ef96d04108cd392f33586d558297504ed8cc08736212642322bf8cae
 
 
 @contextlib.contextmanager
-def mod(m):
-    """NEXORA_KRIPTON'u geçici ayarlar; araştırma bayrağını kapalı tutar ve eski hâle döndürür."""
-    eski, eski_a = os.environ.get("NEXORA_KRIPTON"), kripton_kapi._arastirma
+def mod(m, hesap=None):
+    """NEXORA_KRIPTON ve NEXORA_KRIPTON_HESAP'ı geçici ayarlar; araştırma bayrağını kapalı tutar ve eski hâle döndürür."""
+    yeni = {"NEXORA_KRIPTON": m, kripton_kapi.HESAP_ANAHTARI: hesap}
+    eski, eski_a = {k: os.environ.get(k) for k in yeni}, kripton_kapi._arastirma
     kripton_kapi._arastirma = False
-    if m is None: os.environ.pop("NEXORA_KRIPTON", None)
-    else: os.environ["NEXORA_KRIPTON"] = m
+    for k, v in yeni.items():
+        if v is None: os.environ.pop(k, None)
+        else: os.environ[k] = v
     try: yield
     finally:
         kripton_kapi._arastirma = eski_a
-        if eski is None: os.environ.pop("NEXORA_KRIPTON", None)
-        else: os.environ["NEXORA_KRIPTON"] = eski
+        for k, v in eski.items():
+            if v is None: os.environ.pop(k, None)
+            else: os.environ[k] = v
 
 
-def motor_kos(m, n=1500):
-    with mod(m):
+def motor_kos(m, n=1500, hesap=None):
+    with mod(m, hesap):
         cm = CoinMotor("BTC", None, karne_kombolari(karne_yukle()), GH.modeller(GH.karne_yukle(), "scalping"))
         out = []
         for x in seri(n): out.extend(cm.mum(x))
