@@ -59,20 +59,31 @@ class KotaYoneticisi:
             if not self.dosya:
                 return fn(self._durum)
             import fcntl
-            fd = os.open(self.dosya, os.O_RDWR | os.O_CREAT, 0o600)
+            # 05.2: kilit ayrı dosyada; durum geçici dosya + fsync + os.replace ile ATOMİK yazılır (yazım ortasında
+            # çökme/elektrik kesintisi yarım JSON bırakmaz, 429 soğuması kaybolmaz)
+            kfd = os.open(self.dosya + ".kilit", os.O_RDWR | os.O_CREAT, 0o600)
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX)
-                ham = os.read(fd, 4096)
+                fcntl.flock(kfd, fcntl.LOCK_EX)
+                try:
+                    with open(self.dosya, "rb") as f: ham = f.read(4096)
+                except FileNotFoundError:
+                    ham = b""
                 try:
                     d = json.loads(ham.decode()) if ham else self._yeni()
                     if not isinstance(d, dict) or not all(k in d for k in _ALANLAR): raise ValueError
                 except ValueError:
                     d = self._yeni()                          # bozuk durum: güvenli varsayılan (tam kova değil, soğuma yok)
                 sonuc = fn(d)
-                os.lseek(fd, 0, os.SEEK_SET); os.ftruncate(fd, 0); os.write(fd, json.dumps(d).encode())
+                gecici = f"{self.dosya}.{os.getpid()}.tmp"
+                fd = os.open(gecici, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                try:
+                    os.write(fd, json.dumps(d).encode()); os.fsync(fd)
+                finally:
+                    os.close(fd)
+                os.replace(gecici, self.dosya)
                 return sonuc
             finally:
-                os.close(fd)                                  # flock dosya kapanınca bırakılır
+                os.close(kfd)                                 # flock dosya kapanınca bırakılır
 
     def _doldur(self, d, simdi):
         if simdi < float(d["son"]):                           # saat geri gitti (ör. yeniden başlatma/NTP): jeton üretme,
