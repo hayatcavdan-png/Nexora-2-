@@ -32,6 +32,15 @@ private fun oranRenk(oran: Double?, be: Double?): Color = when {
 private val DURUM_RENK = mapOf("eklendi" to Nx.Nane, "mevcut" to Nx.Gok, "eşdeğer" to Nx.Gok, "eklenmedi" to Nx.Kehribar,
                                "elendi" to Nx.Kirmizi, "erişilmedi" to Nx.Soluk, "bulunamadı" to Nx.Soluk)
 
+/** NATIVE V2: Kripton isteğe bağlı araştırma arşivi (kurucu). d: /kripton-arsiv yanıtı; yoksa ana ekran özeti (x.scalp.kripton) gösterilir. */
+fun LazyListScope.masterKriptonArsiv(d: UcDurum?, x: JSONObject) {
+    val s = x.optJSONObject("scalp") ?: JSONObject()
+    val adlar = s.optJSONObject("gostergeler")?.optJSONArray("kutuphane").nesneler().associate { it.str("kod") to it.str("ad") }
+    if (d != null) item(key = "kra_durum") { VeriDurumu(d.ts, d.hata) { d.yenile() } }
+    val a = d?.veri
+    masterKripton(if (a?.optJSONObject("kripton") != null) a else s, adlar)
+}
+
 fun LazyListScope.masterKripton(s: JSONObject, adlar: Map<String, String>) {
     val k = s.optJSONObject("kripton")
     if (k == null) {
@@ -51,6 +60,7 @@ fun LazyListScope.masterKripton(s: JSONObject, adlar: Map<String, String>) {
                 Text("Finansal etki: " + k.str("finansal_etki"), color = Nx.Soluk, fontSize = 11.5.sp)
             }
         }
+        if (!k.has("katalog")) return   // NATIVE V2: karar ekranı yalnız özet taşır; tam arşiv /kripton-arsiv'den gelir
     }
     val kat = k.optJSONObject("katalog")
     item(key = "kr_bas") {

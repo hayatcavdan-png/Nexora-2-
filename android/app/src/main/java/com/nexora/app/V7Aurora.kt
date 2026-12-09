@@ -292,7 +292,7 @@ fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
     (if (g == Grup.SCALP) listOf("strat" to "Stratejiler", "robot" to "Robot") else emptyList()) + listOf("ayar" to "Ayarlar")
 
 fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: String, sekmeSec: (String) -> Unit, geri: () -> Unit,
-                                   komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, havuz: UcDurum? = null,
+                                   komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, havuz: UcDurum? = null, kripton: UcDurum? = null,
                                    havuzAc: (() -> Unit)? = null, ayarEk: LazyListScope.() -> Unit) {
     val x = d.veri
     item(key = "ga_bas") {
@@ -341,7 +341,9 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
         "aday" -> adaylar?.invoke(this)
         "strat" -> if (x.has("scalp")) scalpMaster(x, "strat") else item(key = "ga_strat") { ScalpStratejiKarnesi(x) }
         "robot" -> pocketRobot(x)
-        "radar", "acik", "gecmis", "gosterge", "kripton", "yz", "risk", "arsiv" -> scalpMaster(x, sekme)   // 7.3 Master sekmeleri (7.4: kripton)
+        "radar", "acik", "gecmis", "gosterge", "yz", "risk", "arsiv" -> scalpMaster(x, sekme)   // 7.3 Master sekmeleri
+        "kripton" -> if (kurucu) masterKriptonArsiv(kripton, x)                                 // NATIVE V2: isteğe bağlı araştırma arşivi
+                     else item(key = "ga_kr_yok") { CamKart { Text("Kripton arşivi yalnızca kurucuya açık.", color = Nx.Soluk, fontSize = 13.sp) } }
         "havuz" -> scalperHavuzu(x)                     // 7.2: scalper gölge havuzu
         "ihavuz" -> if (havuz != null) indikatorHavuzu(havuz, havuzGrupKodu(g), havuzAc)          // 8.0 İndikatör Havuzu (kurucu)
                     else item(key = "ga_ih_yok") { CamKart { Text("İndikatör Havuzu yalnızca kurucuya açık.", color = Nx.Soluk, fontSize = 13.sp) } }

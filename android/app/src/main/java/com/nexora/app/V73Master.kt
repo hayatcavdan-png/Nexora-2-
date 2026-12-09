@@ -88,8 +88,9 @@ private fun durumAdi(d: String): Pair<String, Color> = when (d) {
 
 fun scalpMasterSekmeleri(kurucu: Boolean): List<Pair<String, String>> =
     listOf("genel" to "Genel", "radar" to "Fırsat Radarı", "acik" to "Açık İşlemler", "gecmis" to "İşlem Geçmişi", "gosterge" to "İndikatörler",
-           "strat" to "Stratejiler", "kripton" to "Kripton İndikatörleri", "yz" to "Yapay Zekâ Öğrenme", "risk" to "Risk ve Performans") +
-    (if (kurucu) listOf("ihavuz" to "İndikatör Havuzu", "havuz" to "Scalper Havuzu") else emptyList()) + listOf("arsiv" to "7.1 Arşivi", "ayar" to "Ayarlar")
+           "strat" to "Stratejiler", "yz" to "Yapay Zekâ Öğrenme", "risk" to "Risk ve Performans") +
+    (if (kurucu) listOf("ihavuz" to "İndikatör Havuzu", "havuz" to "Scalper Havuzu") else emptyList()) + listOf("arsiv" to "7.1 Arşivi") +
+    (if (kurucu) listOf("kripton" to "Kripton Arşivi") else emptyList()) + listOf("ayar" to "Ayarlar")   // NATIVE V2: Kripton karar sekmelerinden ayrıldı
 
 /** Master sekmeleri. x: /grup?kod=scalp yanıtı. */
 fun LazyListScope.scalpMaster(x: JSONObject, sekme: String) {

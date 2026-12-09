@@ -252,6 +252,8 @@ fun App() {
     // 8.0 İndikatör Havuzu: tam ekran ya da Scalping / BTC / Hyperliquid grup sekmesi açıkken (yalnız kurucu)
     val havuzD = rememberUc(url, key, "/havuz", 60_000, v.bagli && v.kurucu &&
                             (ekran == "ihavuz" || (ekran in setOf("grup_scalp", "grup_btc", "grup_hl") && grupSekme == "ihavuz")))
+    // NATIVE V2: Kripton arşivi yalnız kurucu Kripton Arşivi sekmesini açınca, 5 dakikada bir (ana ekran Kripton yükü taşımaz)
+    val kriptonD = rememberUc(url, key, "/kripton-arsiv", 300_000, v.bagli && v.kurucu && ekran == "grup_scalp" && grupSekme == "kripton")
     var hlKomut by remember { mutableStateOf<HlKomut?>(null) }
     fun hlKadroKomut(k: HlKomut) = scope.launch {
         val r = komutGonder(url, key, "/hl/kadro", JSONObject().put("wallet", k.wallet).put("kopya", k.kopya))
@@ -347,7 +349,7 @@ fun App() {
                         val sekme = if (grupSekmeleri(g, v.kurucu).any { it.first == grupSekme }) grupSekme else "genel"
                         grupDetayAurora(g, grupD, v.kurucu, sekme, { grupSekme = it }, { ekran = "gruplar" }, { bekleyen = it },
                             if (g == Grup.HL && v.kurucu) ({ item(key = "gd_hl_aday") { HlAdayKarti(hlAdayD) { hlKomut = it } } }) else null,
-                            havuz = if (v.kurucu) havuzD else null, havuzAc = { ekran = "ihavuz" }) {
+                            havuz = if (v.kurucu) havuzD else null, kripton = if (v.kurucu) kriptonD else null, havuzAc = { ekran = "ihavuz" }) {
                             when (g) {
                                 Grup.SOL -> item(key = "gd_sol_ek") {
                                     NeonDugme(if (v.kurucu) "Risk ve bot ayarları ›" else "Bot ve hesap ayarları ›", Nx.Lila, Modifier.fillMaxWidth(), Ik.DISLI) {
