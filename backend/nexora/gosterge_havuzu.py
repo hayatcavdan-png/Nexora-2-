@@ -194,7 +194,6 @@ class HavuzModeli:
         self.b = float(d.get("sabit", 0.0))
         self.esik = float(d["esik"])
         self.havuz = frozenset(d.get("havuz") or ()) or None      # 8.0.1: okunan sayımı yalnız havuzdaki 100 gösterge üzerinden
-        self.kripton_bagimli = kripton_kapi.havuz_bagimli(self)    # NATIVE V1: pasifte bu model HOLD (üyesiz hâli doğrulanmadı)
         assert len(self.w) == len(self.kumeler)
 
     def kume_oylari(self, v):
@@ -211,7 +210,7 @@ class HavuzModeli:
     def karar(self, g):
         """Dönüş: None (havuzdaki göstergelerden 10'dan azı okunduysa) ya da dict(yon, p, okunan, kumeler, kullanilan).
         yon 0 = eşik geçilmedi. NATIVE V1: Kripton pasifken Kripton'a özgü üyeli model None (HOLD) döner."""
-        if self.kripton_bagimli and not kripton_kapi.aktif(): return None
+        if not kripton_kapi.aktif() and kripton_kapi.havuz_bagimli(self): return None   # NATIVE V1: üyesiz hâli doğrulanmadı
         v = oylar(g)
         okunan = [k for k, x in v.items() if x is not None and (self.havuz is None or k in self.havuz)]
         if len(okunan) < EN_AZ_GOSTERGE: return None
