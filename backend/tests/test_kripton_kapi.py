@@ -73,6 +73,18 @@ class KapiTest(unittest.TestCase):
         os.environ["NEXORA_KRIPTON"] = "aktif"
         self.assertEqual(p, havuz_sinyali(temiz, son))
 
+    def test_btc_hl_havuz_golge_hold(self):
+        from nexora import havuz_golge as HG
+        karne = GH.karne_yukle()
+        gs = Gostergeler(); son = None
+        for x in seri(1500): son = gs.ekle(x)
+        for grup in ("btc", "hl"):
+            for tf, md in GH.modeller(karne, grup, hepsi=True).items():
+                os.environ["NEXORA_KRIPTON"] = "pasif"; k = HG.karar_kaydi(son, md)
+                self.assertIsNone(k["yon"]); self.assertIsNone(k["p"]); self.assertTrue(k["oylar"])   # okuma kaydı korunur, karar HOLD
+                os.environ["NEXORA_KRIPTON"] = "aktif"
+                self.assertIsNotNone(HG.karar_kaydi(son, md)["p"], (grup, tf))
+
     def test_55_alan(self):
         os.environ["NEXORA_KRIPTON"] = "pasif"
         gs = Gostergeler(); son = None

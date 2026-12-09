@@ -263,7 +263,6 @@ def havuz_sinyali(model, g):
     """İndikatör Havuzu kararı → Sinyal (yön verilmediyse ya da 10'dan az gösterge okunduysa None). Güç: modelin olasılık
     payı (|p − 0,5| × 2); kazanma olasılığı DEĞİLDİR (o, karnenin örneklem dışı oranıdır)."""
     if model is None: return None
-    if not kripton_kapi.aktif() and kripton_kapi.havuz_bagimli(model): return None   # HOLD: model Kripton üyesiz doğrulanmadı
     k = model.karar(g)
     if not k or not k["yon"]: return None
     yon = k["yon"]
