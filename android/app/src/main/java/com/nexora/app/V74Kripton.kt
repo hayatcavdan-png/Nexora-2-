@@ -32,6 +32,14 @@ private fun oranRenk(oran: Double?, be: Double?): Color = when {
 private val DURUM_RENK = mapOf("eklendi" to Nx.Nane, "mevcut" to Nx.Gok, "eşdeğer" to Nx.Gok, "eklenmedi" to Nx.Kehribar,
                                "elendi" to Nx.Kirmizi, "erişilmedi" to Nx.Soluk, "bulunamadı" to Nx.Soluk)
 
+/** NATIVE V2: Kripton karar sekmelerinden çıkar; yalnız kurucuya "Ayarlar"dan önce "Kripton Arşivi" olarak eklenir. */
+fun kriptonArsivSekmesi(l: List<Pair<String, String>>, kurucu: Boolean): List<Pair<String, String>> {
+    val ana = l.filter { it.first != "kripton" }
+    if (!kurucu) return ana
+    val i = ana.indexOfFirst { it.first == "ayar" }.let { if (it < 0) ana.size else it }
+    return ana.take(i) + ("kripton" to "Kripton Arşivi") + ana.drop(i)
+}
+
 /** NATIVE V2: Kripton isteğe bağlı araştırma arşivi (kurucu). d: /kripton-arsiv yanıtı; yoksa ana ekran özeti (x.scalp.kripton) gösterilir. */
 fun LazyListScope.masterKriptonArsiv(d: UcDurum?, x: JSONObject) {
     val s = x.optJSONObject("scalp") ?: JSONObject()
