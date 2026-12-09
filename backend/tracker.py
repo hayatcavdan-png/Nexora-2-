@@ -213,6 +213,8 @@ def main():
                 for r in tr.last_poll_rows:                 # WebSocket'in kaçırıp yoklamanın bulduğu
                     show(r)
                 try:                                        # 05: başarısız/yarıda kalmış taze imzaları güvenle yeniden dene
+                    bk = tr.bekleyen_tara()                 # 05.1: çalışırken yarıda kalan (yeniden başlatmayı beklemeden)
+                    if bk["karardan"] or bk["yeniden"]: print(f"  bekleyen kurtarma: {bk}", flush=True)
                     yd = tr.yeniden_degerlendir()
                     if yd["denendi"]: print(f"  yeniden değerlendirme: {yd}", flush=True)
                 except Exception as e:

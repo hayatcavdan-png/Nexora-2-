@@ -25,6 +25,7 @@ BUSY_MS = 10000           # SQLite busy_timeout
 BASLANGIC_DENEME = 6      # başlangıç şema/cüzdan yazımı kilitliyse deneme sayısı (artan bekleme, en çok ~1 dk + busy)
 YENIDEN_UST = 2           # başarısız RPC imzası en çok bu kadar yeniden değerlendirilir (yalnız taze olanlar)
 DB_DENEME = 4             # 'database is locked' için en çok deneme (kilit DIŞINDA artan bekleme)
+BEKLEYEN_YAS_SN = 60      # 05.1: çalışırken bu kadar eski 'bekleyen' kayıt yarıda kalmış sayılır (işlem en çok ~retries*delay+karar sürer)
 TX_VERSION = 1      # Solana transaction v1 (Eylül 2026). 0 verilirse v1 işlemlerde RPC -32015 döner.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tracker_wallets(wallet TEXT PRIMARY KEY, last_sig TEXT,
@@ -381,35 +382,54 @@ class LiveTracker:
         self._tur += 1
         return report
 
-    def _bekleyen_kurtar(self):
+    def _bekleyen_kurtar(self, en_az_yas=None):
         """05: önceki süreç 'görüldü' ile sinyal kaydı arasında öldüyse (çökme/SIGKILL/kilit):
         - karar_izi'nde kararı varsa: karar yinelenmez (çift işlem yok), sinyal satırı karardan 'kurtarma' kaynağıyla yazılır;
         - kararı yoksa: 'görüldü' geri alınır ve imza tracker_failed'e 'yarida_kesildi' olarak düşer -> yeniden_degerlendir().
-        Hiçbir hata başlangıcı düşürmez."""
+        05.1: en_az_yas verilirse ÇALIŞIRKEN de kullanılır (sinyal yazımı DBMesgul/istisna ile kaldıysa yeniden başlatmayı
+        beklemez). İşlemi süren imza (_isleniyor) ve bu arada tamamlanmış kayıt aynı kilit altında yeniden denetlenir:
+        çift sinyal yazılmaz. Hiçbir hata başlangıcı/turu düşürmez."""
         out = dict(karardan=0, yeniden=0)
         try:
-            rows = self.db.execute("SELECT sig, wallet, ts FROM tracker_bekleyen").fetchall()
+            with self.lock:
+                if en_az_yas is None:
+                    rows = self.db.execute("SELECT sig, wallet, ts FROM tracker_bekleyen").fetchall()
+                else:
+                    rows = self.db.execute("SELECT sig, wallet, ts FROM tracker_bekleyen WHERE ts <= ?",
+                                           (self.clock() - en_az_yas,)).fetchall()
         except sqlite3.Error:
             return out
         for sig, wallet, ts in rows:
+            if (wallet, sig) in self._isleniyor: continue
             try:
                 k = self.paper.karar_izi(f"{wallet}:{sig}") if hasattr(self.paper, "karar_izi") else None
             except Exception:
                 k = None
-            try:
+
+            def kurtar():
+                if (wallet, sig) in self._isleniyor or not self.db.execute(
+                        "SELECT 1 FROM tracker_bekleyen WHERE sig=? AND wallet=?", (sig, wallet)).fetchone():
+                    return None                                  # bu arada tamamlandı ya da hâlâ işleniyor
                 if k:
-                    self._yaz(lambda: (self.db.execute("""INSERT INTO tracker_signals(ts,wallet,sig,side,token,latency_s,
+                    self.db.execute("""INSERT INTO tracker_signals(ts,wallet,sig,side,token,latency_s,
                             decision,reason,source) VALUES(?,?,?,?,?,?,?,?,?)""", (self.clock(), wallet, sig, str(k.get("side") or "").upper(),
-                            k.get("token"), k.get("yas_sn"), k.get("karar"), k.get("gerekce"), "kurtarma")),
-                        self.db.execute("DELETE FROM tracker_bekleyen WHERE sig=? AND wallet=?", (sig, wallet))))
-                    out["karardan"] += 1
+                            k.get("token"), k.get("yas_sn"), k.get("karar"), k.get("gerekce"), "kurtarma"))
                 else:
-                    self._yaz(lambda: (self.db.execute("DELETE FROM tracker_seen WHERE sig=? AND wallet=?", (sig, wallet)),
-                        self.db.execute("INSERT OR REPLACE INTO tracker_failed VALUES(?,?,?,?)", (sig, wallet, "yarida_kesildi", ts)),
-                        self.db.execute("DELETE FROM tracker_bekleyen WHERE sig=? AND wallet=?", (sig, wallet))))
-                    out["yeniden"] += 1
+                    self.db.execute("DELETE FROM tracker_seen WHERE sig=? AND wallet=?", (sig, wallet))
+                    self.db.execute("INSERT OR REPLACE INTO tracker_failed VALUES(?,?,?,?)", (sig, wallet, "yarida_kesildi", ts))
+                self.db.execute("DELETE FROM tracker_bekleyen WHERE sig=? AND wallet=?", (sig, wallet))
+                return "karardan" if k else "yeniden"
+            try:
+                sonuc = self._yaz(kurtar)
             except sqlite3.Error:
                 continue
+            if sonuc: out[sonuc] += 1
+        return out
+
+    def bekleyen_tara(self, en_az_yas=BEKLEYEN_YAS_SN):
+        """05.1: çalışırken yarıda kalmış imzaları (en az en_az_yas sn önce 'görüldü') kurtarır; sayaçlara ekler."""
+        out = self._bekleyen_kurtar(en_az_yas=en_az_yas)
+        for k, v in out.items(): self.sayac["bekleyen_" + k] = self.sayac.get("bekleyen_" + k, 0) + v
         return out
 
     def yeniden_degerlendir(self, en_cok=5):
