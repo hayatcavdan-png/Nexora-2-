@@ -17,10 +17,10 @@ scalp_lab_uret.py çıktısındaki gösterge ATOMLARI (her karar anında her gö
      fiyatıyla dolumun şişirdiği sonuç; 5 dk mum oluşurken görünüp kapanışta kaybolan sinyaller; Sine-Weighted MA örnek kodu.
 Sonuç karne["kripton"] alanına yazılır (ana karne scalp_lab_analiz.py ile üretilmiş olmalıdır)."""
 import json, math, os, sys, time
-os.environ.setdefault("NEXORA_KRIPTON", "aktif")   # NATIVE V1: Kripton araştırması pasif arşivi yeniden üretebilsin
 
 import numpy as np
 
+from nexora import kripton_kapi
 from nexora import scalp_kripton as KR
 from nexora import scalp_lab as L
 from nexora.scalp_gosterge import Gostergeler
@@ -478,6 +478,7 @@ def rapor(karne, klasor):
 
 
 if __name__ == "__main__":
+    sys.argv = kripton_kapi.lab_kapisi(sys.argv)          # NATIVE V2: Kripton yalnız --kripton-arastirma ile (açık araştırma modu)
     calistir(*sys.argv[1:5])
     if len(sys.argv) > 5:
         with open(sys.argv[3], encoding="utf-8") as f: rapor(json.load(f), sys.argv[5])

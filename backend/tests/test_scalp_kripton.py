@@ -1,7 +1,7 @@
 """7.4 Kripton Gösterge Zekâsı: yeni göstergelerin referans hesapları (bağımsız, saf yazılmış), geleceği görmeme (önek testi:
 gelecekteki mumlar değişince geçmiş değerler değişmez), Heikin Ashi yalnızca sinyal, atom / kombinasyon kuralları, Kripton
 stratejilerinin kayıtları ve canlı motorla parite. Gerçek ağ yok; gerçek para yok."""
-import math, os, random, unittest
+import math, random, unittest
 
 from nexora import scalp_kripton as K
 from nexora.scalp_gosterge import GOSTERGELER, Gostergeler
@@ -9,17 +9,16 @@ from nexora.scalp_motor import CoinMotor
 from nexora.scalp_strateji import KRIPTON, STRATEJI_ACIKLAMA, STRATEJI_AD, STRATEJILER, TEMEL, UZMANLAR, degerlendir, strateji_ad
 from test_scalp_master import NOW, seri
 
-_ESKI = None
+from _kripton_ortak import mod
 
 
-def setUpModule():          # NATIVE V1: Kripton pasif arşivdir; bu dosya arşivin (aktif mod) davranışını sınar
-    global _ESKI
-    _ESKI = os.environ.get("NEXORA_KRIPTON"); os.environ["NEXORA_KRIPTON"] = "aktif"
+class _AktifArsiv(unittest.TestCase):
+    """NATIVE V2: bu dosya Kripton ARŞİVİNİN (aktif mod) davranışını sınar. Ortam her testte kurulur ve geri alınır; modül düzeyinde
+    kurulmaz (V1'deki setUpModule pytest altında bir sonraki modüle sızıyordu)."""
 
+    def setUp(self):
+        m = mod("aktif"); m.__enter__(); self.addCleanup(m.__exit__, None, None, None)
 
-def tearDownModule():
-    if _ESKI is None: os.environ.pop("NEXORA_KRIPTON", None)
-    else: os.environ["NEXORA_KRIPTON"] = _ESKI
 
 KR_ALAN = ("ha_renk", "ha_seri", "ha_fitilsiz", "wt1", "wt2", "sqz_val", "sqz_sayi", "qqe_rsima", "qqe_cizgi", "qqe_yon", "qqemod",
            "swma_sinyal", "ssl_yon", "sslh_yon", "rf_durum", "rf_sinyal", "trf_durum", "trf_sinyal", "tsi", "ce_yon", "ce_sinyal",
@@ -33,11 +32,11 @@ def anlik(mumlar):
     return out
 
 
-class ReferansTest(unittest.TestCase):
+class ReferansTest(_AktifArsiv):
     @classmethod
     def setUpClass(cls):
         cls.m = seri(1500)
-        cls.s = anlik(cls.m)
+        with mod("aktif"): cls.s = anlik(cls.m)
         cls.g = [x[0] for x in cls.s]
 
     def test_heikin_ashi(self):
@@ -118,7 +117,7 @@ class ReferansTest(unittest.TestCase):
         self.assertTrue(0 <= son["crsi"] <= 100); self.assertTrue(-1 <= son["tsi"] <= 1)
 
 
-class GelecegiGormemeTest(unittest.TestCase):
+class GelecegiGormemeTest(_AktifArsiv):
     def test_onek_degismezligi(self):
         """Gelecekteki mumlar tamamen değiştirilse de geçmişteki gösterge değerleri ve atomlar AYNI kalır (lookahead / repaint yok)."""
         a = seri(1200, tohum=11); b = a[:800] + seri(400, tohum=99, bas=a[800][0])
@@ -146,7 +145,7 @@ class GelecegiGormemeTest(unittest.TestCase):
         self.assertEqual(len(canli[300]), 120)
 
 
-class AtomKomboTest(unittest.TestCase):
+class AtomKomboTest(_AktifArsiv):
     def test_atom_sirasi_ve_degerler(self):
         self.assertEqual(len(K.ATOM_SIRA), len(K.OLAYLAR) + len(K.DURUMLAR) + len(K.KALITELER))
         for g, o, av in anlik(seri(900)):

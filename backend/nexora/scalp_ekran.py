@@ -114,8 +114,10 @@ def _hucre_istat(c, hesap):
     return out
 
 
-def detay(g, now):
-    """Scalping detay sekmeleri. g: grup() çıktısı (iç alanlarıyla)."""
+def detay(g, now, kripton_tam=False):
+    """Scalping detay sekmeleri. g: grup() çıktısı (iç alanlarıyla).
+    NATIVE V2: Kripton pasifken ana yanıtta Kripton yalnız kısa durum kaydıdır; Kripton/kombinasyon strateji satırları ve Kripton'a özgü
+    göstergeler ana listelerde yer almaz. Tam arşiv yalnız isteğe bağlı: kripton_arsiv() (kripton_tam=True)."""
     c = K._ro(g["_yol"])
     if c is None: return {}
     try:
@@ -170,6 +172,8 @@ def detay(g, now):
                                                           sinyal_n=m.get("sinyal_n"), sinyal_oran_pct=round(100 * m["sinyal_kaz"] / m["sinyal_n"], 2) if m.get("sinyal_n") else None)
     for tf, m in (kr.get("modeller") or {}).items():
         mod.setdefault(tf, {})["karne"] = dict(esik=m.get("esik"), egitim_n=m.get("egitim_n"))
+    tam = kripton_tam or kripton_kapi.aktif()
+    ana = strat if tam else [x for x in strat if x["kaynak"] == "temel"]          # NATIVE V2: karar ekranı Kripton'suz
     gunluk = g.get("gunluk") or {}
     gun_kz = gunluk.get("kz") or 0.0
     portfoy = kr.get("portfoy")
@@ -183,17 +187,32 @@ def detay(g, now):
                        likidite=_json(dur.get("likidite")), son_saatlik=dur.get("son_saatlik"),
                        basabas={str(tf): round(100 * M.basabas(tf), 2) for tf in TF_SN}, odeme={str(tf): M.ODEME[tf] for tf in TF_SN}),
             radar=radar, acik=g["_acik"], gecmis=[_islem_satiri(x) for x in gecmis], golge_gecmis=[_islem_satiri(x) for x in golge_gecmis],
-            gostergeler=dict(kutuphane=[dict(kod=k, ad=a, aile=f, aile_ad=AILELER[f], veri=v, canli_yalniz=cy) for k, a, f, v, cy in GOSTERGELER],
+            gostergeler=dict(kutuphane=[dict(kod=k, ad=a, aile=f, aile_ad=AILELER[f], veri=v, canli_yalniz=cy) for k, a, f, v, cy in GOSTERGELER
+                                        if tam or k not in kripton_kapi.OZGU_GOSTERGELER],
                              canli=_json(dur.get("gostergeler"))),
-            stratejiler=strat, ogrenme=dict(modeller=mod, olaylar=olaylar,
-                                            karantina=[x for x in strat if x["durum"] == "karantina"],
+            stratejiler=ana, ogrenme=dict(modeller=mod, olaylar=olaylar,
+                                          karantina=[x for x in ana if x["durum"] == "karantina"],
                                             kurallar=dict(canli_teyit_n=M.CANLI_TEYIT_N, karantina_n=M.KARANTINA_N, yz_terfi_n=M.YZ_TERFI_N)),
-            kripton=kripton(kr, strat),
+            kripton=kripton(kr, strat) if tam else kripton_ozet(kr),
             risk=dict(kurallar=M.RISK, gun_kz=gun_kz, acik_risk=g.get("kullanilan"), gun_sinir=round(M.RISK["gunluk_zarar_pct"] * ((g.get("deger") or 0) - gun_kz), 2),
                       portfoy=portfoy, kalibrasyon=kr.get("kalibrasyon"),
                       karne=dict(donem=kr.get("donem"), kaynak=kr.get("kaynak"), toplam_simule=kr.get("toplam_simule"),
                                  coin_hucre=len(kr.get("coin_hucreleri", [])), coin_onayli=sum(1 for h in kr.get("coin_hucreleri", []) if h.get("onay"))))),
         arsiv=_arsiv(g.get("_yol_eski"), now))
+
+
+def kripton_ozet(kr):
+    """NATIVE V2: pasifte ana ekrana giden tek Kripton kaydı (arşiv içeriği yok; sayılar koddan / karneden)."""
+    return dict(durum=kripton_kapi.durum(), durum_aciklama=kripton_kapi.DURUM_ACIKLAMA, finansal_etki="ÖLÇÜLMEDİ", arsiv_yolu="/kripton-arsiv",
+                strateji_sayisi=len(KRIPTON), kombinasyon_sayisi=len(((kr or {}).get("kripton") or {}).get("kombo_hucreleri") or []),
+                ozgu_gosterge_sayisi=len(kripton_kapi.OZGU_GOSTERGELER))
+
+
+def kripton_arsiv(g, now):
+    """NATIVE V2: isteğe bağlı Kripton araştırma arşivi (GET /kripton-arsiv). Karar yolunu etkilemez; yalnız okur."""
+    d = detay(g, now, kripton_tam=True).get("scalp") or {}
+    return dict(kripton=d.get("kripton"), stratejiler=[x for x in d.get("stratejiler") or [] if x["kaynak"] != "temel"],
+                durum=kripton_kapi.durum(), finansal_etki="ÖLÇÜLMEDİ")
 
 
 def kripton(kr, strat):

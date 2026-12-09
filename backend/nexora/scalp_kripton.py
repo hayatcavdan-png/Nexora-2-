@@ -14,6 +14,8 @@ Videolardaki başarı iddiaları doğru kabul edilmez; laboratuvarda bağımsız
 import math
 from collections import deque
 
+from nexora.ortak_matematik import _Ema, _Rsi, _Wma, _linreg_son   # NATIVE V2: ortak matematik taşındı (kod aynen)
+
 # kod, ad (ayarlarıyla), aile, gereken veri, kaynak / erişim notu
 KRIPTON_GOSTERGELER = (
     ("heikin_ashi", "Heikin Ashi mumları (yalnız sinyal)", "trend", "OHLC", "standart formül"),
@@ -41,40 +43,6 @@ WT_N1, WT_N2, WT_ASIRI = 10, 21, 53.0
 SQZ_N, SQZ_KC = 20, 1.5
 
 
-class _Ema:
-    """TradingView ta.ema / ta.rma ile aynı: ilk n değerin basit ortalamasıyla başlar."""
-    __slots__ = ("n", "k", "v", "say", "top")
-
-    def __init__(self, n, wilder=False):
-        self.n, self.k = n, (1.0 / n if wilder else 2.0 / (n + 1)); self.v = None; self.say = 0; self.top = 0.0
-
-    def ekle(self, x):
-        if self.v is None:
-            self.say += 1; self.top += x
-            if self.say == self.n: self.v = self.top / self.n
-        else:
-            self.v += self.k * (x - self.v)
-        return self.v
-
-
-class _Wma:
-    """ta.wma, O(1): pay = Σ i·x_i (en yeni n ağırlık). Kayan nokta birikmesin diye 1000 eklemede bir baştan hesaplanır."""
-    __slots__ = ("n", "d", "s", "pay", "say")
-
-    def __init__(self, n):
-        self.n, self.d, self.s, self.pay, self.say = n, deque(maxlen=n), 0.0, 0.0, 0
-
-    def ekle(self, x):
-        if len(self.d) == self.n:
-            self.pay += self.n * x - self.s; self.s += x - self.d[0]
-        else:
-            self.pay += (len(self.d) + 1) * x; self.s += x
-        self.d.append(x); self.say += 1
-        if self.say % 1000 == 0:
-            self.s = math.fsum(self.d); self.pay = math.fsum(i * v for i, v in enumerate(self.d, 1))
-        return self.pay / (self.n * (self.n + 1) / 2) if len(self.d) == self.n else None
-
-
 class _Hma:
     """ta.hma(x, n) = WMA(2·WMA(x, n/2) − WMA(x, n), ⌊√n⌋)."""
 
@@ -86,34 +54,9 @@ class _Hma:
         return None if b is None else self.c.ekle(2 * a - b)
 
 
-class _Rsi:
-    """ta.rsi (Wilder)."""
-
-    def __init__(self, n):
-        self.k, self.l, self.once = _Ema(n, True), _Ema(n, True), None
-
-    def ekle(self, x):
-        out = None
-        if self.once is not None:
-            d = x - self.once
-            ak, al = self.k.ekle(max(d, 0.0)), self.l.ekle(max(-d, 0.0))
-            if ak is not None: out = (100.0 if ak > 0 else 50.0) if al == 0 else 100 - 100 / (1 + ak / al)
-        self.once = x
-        return out
-
-
 def _kesti(a, a_once):
     """ta.cross(x, y): x − y farkının işareti bu mumda değişti (a = x − y, a_once = bir önceki mumdaki fark)."""
     return (a > 0 and a_once <= 0) or (a < 0 and a_once >= 0)
-
-
-def _linreg_son(ys):
-    """ta.linreg(y, n, 0): en küçük kareler doğrusunun SON mumdaki değeri (ys eskiden yeniye)."""
-    n = len(ys); sx = n * (n - 1) / 2; sxx = (n - 1) * n * (2 * n - 1) / 6
-    sy = sum(ys); sxy = sum(i * y for i, y in enumerate(ys))
-    payda = n * sxx - sx * sx
-    egim = (n * sxy - sx * sy) / payda if payda else 0.0
-    return (sy - egim * sx) / n + egim * (n - 1)
 
 
 def sinus_agirliklari(n):

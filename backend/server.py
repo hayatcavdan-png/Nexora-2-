@@ -604,6 +604,10 @@ class H(BaseHTTPRequestHandler):
         if parts.path == "/havuz":                                            # 8.0 İndikatör Havuzu (Scalping, BTC, HL; yalnız kurucu)
             from nexora import havuz_ekran
             self._send(200, havuz_ekran.ekran(time.time())); return
+        if parts.path == "/kripton-arsiv":                                    # NATIVE V2: Kripton araştırma arşivi (isteğe bağlı; kurucu)
+            from nexora import scalp_ekran
+            g = _grup_tek("scalp", time.time())
+            self._send(200 if g else 404, scalp_ekran.kripton_arsiv(g, time.time()) if g else {"hata": "veri yok"}); return
         if parts.path == "/borsa":                          # Platform 2 (borsa) paper portföyü
             from nexora import borsa_liste
             yol = os.getenv("BORSA_DB", "nexora_borsa.db")

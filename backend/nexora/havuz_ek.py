@@ -13,7 +13,7 @@ Kaynaklar: göstergelerin yazarlarının yayımladığı tanımlar ve TradingVie
 import math
 from collections import deque
 
-from nexora.scalp_kripton import _Ema, _Rsi, _Wma, _linreg_son
+from nexora.ortak_matematik import _Ema, _Rsi, _Wma, _linreg_son   # NATIVE V2: Kripton modülüne bağımlılık yok
 
 
 def _isaret(x):
