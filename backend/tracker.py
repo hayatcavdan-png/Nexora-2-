@@ -68,7 +68,7 @@ def main():
     kota = None
     if os.getenv("RPC_KOTA", "1") != "0":               # 05: merkezi kota (öncelik + ortak 429 soğuması)
         from nexora import rpc_kota
-        kota = rpc_kota.ortamdan()
+        kota = rpc_kota.ortamdan(varsayilan_dosya="nexora_rpc_kota.json")   # soğuma yeniden başlatmada korunur
     client = HeliusClient(max_retries=2, kota=kota)
     try:
         client.get_health()

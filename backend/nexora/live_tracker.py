@@ -20,6 +20,9 @@ QUARANTINE_ERRORS, QUARANTINE_BOT = 1, 2
 POLL_TX_BUTCE = 8         # bir cüzdan bir turda en çok bu kadar getTransaction yapar; kalan sonraki tura (diğerlerini geciktirmez)
 BAYAT_SN = 300            # blockTime bundan eskiyse işlem RPC ile çekilmez, sinyal üretilmez (bayat: tracker_bayat'a yazılır)
 SAYFA = 25                # getSignaturesForAddress limit
+SAYFA_UST = 4             # 25'ten fazla birikmişse geriye (before) en çok bu kadar ek sayfa: işaretle arasında boşluk kalmasın
+BUSY_MS = 10000           # SQLite busy_timeout
+BASLANGIC_DENEME = 6      # başlangıç şema/cüzdan yazımı kilitliyse deneme sayısı (artan bekleme, en çok ~1 dk + busy)
 DB_DENEME = 4             # 'database is locked' için en çok deneme (kilit DIŞINDA artan bekleme)
 TX_VERSION = 1      # Solana transaction v1 (Eylül 2026). 0 verilirse v1 işlemlerde RPC -32015 döner.
 SCHEMA = """
@@ -75,13 +78,29 @@ class LiveTracker:
         self.db = sqlite3.connect(db_path, check_same_thread=False, timeout=10)
         # 05: tracker veritabanı DELETE günlük kipindeydi; sunucu/rapor okuyucularının SHARED kilidi commit'i 10 sn
         # bekletip 'database is locked' yükseltiyordu. WAL: okuyucu yazıcıyı bloke etmez (paper/etiket DB'leri zaten WAL).
-        self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("PRAGMA busy_timeout=10000")
-        self.db.executescript(SCHEMA)
+        self.db.execute(f"PRAGMA busy_timeout={BUSY_MS}")
+        self.gunluk_kipi = self._wal_ac()
         self._isleniyor = set()                           # aynı imza WS ve yoklamada eşzamanlı çekilmesin
         self._son_yoklama, self._tur = {}, 0
         self.sayac = dict(db_mesgul=0, db_tekrar=0, kota=0, bayat_atlandi=0, sayfa_tasma=0, butce_erteleme=0,
                           ucus_tekrar=0, aralik_atlandi=0)
+        self._baslangic_yaz(wallets)
+        if self.gunluk_kipi != "wal": self.gunluk_kipi = self._wal_ac()   # ilk deneme kilide denk geldiyse
+
+    def _baslangic_yaz(self, wallets):
+        """05: şema + cüzdan kaydı. Başka süreç (DELETE kipinde okuyucu) kilit tutarsa başlangıç çökmesin: geri al, bekle, yeniden dene."""
+        for i in range(BASLANGIC_DENEME):
+            try:
+                self._sema_ve_cuzdanlar(wallets); return
+            except sqlite3.OperationalError as e:
+                try: self.db.rollback()
+                except sqlite3.Error: pass
+                if not db_mesgul_mu(e) or i + 1 == BASLANGIC_DENEME: raise
+                self.sayac["db_tekrar"] += 1
+                self.sleep(min(30.0, 0.5 * (2 ** i)))
+
+    def _sema_ve_cuzdanlar(self, wallets):
+        self.db.executescript(SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(tracker_signals)")}
         if "source" not in cols:                       # eski şemadan güvenli geçiş
             self.db.execute("ALTER TABLE tracker_signals ADD COLUMN source TEXT DEFAULT 'poll'")
@@ -93,6 +112,17 @@ class LiveTracker:
         for w in wallets:
             self.db.execute("INSERT OR IGNORE INTO tracker_wallets(wallet) VALUES(?)", (w.strip(),))
         self.db.commit()
+
+    def _wal_ac(self):
+        """WAL'a geçiş başka bir bağlantı kilit tutarken başarısız olabilir: servis çökmez, mevcut kiple sürer
+        (yazmalar _yaz ile korunur), bir sonraki açılışta yeniden denenir."""
+        try:
+            return self.db.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+        except sqlite3.OperationalError:
+            try:
+                return self.db.execute("PRAGMA journal_mode").fetchone()[0]
+            except sqlite3.OperationalError:
+                return "bilinmiyor"
 
     def _yaz(self, fn):
         """Yazma işlemi + commit. Kilitliyse geri alır, kilidi BIRAKIP artan sürede yeniden dener; olmazsa DBMesgul."""
@@ -114,9 +144,10 @@ class LiveTracker:
         self.sayac["db_mesgul"] += 1
         raise DBMesgul("database is locked (yeniden denemeler tükendi)")
 
-    def _signatures(self, wallet, until=None):
+    def _signatures(self, wallet, until=None, before=None):
         opts = {"limit": SAYFA, "commitment": "confirmed"}
         if until: opts["until"] = until
+        if before: opts["before"] = before
         res = self.client.call("getSignaturesForAddress", [wallet, opts])
         if not isinstance(res, list): raise ValueError("imza listesi geçersiz")
         return [r for r in res if isinstance(r, dict) and isinstance(r.get("signature"), str)]
@@ -130,10 +161,17 @@ class LiveTracker:
         last = row[0] if row else None
         with _oncelik(self.client, "arka"):
             sigs = self._signatures(wallet, until=last)
+            if last is not None and len(sigs) >= SAYFA:       # birikim: işarete kadar geriye sayfala (sınırlı)
+                gor = {s["signature"] for s in sigs}
+                for _ in range(SAYFA_UST):
+                    devam = self._signatures(wallet, until=last, before=sigs[-1]["signature"])
+                    yeni = [s for s in devam if s["signature"] not in gor]
+                    sigs += yeni; gor.update(s["signature"] for s in yeni)
+                    if len(devam) < SAYFA or not yeni: break
         if not sigs: return []
         isaret, out = sigs[0]["signature"], []
         if last is not None:              # ilk çalıştırmada geçmiş işlenmez, yalnızca işaret konur
-            if len(sigs) >= SAYFA: self.sayac["sayfa_tasma"] += 1     # daha eski imzalar bu sayfada yok (olası boşluk)
+            if len(sigs) >= SAYFA * (1 + SAYFA_UST): self.sayac["sayfa_tasma"] += 1   # sınır doldu: olası boşluk
             isaret, cekilen = None, 0
             for item in reversed(sigs):   # eskiden yeniye
                 sig = item["signature"]

@@ -29,8 +29,10 @@ class Istemci:
             w = params[0]
             if w in self.kota_hata_cuzdan:
                 e = HeliusRPCError("Helius HTTP hatası: 429"); e.kota = True; raise e
-            until, out = params[1].get("until"), []
-            for s in list(self.sigs.get(w, [])):
+            until, before, out = params[1].get("until"), params[1].get("before"), []
+            liste = list(self.sigs.get(w, []))
+            if before in liste: liste = liste[liste.index(before) + 1:]
+            for s in liste:
                 if s == until: break
                 out.append({"signature": s, "err": None, "blockTime": self.bt.get(s)})
                 if len(out) >= params[1]["limit"]: break

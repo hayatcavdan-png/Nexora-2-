@@ -75,9 +75,13 @@ class KotaYoneticisi:
                 os.close(fd)                                  # flock dosya kapanınca bırakılır
 
     def _doldur(self, d, simdi):
-        gecen = max(0.0, simdi - float(d["son"]))             # saat geri giderse jeton üretilmez
-        d["jeton"] = min(self.kapasite, float(d["jeton"]) + gecen * self.rps)
-        d["son"] = max(float(d["son"]), simdi)
+        if simdi < float(d["son"]):                           # saat geri gitti (ör. yeniden başlatma/NTP): jeton üretme,
+            d["son"] = simdi                                  # referansı düzelt (gelecekteki 'son' dolumu saatlerce kilitlemesin)
+        gecen = simdi - float(d["son"])
+        d["jeton"] = min(self.kapasite, max(0.0, float(d["jeton"])) + gecen * self.rps)
+        d["son"] = simdi
+        if float(d["soguma_bitis"]) > simdi + SOGUMA_UST_SN:  # bozuk/ileri saatli kayıt: soğuma en çok üst sınır kadar sürer
+            d["soguma_bitis"] = simdi + SOGUMA_UST_SN
 
     # --- dış arayüz ------------------------------------------------------------------------------
     def al(self, oncelik="normal"):
@@ -148,6 +152,9 @@ def _retry_after_sn(deger, simdi):
     return max(0.0, v)
 
 
-def ortamdan():
-    """RPC_KOTA_RPS (varsayılan 8; sağlayıcı planı doğrulanmadı, ayarlanabilir) ve RPC_KOTA_DOSYA (süreçler arası)."""
-    return KotaYoneticisi(rps=float(os.getenv("RPC_KOTA_RPS", "8")), durum_dosyasi=os.getenv("RPC_KOTA_DOSYA") or None)
+def ortamdan(varsayilan_dosya=None):
+    """RPC_KOTA_RPS (varsayılan 8; sağlayıcı planı doğrulanmadı, ayarlanabilir) ve RPC_KOTA_DOSYA (süreçler arası ve
+    yeniden başlatmalar arası paylaşım). RPC_KOTA_DOSYA tanımsızsa varsayilan_dosya; boş dize: yalnız bellekte."""
+    v = os.getenv("RPC_KOTA_DOSYA")
+    dosya = varsayilan_dosya if v is None else (v or None)
+    return KotaYoneticisi(rps=float(os.getenv("RPC_KOTA_RPS", "8")), durum_dosyasi=dosya)
