@@ -23,6 +23,7 @@ SAYFA = 25                # getSignaturesForAddress limit
 SAYFA_UST = 4             # 25'ten fazla birikmişse geriye (before) en çok bu kadar ek sayfa: işaretle arasında boşluk kalmasın
 BUSY_MS = 10000           # SQLite busy_timeout
 BASLANGIC_DENEME = 6      # başlangıç şema/cüzdan yazımı kilitliyse deneme sayısı (artan bekleme, en çok ~1 dk + busy)
+YENIDEN_UST = 2           # başarısız RPC imzası en çok bu kadar yeniden değerlendirilir (yalnız taze olanlar)
 DB_DENEME = 4             # 'database is locked' için en çok deneme (kilit DIŞINDA artan bekleme)
 TX_VERSION = 1      # Solana transaction v1 (Eylül 2026). 0 verilirse v1 işlemlerde RPC -32015 döner.
 SCHEMA = """
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS tracker_seen(sig TEXT, wallet TEXT, PRIMARY KEY(sig, 
 CREATE TABLE IF NOT EXISTS tracker_failed(sig TEXT, wallet TEXT, error TEXT, ts REAL, PRIMARY KEY(sig, wallet));
 CREATE TABLE IF NOT EXISTS tracker_bayat(sig TEXT, wallet TEXT, block_time INTEGER, ts REAL, yas_s REAL,
   PRIMARY KEY(sig, wallet));
+CREATE TABLE IF NOT EXISTS tracker_bekleyen(sig TEXT, wallet TEXT, ts REAL, PRIMARY KEY(sig, wallet));
 CREATE TABLE IF NOT EXISTS tracker_signals(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL,
   wallet TEXT, sig TEXT, side TEXT, token TEXT, token_delta TEXT, quote TEXT,
   block_time INTEGER, latency_s REAL, decision TEXT, reason TEXT);
@@ -86,6 +88,7 @@ class LiveTracker:
                           ucus_tekrar=0, aralik_atlandi=0)
         self._baslangic_yaz(wallets)
         if self.gunluk_kipi != "wal": self.gunluk_kipi = self._wal_ac()   # ilk deneme kilide denk geldiyse
+        self.kurtarma = self._bekleyen_kurtar()                            # 05: işleme ortasında kesilen imzalar
 
     def _baslangic_yaz(self, wallets):
         """05: şema + cüzdan kaydı. Başka süreç (DELETE kipinde okuyucu) kilit tutarsa başlangıç çökmesin: geri al, bekle, yeniden dene."""
@@ -257,10 +260,14 @@ class LiveTracker:
         def gorduldu():
             if self._seen(wallet, sig): return False
             self.db.execute("INSERT OR IGNORE INTO tracker_seen VALUES(?,?)", (sig, wallet))
+            # 05: 'bekleyen' izi aynı işlemde: karar+sinyal yazılmadan süreç ölürse açılışta kurtarılır (kayıp sinyal yok)
+            self.db.execute("INSERT OR IGNORE INTO tracker_bekleyen VALUES(?,?,?)", (sig, wallet, self.clock()))
             return True
         if not self._yaz(gorduldu): return None
         rec = decode_swap(tx, wallet)
-        if rec.get("event_type") not in ("BUY", "SELL"): return None
+        if rec.get("event_type") not in ("BUY", "SELL"):
+            self._yaz(lambda: self.db.execute("DELETE FROM tracker_bekleyen WHERE sig=? AND wallet=?", (sig, wallet)))
+            return None
         bt = tx.get("blockTime") or 0
         age = max(0.0, self.clock() - bt) if bt else 1e9      # algılama gecikmesi (karar öncesi)
         event_id, side = f"{wallet}:{sig}", rec["event_type"].lower()
@@ -284,8 +291,9 @@ class LiveTracker:
                 pass
         satir = (self.clock(), wallet, sig, rec["event_type"], rec["token_mint"], str(rec["token_delta_raw"]),
                  rec.get("quote_mint") or "SOL", bt, age, r["decision"], r["reason"], source)
-        self._yaz(lambda: self.db.execute("""INSERT INTO tracker_signals(ts,wallet,sig,side,token,token_delta,quote,
-                block_time,latency_s,decision,reason,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""", satir))
+        self._yaz(lambda: (self.db.execute("""INSERT INTO tracker_signals(ts,wallet,sig,side,token,token_delta,quote,
+                block_time,latency_s,decision,reason,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""", satir),
+                self.db.execute("DELETE FROM tracker_bekleyen WHERE sig=? AND wallet=?", (sig, wallet))))
         return dict(wallet=wallet, sig=sig, side=rec["event_type"], token=rec["token_mint"],
                     latency_s=age, decision=r["decision"], reason=r["reason"], source=source)
 
@@ -373,8 +381,79 @@ class LiveTracker:
         self._tur += 1
         return report
 
+    def _bekleyen_kurtar(self):
+        """05: önceki süreç 'görüldü' ile sinyal kaydı arasında öldüyse (çökme/SIGKILL/kilit):
+        - karar_izi'nde kararı varsa: karar yinelenmez (çift işlem yok), sinyal satırı karardan 'kurtarma' kaynağıyla yazılır;
+        - kararı yoksa: 'görüldü' geri alınır ve imza tracker_failed'e 'yarida_kesildi' olarak düşer -> yeniden_degerlendir().
+        Hiçbir hata başlangıcı düşürmez."""
+        out = dict(karardan=0, yeniden=0)
+        try:
+            rows = self.db.execute("SELECT sig, wallet, ts FROM tracker_bekleyen").fetchall()
+        except sqlite3.Error:
+            return out
+        for sig, wallet, ts in rows:
+            try:
+                k = self.paper.karar_izi(f"{wallet}:{sig}") if hasattr(self.paper, "karar_izi") else None
+            except Exception:
+                k = None
+            try:
+                if k:
+                    self._yaz(lambda: (self.db.execute("""INSERT INTO tracker_signals(ts,wallet,sig,side,token,latency_s,
+                            decision,reason,source) VALUES(?,?,?,?,?,?,?,?,?)""", (self.clock(), wallet, sig, str(k.get("side") or "").upper(),
+                            k.get("token"), k.get("yas_sn"), k.get("karar"), k.get("gerekce"), "kurtarma")),
+                        self.db.execute("DELETE FROM tracker_bekleyen WHERE sig=? AND wallet=?", (sig, wallet))))
+                    out["karardan"] += 1
+                else:
+                    self._yaz(lambda: (self.db.execute("DELETE FROM tracker_seen WHERE sig=? AND wallet=?", (sig, wallet)),
+                        self.db.execute("INSERT OR REPLACE INTO tracker_failed VALUES(?,?,?,?)", (sig, wallet, "yarida_kesildi", ts)),
+                        self.db.execute("DELETE FROM tracker_bekleyen WHERE sig=? AND wallet=?", (sig, wallet))))
+                    out["yeniden"] += 1
+            except sqlite3.Error:
+                continue
+        return out
+
+    def yeniden_degerlendir(self, en_cok=5):
+        """05: başarısız/yarıda kalmış imzaları GÜVENLE yeniden dener: yalnız taze olanlar (kayıt yaşı <= BAYAT_SN),
+        imza başına en çok YENIDEN_UST deneme; karar zaten verilmişse (paper.seen) karar yinelenmez (decide idempotent).
+        Kota/bağlantı hatasında durur (kontrolsüz tekrar yok)."""
+        now, sonuc = self.clock(), dict(denendi=0, basarili=0, vazgecildi=0)
+        with self.lock:
+            rows = self.db.execute("SELECT sig, wallet, error, ts FROM tracker_failed ORDER BY ts DESC LIMIT ?", (en_cok * 4,)).fetchall()
+        for sig, wallet, err, ts in rows:
+            if sonuc["denendi"] >= en_cok: break
+            err = err or ""
+            n = int(err.rsplit("#", 1)[1]) if "#" in err and err.rsplit("#", 1)[1].isdigit() else 0
+            if wallet not in self.wallets or n >= YENIDEN_UST or (ts and now - ts > BAYAT_SN):
+                continue
+            sonuc["denendi"] += 1
+            temel = err.split(" #")[0]
+            self._yaz(lambda: (self.db.execute("DELETE FROM tracker_seen WHERE sig=? AND wallet=?", (sig, wallet)),
+                               self.db.execute("DELETE FROM tracker_failed WHERE sig=? AND wallet=?", (sig, wallet))))
+            hata = None
+            try:
+                with _oncelik(self.client, "arka"):
+                    self.handle_signature(wallet, sig, source="yeniden", retries=1)
+            except Exception as e:
+                hata = e
+            with self.lock:
+                tekrar = self.db.execute("SELECT error FROM tracker_failed WHERE sig=? AND wallet=?", (sig, wallet)).fetchone()
+                goruldu = self._seen(wallet, sig) is not None
+            if hata is None and tekrar is None and goruldu:      # işlendi (sinyal ya da swap değil): bitti
+                sonuc["basarili"] += 1
+                continue
+            neden = (tekrar[0] if tekrar else temel) or temel    # yeniden reddedildi / okunamadı / ağ-kota hatası
+            self._yaz(lambda: (self.db.execute("INSERT OR IGNORE INTO tracker_seen VALUES(?,?)", (sig, wallet)),
+                               self.db.execute("INSERT OR REPLACE INTO tracker_failed VALUES(?,?,?,?)",
+                                               (sig, wallet, f"{neden.split(' #')[0]} #{n + 1}", ts))))
+            if n + 1 >= YENIDEN_UST: sonuc["vazgecildi"] += 1
+            if hata is not None and kota_hatasi_mi(hata): break
+        return sonuc
+
     def ozet_05(self):
-        return dict(self.sayac, isleniyor=len(self._isleniyor))
+        with self.lock:
+            try: bek = self.db.execute("SELECT COUNT(*) FROM tracker_bekleyen").fetchone()[0]
+            except sqlite3.Error: bek = None
+        return dict(self.sayac, isleniyor=len(self._isleniyor), bekleyen=bek, kurtarma=getattr(self, "kurtarma", None))
 
     def status(self):
       with self.lock:

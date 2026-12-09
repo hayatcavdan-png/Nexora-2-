@@ -212,6 +212,11 @@ def main():
                     if res == "hata": print(f"  {short(w)}: hata (karantinaya yaklaşıyor olabilir)", flush=True)
                 for r in tr.last_poll_rows:                 # WebSocket'in kaçırıp yoklamanın bulduğu
                     show(r)
+                try:                                        # 05: başarısız/yarıda kalmış taze imzaları güvenle yeniden dene
+                    yd = tr.yeniden_degerlendir()
+                    if yd["denendi"]: print(f"  yeniden değerlendirme: {yd}", flush=True)
+                except Exception as e:
+                    print(f"  yeniden değerlendirme yapılamadı: {type(e).__name__}", flush=True)
                 try:                                        # N2: erken sinyallerin zincirde kesinleşmesi
                     with client.oncelik("arka"):
                         k = tr.verify_finality()
