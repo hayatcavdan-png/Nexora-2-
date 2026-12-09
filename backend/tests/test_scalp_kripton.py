@@ -1,13 +1,25 @@
 """7.4 Kripton Gösterge Zekâsı: yeni göstergelerin referans hesapları (bağımsız, saf yazılmış), geleceği görmeme (önek testi:
 gelecekteki mumlar değişince geçmiş değerler değişmez), Heikin Ashi yalnızca sinyal, atom / kombinasyon kuralları, Kripton
 stratejilerinin kayıtları ve canlı motorla parite. Gerçek ağ yok; gerçek para yok."""
-import math, random, unittest
+import math, os, random, unittest
 
 from nexora import scalp_kripton as K
 from nexora.scalp_gosterge import GOSTERGELER, Gostergeler
 from nexora.scalp_motor import CoinMotor
 from nexora.scalp_strateji import KRIPTON, STRATEJI_ACIKLAMA, STRATEJI_AD, STRATEJILER, TEMEL, UZMANLAR, degerlendir, strateji_ad
 from test_scalp_master import NOW, seri
+
+_ESKI = None
+
+
+def setUpModule():          # NATIVE V1: Kripton pasif arşivdir; bu dosya arşivin (aktif mod) davranışını sınar
+    global _ESKI
+    _ESKI = os.environ.get("NEXORA_KRIPTON"); os.environ["NEXORA_KRIPTON"] = "aktif"
+
+
+def tearDownModule():
+    if _ESKI is None: os.environ.pop("NEXORA_KRIPTON", None)
+    else: os.environ["NEXORA_KRIPTON"] = _ESKI
 
 KR_ALAN = ("ha_renk", "ha_seri", "ha_fitilsiz", "wt1", "wt2", "sqz_val", "sqz_sayi", "qqe_rsima", "qqe_cizgi", "qqe_yon", "qqemod",
            "swma_sinyal", "ssl_yon", "sslh_yon", "rf_durum", "rf_sinyal", "trf_durum", "trf_sinyal", "tsi", "ce_yon", "ce_sinyal",

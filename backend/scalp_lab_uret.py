@@ -10,6 +10,7 @@ Her karar anı T (1 / 3 / 5 dk mumun kapanışı) için:
 Uzmanların yönü, gücü, sinyal skoru, aile teyidi, bileşenler, AI özellik vektörü, rejim ve (7.4) gösterge atomları kaydedilir.
   python3 scalp_lab_uret.py <mum_klasoru> <cikti_klasoru> [coin ...]   (numpy gerekir; yalnızca geliştirme ortamında)"""
 import os, sys, time
+os.environ.setdefault("NEXORA_KRIPTON", "aktif")   # NATIVE V1: Kripton araştırması pasif arşivi yeniden üretebilsin
 from multiprocessing import Pool
 
 import numpy as np

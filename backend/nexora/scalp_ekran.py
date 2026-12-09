@@ -8,6 +8,7 @@ import json, os, time
 from nexora import komuta as K, scalp_lab
 from nexora import scalp_master as M
 from nexora.scalp_gosterge import AILELER, GOSTERGELER, REJIM_AD
+from nexora import kripton_kapi
 from nexora import scalp_kripton as KR
 from nexora.scalp_strateji import KRIPTON, STRATEJI_ACIKLAMA, STRATEJILER, TERS, TF_SN, strateji_ad
 
@@ -227,6 +228,7 @@ def kripton(kr, strat):
                    test=_kisa(t.get("test")), elendi=t.get("elendi"), ters_aday=t.get("ters_aday"), neden=t.get("neden"))
               for t in krl.get("tekler") or []]
     return dict(
+        durum=kripton_kapi.durum(), durum_aciklama=kripton_kapi.DURUM_ACIKLAMA, finansal_etki="ÖLÇÜLMEDİ",
         kanal="@kriptongezegeni", katalog=kat.get("ozet"), videolar=kat.get("videolar"), gosterge_kaynak=kat.get("gostergeler"),
         gostergeler=[dict(kod=k, ad=a, aile=f, aile_ad=AILELER[f], veri=v, not_=n) for k, a, f, v, n in KR.KRIPTON_GOSTERGELER],
         stratejiler=stratejiler, tekler=tekler, kombolar=kombolar, denenen=krl.get("denenen"), kurallar=krl.get("kurallar"),

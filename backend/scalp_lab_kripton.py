@@ -17,6 +17,7 @@ scalp_lab_uret.py çıktısındaki gösterge ATOMLARI (her karar anında her gö
      fiyatıyla dolumun şişirdiği sonuç; 5 dk mum oluşurken görünüp kapanışta kaybolan sinyaller; Sine-Weighted MA örnek kodu.
 Sonuç karne["kripton"] alanına yazılır (ana karne scalp_lab_analiz.py ile üretilmiş olmalıdır)."""
 import json, math, os, sys, time
+os.environ.setdefault("NEXORA_KRIPTON", "aktif")   # NATIVE V1: Kripton araştırması pasif arşivi yeniden üretebilsin
 
 import numpy as np
 

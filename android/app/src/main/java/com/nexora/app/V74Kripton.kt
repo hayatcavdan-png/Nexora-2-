@@ -43,6 +43,15 @@ fun LazyListScope.masterKripton(s: JSONObject, adlar: Map<String, String>) {
         }
         return
     }
+    if (k.optString("durum") == "PASIF_ARSIV") {   // NATIVE V1: Kripton karardan çıkarıldı; arşiv yalnız bilgi için
+        item(key = "kr_pasif") {
+            CamKart(vurgu = Nx.Kehribar) {
+                KartBasligi(Ik.UYARI, "Kripton pasif arşivde", "Karara, yön oylamasına ve havuza katılmaz", Nx.Kehribar)
+                Text(k.str("durum_aciklama"), color = Nx.Metin, fontSize = 12.sp)
+                Text("Finansal etki: " + k.str("finansal_etki"), color = Nx.Soluk, fontSize = 11.5.sp)
+            }
+        }
+    }
     val kat = k.optJSONObject("katalog")
     item(key = "kr_bas") {
         CamKart(vurgu = Grup.SCALP.r1, vurgu2 = Grup.SCALP.r2) {
