@@ -7,6 +7,7 @@
 Token güvenliği, fiyat ve likidite henüz bilinmediği için sinyaller paper motorunda
 REDDEDİLİR (BİLİNMİYOR = ENGELLE). Bu aşama yalnızca algılamayı ve gecikmeyi ölçer."""
 import sqlite3, threading, time
+from contextlib import nullcontext
 from nexora.gizle import gizle
 from collections import defaultdict, deque
 from nexora.swap_decoder import decode_swap
@@ -15,12 +16,19 @@ QUARANTINE_AFTER = 5
 RATE_WINDOW_S = 600       # 10 dakika
 RATE_MAX = 30             # 10 dakikada bundan fazla işlem: yüksek frekans (bot) -> takip durur, API harcanmaz
 QUARANTINE_ERRORS, QUARANTINE_BOT = 1, 2
+# CONNECTION 05 (kök neden raporu): kilit/kota/yoklama dayanıklılığı
+POLL_TX_BUTCE = 8         # bir cüzdan bir turda en çok bu kadar getTransaction yapar; kalan sonraki tura (diğerlerini geciktirmez)
+BAYAT_SN = 300            # blockTime bundan eskiyse işlem RPC ile çekilmez, sinyal üretilmez (bayat: tracker_bayat'a yazılır)
+SAYFA = 25                # getSignaturesForAddress limit
+DB_DENEME = 4             # 'database is locked' için en çok deneme (kilit DIŞINDA artan bekleme)
 TX_VERSION = 1      # Solana transaction v1 (Eylül 2026). 0 verilirse v1 işlemlerde RPC -32015 döner.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tracker_wallets(wallet TEXT PRIMARY KEY, last_sig TEXT,
   errors INTEGER DEFAULT 0, quarantined INTEGER DEFAULT 0, last_error TEXT, updated REAL);
 CREATE TABLE IF NOT EXISTS tracker_seen(sig TEXT, wallet TEXT, PRIMARY KEY(sig, wallet));
 CREATE TABLE IF NOT EXISTS tracker_failed(sig TEXT, wallet TEXT, error TEXT, ts REAL, PRIMARY KEY(sig, wallet));
+CREATE TABLE IF NOT EXISTS tracker_bayat(sig TEXT, wallet TEXT, block_time INTEGER, ts REAL, yas_s REAL,
+  PRIMARY KEY(sig, wallet));
 CREATE TABLE IF NOT EXISTS tracker_signals(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL,
   wallet TEXT, sig TEXT, side TEXT, token TEXT, token_delta TEXT, quote TEXT,
   block_time INTEGER, latency_s REAL, decision TEXT, reason TEXT);
@@ -37,6 +45,23 @@ def latency_from_db(db):
             out[src] = dict(n=len(lat), p50=q(.5), p95=q(.95), p99=q(.99))
     return out
 
+class DBMesgul(sqlite3.OperationalError):
+    """Veritabanı yazma kilidi denemelere rağmen alınamadı (servis çökmez; çağıran bu turu atlar)."""
+
+
+def db_mesgul_mu(e):
+    return isinstance(e, sqlite3.OperationalError) and ("locked" in str(e) or "busy" in str(e))
+
+
+def kota_hatasi_mi(e):
+    return getattr(e, "kota", False) is True
+
+
+def _oncelik(client, ad):
+    f = getattr(client, "oncelik", None)
+    return f(ad) if callable(f) else nullcontext()
+
+
 class LiveTracker:
     def __init__(self, client, paper, db_path, wallets, clock=time.time, sleep=time.sleep, decider=None, etiketci=None, borsa=None):
         self.client, self.paper, self.clock, self.sleep = client, paper, clock, sleep
@@ -48,7 +73,15 @@ class LiveTracker:
         self.recent = defaultdict(deque)
         self.flagged = []
         self.db = sqlite3.connect(db_path, check_same_thread=False, timeout=10)
+        # 05: tracker veritabanı DELETE günlük kipindeydi; sunucu/rapor okuyucularının SHARED kilidi commit'i 10 sn
+        # bekletip 'database is locked' yükseltiyordu. WAL: okuyucu yazıcıyı bloke etmez (paper/etiket DB'leri zaten WAL).
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA busy_timeout=10000")
         self.db.executescript(SCHEMA)
+        self._isleniyor = set()                           # aynı imza WS ve yoklamada eşzamanlı çekilmesin
+        self._son_yoklama, self._tur = {}, 0
+        self.sayac = dict(db_mesgul=0, db_tekrar=0, kota=0, bayat_atlandi=0, sayfa_tasma=0, butce_erteleme=0,
+                          ucus_tekrar=0, aralik_atlandi=0)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(tracker_signals)")}
         if "source" not in cols:                       # eski şemadan güvenli geçiş
             self.db.execute("ALTER TABLE tracker_signals ADD COLUMN source TEXT DEFAULT 'poll'")
@@ -61,32 +94,74 @@ class LiveTracker:
             self.db.execute("INSERT OR IGNORE INTO tracker_wallets(wallet) VALUES(?)", (w.strip(),))
         self.db.commit()
 
+    def _yaz(self, fn):
+        """Yazma işlemi + commit. Kilitliyse geri alır, kilidi BIRAKIP artan sürede yeniden dener; olmazsa DBMesgul."""
+        for i in range(DB_DENEME):
+            try:
+                with self.lock:
+                    try:
+                        sonuc = fn()
+                        self.db.commit()
+                        return sonuc
+                    except sqlite3.OperationalError:
+                        try: self.db.rollback()
+                        except sqlite3.Error: pass
+                        raise
+            except sqlite3.OperationalError as e:
+                if not db_mesgul_mu(e): raise
+                self.sayac["db_tekrar"] += 1
+                if i + 1 < DB_DENEME: self.sleep(0.25 * (2 ** i))
+        self.sayac["db_mesgul"] += 1
+        raise DBMesgul("database is locked (yeniden denemeler tükendi)")
+
     def _signatures(self, wallet, until=None):
-        opts = {"limit": 25, "commitment": "confirmed"}
+        opts = {"limit": SAYFA, "commitment": "confirmed"}
         if until: opts["until"] = until
         res = self.client.call("getSignaturesForAddress", [wallet, opts])
         if not isinstance(res, list): raise ValueError("imza listesi geçersiz")
         return [r for r in res if isinstance(r, dict) and isinstance(r.get("signature"), str)]
 
     def poll_wallet(self, wallet):
-        """Ağ istekleri kilit dışında yapılır; WebSocket sinyalleri yoklama yüzünden beklemez."""
+        """Ağ istekleri kilit dışında yapılır; WebSocket sinyalleri yoklama yüzünden beklemez.
+        05: bayat imzalar (blockTime > BAYAT_SN) RPC ile çekilmez; tur başına getTransaction bütçesi var,
+        kalan imzalar sonraki tura kalır (işaret yalnızca işlenen son imzaya ilerler)."""
         with self.lock:
             row = self.db.execute("SELECT last_sig FROM tracker_wallets WHERE wallet=?", (wallet,)).fetchone()
         last = row[0] if row else None
-        sigs = self._signatures(wallet, until=last)
+        with _oncelik(self.client, "arka"):
+            sigs = self._signatures(wallet, until=last)
         if not sigs: return []
-        newest = sigs[0]["signature"]
-        out = []
+        isaret, out = sigs[0]["signature"], []
         if last is not None:              # ilk çalıştırmada geçmiş işlenmez, yalnızca işaret konur
+            if len(sigs) >= SAYFA: self.sayac["sayfa_tasma"] += 1     # daha eski imzalar bu sayfada yok (olası boşluk)
+            isaret, cekilen = None, 0
             for item in reversed(sigs):   # eskiden yeniye
-                if item.get("err") is not None: continue
-                r = self.handle_signature(wallet, item["signature"], source="poll", retries=2)
+                sig = item["signature"]
+                if item.get("err") is not None:
+                    isaret = sig; continue
+                bt = item.get("blockTime")
+                if isinstance(bt, (int, float)) and not isinstance(bt, bool) and bt > 0 and self.clock() - bt > BAYAT_SN:
+                    self._bayat(wallet, sig, bt); isaret = sig; continue
+                if cekilen >= POLL_TX_BUTCE:
+                    self.sayac["butce_erteleme"] += 1; break
+                cekilen += 1
+                with _oncelik(self.client, "normal"):
+                    r = self.handle_signature(wallet, sig, source="poll", retries=2)
                 if r: out.append(r)
-        with self.lock:
-            self.db.execute("UPDATE tracker_wallets SET last_sig=?, errors=0, last_error=NULL, updated=? WHERE wallet=?",
-                            (newest, self.clock(), wallet))
-            self.db.commit()
+                isaret = sig
+        if isaret is not None:
+            self._yaz(lambda: self.db.execute(
+                "UPDATE tracker_wallets SET last_sig=?, errors=0, last_error=NULL, updated=? WHERE wallet=?",
+                (isaret, self.clock(), wallet)))
         return out
+
+    def _bayat(self, wallet, sig, bt):
+        """Eski işlem: sinyal üretilmez, RPC harcanmaz; ölçüm için kaydedilir (güncel sinyal sanılmasın)."""
+        self.sayac["bayat_atlandi"] += 1
+        now = self.clock()
+        self._yaz(lambda: (self.db.execute("INSERT OR IGNORE INTO tracker_bayat VALUES(?,?,?,?,?)",
+                                           (sig, wallet, int(bt), now, now - bt)),
+                           self.db.execute("INSERT OR IGNORE INTO tracker_seen VALUES(?,?)", (sig, wallet))))
 
     def _rate_ok(self, wallet):
         """Cüzdan başına kaynak limiti. Aşılırsa cüzdan 'bot' olarak durdurulur (kilit içinde çağrılır)."""
@@ -110,10 +185,22 @@ class LiveTracker:
 
     def handle_signature(self, wallet, sig, source="ws", retries=4, delay=0.5):
         """Tek imzayı işler. WebSocket ve yoklama aynı yolu kullanır; aynı imza bir kez işlenir.
-        İşlem henüz okunamazsa 'görüldü' işaretlenmez, yoklama sonra tamamlar."""
+        İşlem henüz okunamazsa 'görüldü' işaretlenmez, yoklama sonra tamamlar.
+        05: aynı imza başka iş parçacığında işleniyorsa ikinci kez RPC çekilmez."""
+        anahtar = (wallet, sig)
         with self.lock:
             if self._seen(wallet, sig): return None
+            if anahtar in self._isleniyor:
+                self.sayac["ucus_tekrar"] += 1; return None
             if not self._rate_ok(wallet): return None
+            self._isleniyor.add(anahtar)
+        try:
+            return self._isle(wallet, sig, source, retries, delay)
+        finally:
+            with self.lock:
+                self._isleniyor.discard(anahtar)
+
+    def _isle(self, wallet, sig, source, retries, delay):
         tx = None
         for i in range(retries):
             try:
@@ -121,19 +208,19 @@ class LiveTracker:
             except Exception as e:
                 if getattr(e, "rpc_code", None) is None:
                     raise                               # bağlantı/HTTP: geçici, cüzdan düzeyinde sayılır
-                with self.lock:                         # sunucu bu işlemi reddetti: kaydet, cüzdanı durdurma
-                    self.db.execute("INSERT OR IGNORE INTO tracker_seen VALUES(?,?)", (sig, wallet))
-                    self.db.execute("INSERT OR REPLACE INTO tracker_failed VALUES(?,?,?,?)",
-                                    (sig, wallet, f"RPC {e.rpc_code}", self.clock()))
-                    self.db.commit()
+                kod, ts = e.rpc_code, self.clock()      # sunucu bu işlemi reddetti: kaydet, cüzdanı durdurma
+                self._yaz(lambda: (self.db.execute("INSERT OR IGNORE INTO tracker_seen VALUES(?,?)", (sig, wallet)),
+                                   self.db.execute("INSERT OR REPLACE INTO tracker_failed VALUES(?,?,?,?)",
+                                                   (sig, wallet, f"RPC {kod}", ts))))
                 return None
             if isinstance(tx, dict): break
             if i + 1 < retries: self.sleep(delay)
         if not isinstance(tx, dict): return None
-        with self.lock:
-            if self._seen(wallet, sig): return None
+        def gorduldu():
+            if self._seen(wallet, sig): return False
             self.db.execute("INSERT OR IGNORE INTO tracker_seen VALUES(?,?)", (sig, wallet))
-            self.db.commit()
+            return True
+        if not self._yaz(gorduldu): return None
         rec = decode_swap(tx, wallet)
         if rec.get("event_type") not in ("BUY", "SELL"): return None
         bt = tx.get("blockTime") or 0
@@ -157,12 +244,10 @@ class LiveTracker:
                 self.etiketci.sinyal(event_id, wallet, rec["token_mint"], side, sig, bt, age, r["decision"], r["reason"])
             except Exception:
                 pass
-        with self.lock:
-            self.db.execute("""INSERT INTO tracker_signals(ts,wallet,sig,side,token,token_delta,quote,
-                block_time,latency_s,decision,reason,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (self.clock(), wallet, sig, rec["event_type"], rec["token_mint"], str(rec["token_delta_raw"]),
-                 rec.get("quote_mint") or "SOL", bt, age, r["decision"], r["reason"], source))
-            self.db.commit()
+        satir = (self.clock(), wallet, sig, rec["event_type"], rec["token_mint"], str(rec["token_delta_raw"]),
+                 rec.get("quote_mint") or "SOL", bt, age, r["decision"], r["reason"], source)
+        self._yaz(lambda: self.db.execute("""INSERT INTO tracker_signals(ts,wallet,sig,side,token,token_delta,quote,
+                block_time,latency_s,decision,reason,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""", satir))
         return dict(wallet=wallet, sig=sig, side=rec["event_type"], token=rec["token_mint"],
                     latency_s=age, decision=r["decision"], reason=r["reason"], source=source)
 
@@ -207,23 +292,51 @@ class LiveTracker:
         return self.client.call("getTransaction", [sig, {"encoding": "jsonParsed",
                     "commitment": "confirmed", "maxSupportedTransactionVersion": TX_VERSION}])
 
-    def poll_all(self):
+    def poll_all(self, min_aralik=0):
+        """Tüm aktif cüzdanları yoklar. 05: hiçbir veritabanı/kota hatası dışarı taşmaz (servis çökmesi yok).
+        - 'database is locked' cüzdan hatası sayılmaz (cüzdanın suçu değil, karantinaya götürmez).
+        - Kota/429: tur kesilir, kalan cüzdanlar 'ertelendi' (soğuma bitmeden boşuna istek yok); sıradaki tur
+          kaldığı yerden başlar (aynı cüzdanlar hep sona kalmaz).
+        - min_aralik: WebSocket sağlıklıyken bir cüzdan bu kadar saniyede bir yoklanır (RPC tasarrufu)."""
         report = {}
         self.last_poll_rows = []
-        for w in self.active_wallets():
+        try:
+            aktif = self.active_wallets()
+        except sqlite3.OperationalError:
+            self.sayac["db_mesgul"] += 1
+            return {"*": "db_mesgul"}
+        if aktif:
+            k = self._tur % len(aktif); aktif = aktif[k:] + aktif[:k]
+        for i, w in enumerate(aktif):
+            if min_aralik and self.clock() - self._son_yoklama.get(w, -1e18) < min_aralik:
+                self.sayac["aralik_atlandi"] += 1; continue
             try:
                 rows = self.poll_wallet(w)
+                self._son_yoklama[w] = self.clock()
                 self.last_poll_rows.extend(rows)
                 report[w] = len(rows)
             except Exception as e:                      # hata izolasyonu: diğer cüzdanlar etkilenmez
-                with self.lock:
-                    self.db.rollback()
-                    self.db.execute("""UPDATE tracker_wallets SET errors=errors+1, last_error=?,
+                if kota_hatasi_mi(e):
+                    self.sayac["kota"] += 1
+                    report[w] = "kota"
+                    for kalan in aktif[i + 1:]: report.setdefault(kalan, "ertelendi")
+                    self._tur += i                      # sonraki tur bu cüzdandan başlar
+                    return report
+                if db_mesgul_mu(e):
+                    report[w] = "db_mesgul"; continue
+                hata = gizle(type(e).__name__ + ": " + str(e))[:140]
+                try:
+                    self._yaz(lambda: self.db.execute("""UPDATE tracker_wallets SET errors=errors+1, last_error=?,
                         quarantined=CASE WHEN errors+1>=? THEN 1 ELSE 0 END, updated=? WHERE wallet=?""",
-                        (gizle(type(e).__name__ + ": " + str(e))[:140], QUARANTINE_AFTER, self.clock(), w))
-                    self.db.commit()
+                        (hata, QUARANTINE_AFTER, self.clock(), w)))
+                except sqlite3.OperationalError:        # hata kaydı da yazılamadı: servis yine de sürer
+                    pass
                 report[w] = "hata"
+        self._tur += 1
         return report
+
+    def ozet_05(self):
+        return dict(self.sayac, isleniyor=len(self._isleniyor))
 
     def status(self):
       with self.lock:

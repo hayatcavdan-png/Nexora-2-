@@ -1,4 +1,8 @@
+import os
+import threading
 import time
+from contextlib import contextmanager
+
 import requests
 
 from nexora import settings
@@ -8,6 +12,7 @@ from nexora.runtime_guard import require_safe_runtime
 class HeliusRPCError(RuntimeError):
     """rpc_code: sunucunun döndürdüğü JSON-RPC hata kodu (bağlantı/HTTP hatalarında None)."""
     rpc_code = None
+    kota = False            # True: sağlayıcı hız sınırı (429); cüzdan/işlem hatası değildir
 
 
 class HeliusClient:
@@ -27,7 +32,9 @@ class HeliusClient:
         "simulateTransaction",   # N11: yalnızca simülasyon, zincire hiçbir şey göndermez (sendTransaction yok)
     }
 
-    def __init__(self, rpc_url=None, timeout=None, max_retries=None):
+    def __init__(self, rpc_url=None, timeout=None, max_retries=None, kota=None):
+        self.kota = kota                    # CONNECTION 05: merkezi kota (rpc_kota.KotaYoneticisi); None: eski davranış
+        self._yerel = threading.local()
         self.rpc_url = rpc_url or settings.SOLANA_RPC_URL
         self.timeout = (
             settings.RPC_TIMEOUT_SECONDS if timeout is None else timeout
@@ -63,6 +70,19 @@ class HeliusClient:
         self.session = requests.Session()
         self.request_id = 0
 
+    @contextmanager
+    def oncelik(self, ad):
+        """Bu iş parçacığındaki çağrıların kota önceliği (canli/normal/arka/tarama)."""
+        eski = getattr(self._yerel, "oncelik", None)
+        self._yerel.oncelik = ad
+        try:
+            yield
+        finally:
+            self._yerel.oncelik = eski
+
+    def _oncelik(self):
+        return getattr(self._yerel, "oncelik", None) or os.getenv("RPC_ONCELIK", "normal")
+
     def call(self, method, params=None):
         require_safe_runtime()
 
@@ -85,6 +105,8 @@ class HeliusClient:
         }
 
         for attempt in range(self.max_retries + 1):
+            if self.kota is not None:
+                self.kota.al(self._oncelik())   # KotaBekliyor: istek gönderilmez (soğuma/kota), çağıran ele alır
             try:
                 response = self.session.post(
                     self.rpc_url,
@@ -92,6 +114,14 @@ class HeliusClient:
                     timeout=self.timeout,
                 )
 
+                if response.status_code == 429 and self.kota is not None:
+                    # Ortak soğuma: yerel uyku yok; sonraki deneme kota.al() üzerinden (canlı kısa bekler, diğerleri vazgeçer)
+                    self.kota.hiz_siniri(response.headers.get("Retry-After"))
+                    if attempt < self.max_retries:
+                        continue
+                    hata = HeliusRPCError("Helius HTTP hatası: 429")
+                    hata.kota = True
+                    raise hata
                 if response.status_code == 429 or response.status_code >= 500:
                     if attempt < self.max_retries:
                         retry_after = response.headers.get("Retry-After")
@@ -138,6 +168,8 @@ class HeliusClient:
                 if "result" not in data:
                     raise HeliusRPCError("RPC yanıtında result alanı yok")
 
+                if self.kota is not None:
+                    self.kota.basarili()
                 return data["result"]
 
             except requests.RequestException as error:
@@ -158,7 +190,9 @@ class HeliusClient:
                     else:
                         message = "Helius bağlantı hatası"
 
-                    raise HeliusRPCError(message) from None
+                    hata = HeliusRPCError(message)
+                    hata.kota = status == 429
+                    raise hata from None
 
                 time.sleep(
                     settings.HTTP_BACKOFF_SECONDS * (2 ** attempt)

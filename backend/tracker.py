@@ -30,6 +30,8 @@ def read_list(path):
 INTERVAL = int(os.getenv("TRACK_INTERVAL", "60" if USE_WS else "20"))
 MARK_EVERY = int(os.getenv("MARK_INTERVAL", "120"))   # açık pozisyonları 2 dakikada bir gerçek teklifle değerle
 KAYNAK_KONTROL = int(os.getenv("KAYNAK_KONTROL_SN", "900"))
+POLL_WS_SN = int(os.getenv("TRACK_POLL_WS_SN", "120"))  # 05: WebSocket bağlıyken her cüzdan en çok bu sıklıkta yoklanır
+TUR_HATA_UST = int(os.getenv("TRACK_TUR_HATA_UST", "10"))  # 05: art arda bu kadar tur hatası -> kontrollü çıkış (systemd)
 SEVIYE_YENILE = 1800                                   # cüzdan seviyeleri (kadro ölçümü) yarım saatte bir yenilenir   # 15 dk'da bir: kaynak token'ı satmadan elden çıkardı mı?
 
 def short(a): return a[:4] + "…" + a[-4:]
@@ -63,7 +65,11 @@ def main():
     wallets += golge_cuz
     if not wallets: sys.exit("wallets.txt boş (ya da hepsi kara listede)")
 
-    client = HeliusClient(max_retries=2)
+    kota = None
+    if os.getenv("RPC_KOTA", "1") != "0":               # 05: merkezi kota (öncelik + ortak 429 soğuması)
+        from nexora import rpc_kota
+        kota = rpc_kota.ortamdan()
+    client = HeliusClient(max_retries=2, kota=kota)
     try:
         client.get_health()
     except HeliusRPCError as e:
@@ -132,7 +138,8 @@ def main():
     if USE_WS:
         ws_url = settings.SOLANA_RPC_URL.replace("https://", "wss://", 1)
         def on_sig(wallet, sig):
-            r = tr.handle_signature(wallet, sig, source="ws")
+            with client.oncelik("canli"):               # 05: canlı sinyal kotada önceliklidir
+                r = tr.handle_signature(wallet, sig, source="ws")
             if r: show(r)
             while tr.flagged:
                 print(f"  UYARI {short(tr.flagged.pop())}: 10 dk içinde 30+ işlem, bot olabilir. "
@@ -163,58 +170,71 @@ def main():
     last_mark = last_kaynak = last_seviye = time.time()
     liste_izi = {f: (os.path.getmtime(f) if os.path.exists(f) else None) for f in ("wallets.txt", "izle_listesi.txt", "golge_listesi.txt")}
     try:
+        ardisik_hata = 0
         while True:
             stop.wait(INTERVAL)
             if any((os.path.getmtime(f) if os.path.exists(f) else None) != v for f, v in liste_izi.items()):
                 print("Takip listesi değişti (kadro): yeni listeyle yeniden başlatılıyor.", flush=True)
                 raise SystemExit(0)                     # systemd (Restart=always) birkaç saniyede yeniden başlatır
-            st0 = tr.latency_stats()
-            paper.nabiz(saglik=dict(
-                baslangic=BASLANGIC, ws=("kapalı" if not USE_WS else "bağlı" if listener and listener.connected else "bağlı değil"),
-                ws_kopma=listener.kopma if listener else 0, ws_son_mesaj=listener.son_mesaj if listener else None,
-                ws_kopuk_bas=listener.kopuk_bas if listener else None, ws_son_hata=listener.son_hata if listener else None,
-                okunamayan=tr.failed_count(), cuzdan=len(tr.active_wallets()), bot=len(tr.bot_wallets()),
-                gecikme={k: dict(n=v["n"], p50=v["p50"], p95=v["p95"]) for k, v in st0.items()}))
-            if decider and time.time() - last_mark >= MARK_EVERY:
-                last_mark = time.time()
-                ok, bad = decider.mark_to_market()
-                if bad: print(f"  değerleme: {ok} pozisyon güncellendi, {bad} için teklif alınamadı", flush=True)
-                if borsa is not None:
-                    try: borsa.degerle()
-                    except Exception: pass
-            if time.time() - last_seviye >= SEVIYE_YENILE:
-                last_seviye = time.time(); seviye_yenile()
-            if decider and time.time() - last_kaynak >= KAYNAK_KONTROL:
-                last_kaynak = time.time()
-                try:
-                    for t, karar, neden in decider.kaynak_denetimi(lambda w, t: kaynak_bakiyesi(client, w, t)):
-                        print(f"  kaynakta token kalmadı: {short(t)} -> {karar} ({neden})", flush=True)
-                    decider.kismi_zaman_asimi()
-                    for t, karar, neden in decider.zaman_asimi():
-                        print(f"  zaman aşımı: {short(t)} -> {karar} ({neden})", flush=True)
-                    if decider.gercek is not None:
-                        for t, r in decider.gercek.bakim(): print(f"  GERÇEK uzlaştırma {short(t)}: {r}", flush=True)
+            try:
+                st0 = tr.latency_stats()
+                paper.nabiz(saglik=dict(
+                    baslangic=BASLANGIC, ws=("kapalı" if not USE_WS else "bağlı" if listener and listener.connected else "bağlı değil"),
+                    ws_kopma=listener.kopma if listener else 0, ws_son_mesaj=listener.son_mesaj if listener else None,
+                    ws_kopuk_bas=listener.kopuk_bas if listener else None, ws_son_hata=listener.son_hata if listener else None,
+                    okunamayan=tr.failed_count(), cuzdan=len(tr.active_wallets()), bot=len(tr.bot_wallets()),
+                    gecikme={k: dict(n=v["n"], p50=v["p50"], p95=v["p95"]) for k, v in st0.items()},
+                    takip05=tr.ozet_05(), kota=(kota.ozet() if kota else None),
+                    ws_kesinti=(listener.kesinti_ozeti() if listener else None)))
+                if decider and time.time() - last_mark >= MARK_EVERY:
+                    last_mark = time.time()
+                    ok, bad = decider.mark_to_market()
+                    if bad: print(f"  değerleme: {ok} pozisyon güncellendi, {bad} için teklif alınamadı", flush=True)
+                    if borsa is not None:
+                        try: borsa.degerle()
+                        except Exception: pass
+                if time.time() - last_seviye >= SEVIYE_YENILE:
+                    last_seviye = time.time(); seviye_yenile()
+                if decider and time.time() - last_kaynak >= KAYNAK_KONTROL:
+                    last_kaynak = time.time()
+                    try:
+                        for t, karar, neden in decider.kaynak_denetimi(lambda w, t: kaynak_bakiyesi(client, w, t)):
+                            print(f"  kaynakta token kalmadı: {short(t)} -> {karar} ({neden})", flush=True)
+                        decider.kismi_zaman_asimi()
+                        for t, karar, neden in decider.zaman_asimi():
+                            print(f"  zaman aşımı: {short(t)} -> {karar} ({neden})", flush=True)
+                        if decider.gercek is not None:
+                            for t, r in decider.gercek.bakim(): print(f"  GERÇEK uzlaştırma {short(t)}: {r}", flush=True)
+                    except Exception as e:
+                        print(f"  kaynak denetimi yapılamadı: {type(e).__name__}", flush=True)
+                ws_iyi = bool(listener and listener.connected)
+                for w, res in tr.poll_all(min_aralik=POLL_WS_SN if ws_iyi else 0).items():
+                    if res == "hata": print(f"  {short(w)}: hata (karantinaya yaklaşıyor olabilir)", flush=True)
+                for r in tr.last_poll_rows:                 # WebSocket'in kaçırıp yoklamanın bulduğu
+                    show(r)
+                try:                                        # N2: erken sinyallerin zincirde kesinleşmesi
+                    with client.oncelik("arka"):
+                        k = tr.verify_finality()
+                    for u in k["uyarilar"]:
+                        print(f"  UYARI kesinlik: kopyalanan {u['side']} {short(u['token'])} ({short(u['wallet'])}) "
+                              f"zincirde {'başarısız' if u['kesinlik'] == 'hatali' else 'kesinleşmedi'}", flush=True)
                 except Exception as e:
-                    print(f"  kaynak denetimi yapılamadı: {type(e).__name__}", flush=True)
-            for w, res in tr.poll_all().items():
-                if res == "hata": print(f"  {short(w)}: hata (karantinaya yaklaşıyor olabilir)", flush=True)
-            for r in tr.last_poll_rows:                 # WebSocket'in kaçırıp yoklamanın bulduğu
-                show(r)
-            try:                                        # N2: erken sinyallerin zincirde kesinleşmesi
-                k = tr.verify_finality()
-                for u in k["uyarilar"]:
-                    print(f"  UYARI kesinlik: kopyalanan {u['side']} {short(u['token'])} ({short(u['wallet'])}) "
-                          f"zincirde {'başarısız' if u['kesinlik'] == 'hatali' else 'kesinleşmedi'}", flush=True)
-            except Exception as e:
-                print(f"  kesinlik kontrolü yapılamadı: {e}", flush=True)
-            st = tr.latency_stats()
-            ws_state = ("bağlı" if listener and listener.connected else "bağlı değil") if USE_WS else "kapalı"
-            parts = [f"{k}: n={v['n']} P50={v['p50']:.0f}s P95={v['p95']:.0f}s" for k, v in st.items()]
-            nf = tr.failed_count()
-            extra = f" | okunamayan işlem: {nf}" if nf else ""
-            pf = paper.portfolio()
-            extra += f" | paper: nakit {pf['cash']:.2f} pozisyon {len(pf['positions'])} K/Z {pf['pnl']:+.2f} USDC"
-            print(time.strftime("%H:%M:%S"), f"ws {ws_state} |", (" | ".join(parts) or "henüz sinyal yok") + extra, flush=True)
+                    print(f"  kesinlik kontrolü yapılamadı: {e}", flush=True)
+                st = tr.latency_stats()
+                ws_state = ("bağlı" if listener and listener.connected else "bağlı değil") if USE_WS else "kapalı"
+                parts = [f"{k}: n={v['n']} P50={v['p50']:.0f}s P95={v['p95']:.0f}s" for k, v in st.items()]
+                nf = tr.failed_count()
+                extra = f" | okunamayan işlem: {nf}" if nf else ""
+                pf = paper.portfolio()
+                extra += f" | paper: nakit {pf['cash']:.2f} pozisyon {len(pf['positions'])} K/Z {pf['pnl']:+.2f} USDC"
+                print(time.strftime("%H:%M:%S"), f"ws {ws_state} |", (" | ".join(parts) or "henüz sinyal yok") + extra, flush=True)
+                ardisik_hata = 0
+            except Exception as e:                  # 05: tur hatası servisi düşürmez (04: database is locked -> çökme)
+                ardisik_hata += 1
+                print(f"  takip turu hatası ({type(e).__name__}: {_gizle.gizle(str(e))[:120]}), art arda {ardisik_hata}", flush=True)
+                if ardisik_hata >= TUR_HATA_UST:
+                    raise SystemExit(1)                 # kalıcı sorun: systemd yeniden başlatır (sessiz döngü yok)
+
     finally:
         stop.set()
 
