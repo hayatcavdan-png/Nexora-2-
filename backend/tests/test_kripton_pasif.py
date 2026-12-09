@@ -111,7 +111,8 @@ class PasifTest(unittest.TestCase):
             ar = scalp_ekran.kripton_arsiv(g, now + 60)
             self.assertEqual(len(ar["kripton"]["stratejiler"]), 24)
             self.assertTrue(ar["stratejiler"]); self.assertFalse([x for x in ar["stratejiler"] if x["kaynak"] == "temel"])
-            self.assertTrue(any((x.get("golge") or {}).get("n") for x in ar["stratejiler"]))   # geçmiş korunur, arşivden okunur
+            kayit = sum((x.get("golge") or {}).get("n", 0) + (x.get("golge") or {}).get("gecersiz", 0) for x in ar["stratejiler"])
+            self.assertGreater(kayit, 0)                                                  # geçmiş korunur, arşivden okunur (sonuçlanan + geçersiz)
             self.assertGreater(len(json.dumps(ar, default=str)), 5 * len(json.dumps(k)))
         metin = json.dumps({a: k[a] for a in ("durum", "durum_aciklama", "finansal_etki")}, ensure_ascii=False).lower()
         for yasak in ("kâr arttı", "kazanç", "başarı oranı", "iyileşti"): self.assertNotIn(yasak, metin)
