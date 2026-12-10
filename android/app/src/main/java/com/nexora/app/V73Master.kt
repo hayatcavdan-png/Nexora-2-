@@ -47,7 +47,7 @@ object ScalpFiltre {
     var kaynak by mutableStateOf("")
 }
 
-private val KAYNAK_LISTE = listOf("" to "Tümü", "temel" to "NEXORA", "kripton" to "Kripton", "kombinasyon" to "Kombinasyon")
+private val KAYNAK_LISTE = listOf("" to "Tümü", "temel" to "NEXORA", "kombinasyon" to "Kombinasyon")
 
 private val TF_LISTE = listOf(0 to "Tümü", 60 to "1 dk", 180 to "3 dk", 300 to "5 dk")
 internal fun tfAd(tf: Int): String = if (tf <= 0) "—" else "${tf / 60} dk"

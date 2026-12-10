@@ -251,7 +251,7 @@ fun App() {
     val uyeAnaEkran = ekran == "ana" && !v.kurucu
     // TURBO V5: only the general Scalping view opts into the V4 projection.
     // Keep the full response for all other tabs until their dependencies are verified.
-    val turboOzet = v.kurucu && ekran == "grup_scalp" && grupSekme in setOf("genel", "ayar", "ihavuz")
+    val turboOzet = v.kurucu && ekran == "grup_scalp" && grupSekme in setOf("genel", "ayar", "ihavuz", "nexora_gozlem")
     val grupEtkin = v.bagli && (ekran.startsWith("grup_") || uyeAnaEkran || (ekran in setOf("gruplar", "ai") && !v.kurucu))
     val tamGrupD = rememberUc(url, key, grupYol, 20_000, grupEtkin && !turboOzet)
     val ozetGrupD = rememberTurboScalp(url, key, grupEtkin && turboOzet)
@@ -261,6 +261,8 @@ fun App() {
     val uyelerD = rememberUc(url, key, "/uyeler", 60_000, v.bagli && v.kurucu && ekran == "uyeler")
     val hlAdayD = rememberUc(url, key, "/hl/aday", 60_000, v.bagli && v.kurucu && ekran == "grup_hl" && grupSekme == "aday")      // 6.0.1
     // 8.0 İndikatör Havuzu: tam ekran ya da Scalping / BTC / Hyperliquid grup sekmesi açıkken (yalnız kurucu)
+    val gozlemD = rememberUc(url, key, "/nexora-gozlem", 60_000,
+        v.bagli && v.kurucu && (ekran == "ihavuz" || (ekran in setOf("grup_scalp", "grup_hl") && grupSekme == "nexora_gozlem")))
     val genesisD = rememberUc(url, key, "/genesis", 60_000,
         v.bagli && v.kurucu && ekran == "ihavuz")
     val havuzD = rememberUc(url, key, "/havuz", 60_000, v.bagli && v.kurucu &&
@@ -365,7 +367,7 @@ fun App() {
                         val sekme = if (grupSekmeleri(g, v.kurucu).any { it.first == grupSekme }) grupSekme else "genel"
                         grupDetayAurora(g, grupD, v.kurucu, sekme, { grupSekme = it }, { ekran = "gruplar" }, { bekleyen = it },
                             if (g == Grup.HL && v.kurucu) ({ item(key = "gd_hl_aday") { HlAdayKarti(hlAdayD) { hlKomut = it } } }) else null,
-                            havuz = if (v.kurucu) havuzD else null, kripton = if (v.kurucu && kriptonArsivVar) kriptonD else null, havuzAc = { ekran = "ihavuz" }) {
+                            havuz = if (v.kurucu) havuzD else null, kripton = if (v.kurucu && kriptonArsivVar) kriptonD else null, havuzAc = { ekran = "ihavuz" }, gozlem = if (v.kurucu) gozlemD else null) {
                             when (g) {
                                 Grup.SOL -> item(key = "gd_sol_ek") {
                                     NeonDugme(if (v.kurucu) "Risk ve bot ayarları ›" else "Bot ve hesap ayarları ›", Nx.Lila, Modifier.fillMaxWidth(), Ik.DISLI) {
@@ -396,7 +398,7 @@ fun App() {
                     "islemler" -> uyeIslemler(v, islemFiltre) { islemFiltre = it }
                     "profil" -> uyeProfil(v, url, key) { ekran = it }
                     "btc" -> if (v.kurucu) item(key = "btc") { BtcDetayEkrani(url, key) } else item(key = "btc_yok") { BilgiKutusu("BTC motoru yalnızca kurucuya açık.") }
-                    "ihavuz" -> if (v.kurucu) { genesisLivePanel(genesisD); quantumResearchPanel(); indikatorHavuzu(havuzD) } else item(key = "ih_uye") { BilgiKutusu(KURUCU_NOTU) }    // 8.0
+                    "ihavuz" -> if (v.kurucu) { nexoraGozlemPanel(gozlemD, "all"); genesisLivePanel(genesisD); quantumResearchPanel(); indikatorHavuzu(havuzD) } else item(key = "ih_uye") { BilgiKutusu(KURUCU_NOTU) }    // 8.0
                     "uye" -> item(key = "uye") { UyeEkrani(url, key, sp, v.kurucu) { cekYenile() } }
                     "ayarlar" -> {
                         item(key = "ayarlar") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

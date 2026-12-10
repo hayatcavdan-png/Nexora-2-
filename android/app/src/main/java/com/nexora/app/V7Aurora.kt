@@ -283,7 +283,7 @@ fun KucukGrupKarti(g: Grup, x: JSONObject?, kilitli: Boolean, modifier: Modifier
 }
 
 // ---------------------------------------------------------------- grup detayı (Yön A)
-fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
+private fun mevcutGrupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
     if (g == Grup.SCALP) kriptonArsivSekmesi(scalpMasterSekmeleri(kurucu), kurucu) else   // 7.3: Scalping Master Robot sekmeleri (V73Master.kt)
     listOf("genel" to "Genel") + (if (g == Grup.SCALP && kurucu) listOf("havuz" to "Havuz") else emptyList()) +   // 7.2: görünür yerde
     listOf("poz" to "Pozisyonlar") + (if (g == Grup.HL && kurucu) listOf("aday" to "Adaylar") else emptyList()) +
@@ -291,9 +291,14 @@ fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
     (if (kurucu && havuzGrupKodu(g) != null) listOf("ihavuz" to "İndikatör Havuzu") else emptyList()) +   // 8.0: yalnız gölge ölçüm
     (if (g == Grup.SCALP) listOf("strat" to "Stratejiler", "robot" to "Robot") else emptyList()) + listOf("ayar" to "Ayarlar")
 
+fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> {
+    val old = mevcutGrupSekmeleri(g, kurucu)
+    return if (kurucu && g in setOf(Grup.SCALP, Grup.HL)) old.take(1) + ("nexora_gozlem" to "NEXORA Gözlem") + old.drop(1) else old
+}
+
 fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: String, sekmeSec: (String) -> Unit, geri: () -> Unit,
                                    komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, havuz: UcDurum? = null, kripton: UcDurum? = null,
-                                   havuzAc: (() -> Unit)? = null, ayarEk: LazyListScope.() -> Unit) {
+                                   havuzAc: (() -> Unit)? = null, gozlem: UcDurum? = null, ayarEk: LazyListScope.() -> Unit) {
     val x = d.veri
     item(key = "ga_bas") {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -333,6 +338,7 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
     }
     item(key = "ga_sekme") { CizgiSekme(grupSekmeleri(g, kurucu), sekme, yay = false, sec = sekmeSec) }
     when (sekme) {
+        "nexora_gozlem" -> if (kurucu && gozlem != null) nexoraGozlemPanel(gozlem, if (g == Grup.SCALP) "scalp" else "hl")
         "poz" -> {
             val acik = x.optJSONArray("acik_liste").nesneler(); val kap = x.optJSONArray("kapanan_liste").nesneler()
             item(key = "ga_acik_b") { Text("Açık pozisyonlar · ${acik.size}", color = Nx.Metin, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
