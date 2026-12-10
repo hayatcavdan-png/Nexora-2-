@@ -266,7 +266,7 @@ fun App() {
     val havuzD = rememberUc(url, key, "/havuz", 60_000, v.bagli && v.kurucu &&
                             (ekran == "ihavuz" || (ekran in setOf("grup_scalp", "grup_btc", "grup_hl") && grupSekme == "ihavuz")))
     val kriptonArsivYolu = "/kripton-arsiv"
-    val kriptonArsivVar = tamGrupD.veri.optJSONObject("scalp")?.optJSONObject("kripton")
+    val kriptonArsivVar = tamGrupD.veri?.optJSONObject("scalp")?.optJSONObject("kripton")
         ?.optString("arsiv_yolu") == kriptonArsivYolu
     val kriptonD = rememberUc(url, key, kriptonArsivYolu, 300_000,
         kriptonArsivVar && v.bagli && v.kurucu && ekran == "grup_scalp" && grupSekme == "kripton")
