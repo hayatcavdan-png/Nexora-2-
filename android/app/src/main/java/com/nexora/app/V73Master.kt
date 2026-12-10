@@ -218,6 +218,38 @@ private fun LazyListScope.masterGenel(s: JSONObject) {
                 Triple("Radar", g?.optJSONObject("saglik")?.optJSONArray("uygun")?.length()?.let { "$it coin" } ?: "—", Nx.Metin)))
         }
     }
+    item(key = "sm_g_engeller") {
+        val engeller = g?.optJSONObject("islem_engelleri")
+        CamKart {
+            KartBasligi(Ik.ROBOT, "İşlem engelleri ve modeller", "Scalping PAPER", Nx.Kehribar)
+            if (engeller == null) {
+                Text("Bu sunucu ayrıntılı teşhis göndermedi.", color = Nx.Soluk, fontSize = 12.sp)
+            } else {
+                val durdu = if (engeller.isNull("manuel_durdurma")) null
+                    else engeller.optBoolean("manuel_durdurma")
+                val durum = when (durdu) { true -> "Açık"; false -> "Kapalı"; null -> "Veri yok" }
+                DegerSatiri("Manuel durdurma", durum, if (durdu == true) Nx.Kehribar else Nx.Metin)
+                if (durdu == true) {
+                    DegerSatiri("Durdurma kaydı", v6Once(engeller.dbl("manuel_durdurma_ts")))
+                }
+                val veto = if (engeller.isNull("karne_vetosu")) "Veri yok"
+                    else binlikTr(engeller.optInt("karne_vetosu"))
+                DegerSatiri("Karne vetosu · süreç toplamı", veto, Nx.Metin)
+                DegerSatiri("Sayaç başlangıcı", v6Once(engeller.dbl("sayac_bas")))
+                DegerSatiri("Son sayaç nabzı", v6Once(engeller.dbl("sayac_nabiz")))
+                for (model in engeller.optJSONArray("model_vadeleri").nesneler()) {
+                    val modelDurum = when {
+                        model.isNull("karne") -> "Karne bilgisi yok"
+                        !model.optBoolean("karne") -> "Karne modeli eksik"
+                        !model.optBoolean("aktif_kayit") -> "Aktif ağırlık kaydı yok"
+                        !model.optBoolean("golge_kayit") -> "Gölge ağırlık kaydı yok"
+                        else -> "Aktif ve gölge ağırlık kayıtlı"
+                    }
+                    DegerSatiri("${model.optInt("tf") / 60} dk · AI Master", modelDurum)
+                }
+            }
+        }
+    }
     item(key = "sm_g_saglik") {
         val h = g?.optJSONObject("saglik")
         CamKart {

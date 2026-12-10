@@ -284,7 +284,7 @@ fun KucukGrupKarti(g: Grup, x: JSONObject?, kilitli: Boolean, modifier: Modifier
 
 // ---------------------------------------------------------------- grup detayı (Yön A)
 fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
-    if (g == Grup.SCALP) scalpMasterSekmeleri(kurucu) else   // 7.3: Scalping Master Robot sekmeleri (V73Master.kt)
+    if (g == Grup.SCALP) kriptonArsivSekmesi(scalpMasterSekmeleri(kurucu), kurucu) else   // 7.3: Scalping Master Robot sekmeleri (V73Master.kt)
     listOf("genel" to "Genel") + (if (g == Grup.SCALP && kurucu) listOf("havuz" to "Havuz") else emptyList()) +   // 7.2: görünür yerde
     listOf("poz" to "Pozisyonlar") + (if (g == Grup.HL && kurucu) listOf("aday" to "Adaylar") else emptyList()) +
     (if (g == Grup.BTC) listOf("karar" to "Kararlar") else emptyList()) +
@@ -292,7 +292,7 @@ fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> =
     (if (g == Grup.SCALP) listOf("strat" to "Stratejiler", "robot" to "Robot") else emptyList()) + listOf("ayar" to "Ayarlar")
 
 fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: String, sekmeSec: (String) -> Unit, geri: () -> Unit,
-                                   komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, havuz: UcDurum? = null,
+                                   komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, havuz: UcDurum? = null, kripton: UcDurum? = null,
                                    havuzAc: (() -> Unit)? = null, ayarEk: LazyListScope.() -> Unit) {
     val x = d.veri
     item(key = "ga_bas") {
@@ -342,10 +342,12 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
             if (kap.isEmpty()) item(key = "ga_kap0") { Text("Kapanan işlem yok.", color = Nx.Soluk, fontSize = 13.sp) }
             kap.take(15).forEachIndexed { i, p -> item(key = "ga_k$i") { IslemKarti(g, p, acik = false) } }
         }
+        "kripton" -> if (kurucu) masterKriptonArsiv(kripton, x)
+                     else item(key = "ga_kr_yok") { CamKart { Text("Kripton arşivi yalnızca kurucuya açık.", color = Nx.Soluk, fontSize = 13.sp) } }
         "aday" -> adaylar?.invoke(this)
         "strat" -> if (x.has("scalp")) scalpMaster(x, "strat") else item(key = "ga_strat") { ScalpStratejiKarnesi(x) }
         "robot" -> pocketRobot(x)
-        "radar", "acik", "gecmis", "gosterge", "kripton", "yz", "risk", "arsiv" -> scalpMaster(x, sekme)   // 7.3 Master sekmeleri (7.4: kripton)
+        "radar", "acik", "gecmis", "gosterge", "yz", "risk", "arsiv" -> scalpMaster(x, sekme)   // 7.3 Master sekmeleri
         "havuz" -> scalperHavuzu(x)                     // 7.2: scalper gölge havuzu
         "ihavuz" -> if (havuz != null) indikatorHavuzu(havuz, havuzGrupKodu(g), havuzAc)          // 8.0 İndikatör Havuzu (kurucu)
                     else item(key = "ga_ih_yok") { CamKart { Text("İndikatör Havuzu yalnızca kurucuya açık.", color = Nx.Soluk, fontSize = 13.sp) } }

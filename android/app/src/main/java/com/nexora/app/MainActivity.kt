@@ -265,6 +265,11 @@ fun App() {
         v.bagli && v.kurucu && ekran == "ihavuz")
     val havuzD = rememberUc(url, key, "/havuz", 60_000, v.bagli && v.kurucu &&
                             (ekran == "ihavuz" || (ekran in setOf("grup_scalp", "grup_btc", "grup_hl") && grupSekme == "ihavuz")))
+    val kriptonArsivYolu = "/kripton-arsiv"
+    val kriptonArsivVar = tamGrupD.veri.optJSONObject("scalp")?.optJSONObject("kripton")
+        ?.optString("arsiv_yolu") == kriptonArsivYolu
+    val kriptonD = rememberUc(url, key, kriptonArsivYolu, 300_000,
+        kriptonArsivVar && v.bagli && v.kurucu && ekran == "grup_scalp" && grupSekme == "kripton")
     var hlKomut by remember { mutableStateOf<HlKomut?>(null) }
     fun hlKadroKomut(k: HlKomut) = scope.launch {
         val r = komutGonder(url, key, "/hl/kadro", JSONObject().put("wallet", k.wallet).put("kopya", k.kopya))
@@ -360,7 +365,7 @@ fun App() {
                         val sekme = if (grupSekmeleri(g, v.kurucu).any { it.first == grupSekme }) grupSekme else "genel"
                         grupDetayAurora(g, grupD, v.kurucu, sekme, { grupSekme = it }, { ekran = "gruplar" }, { bekleyen = it },
                             if (g == Grup.HL && v.kurucu) ({ item(key = "gd_hl_aday") { HlAdayKarti(hlAdayD) { hlKomut = it } } }) else null,
-                            havuz = if (v.kurucu) havuzD else null, havuzAc = { ekran = "ihavuz" }) {
+                            havuz = if (v.kurucu) havuzD else null, kripton = if (v.kurucu && kriptonArsivVar) kriptonD else null, havuzAc = { ekran = "ihavuz" }) {
                             when (g) {
                                 Grup.SOL -> item(key = "gd_sol_ek") {
                                     NeonDugme(if (v.kurucu) "Risk ve bot ayarları ›" else "Bot ve hesap ayarları ›", Nx.Lila, Modifier.fillMaxWidth(), Ik.DISLI) {

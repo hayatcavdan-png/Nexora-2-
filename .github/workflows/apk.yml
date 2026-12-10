@@ -19,5 +19,14 @@ jobs:
           fonttools varLib.instancer /tmp/orbitron_var.ttf wght=700 -o android/app/src/main/res/font/orbitron_bold.ttf
           ls -la android/app/src/main/res/font
       - run: gradle -p android assembleRelease --no-daemon
+      - name: Verify upgrade metadata and Android 12 signature
+        run: |
+          build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          bash .github/scripts/verify-release-apk.sh android/app/build/outputs/apk/release/app-release.apk "$build_tools"
       - uses: actions/upload-artifact@v4
-        with: { name: nexora-apk, path: android/app/build/outputs/apk/release/app-release.apk }
+        with:
+          name: nexora-apk
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            apk.sha256
+          if-no-files-found: error

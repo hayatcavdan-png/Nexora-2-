@@ -104,7 +104,7 @@ fun BaglantiTestiEkrani(url: String, key: String, kurucu: Boolean) {
         if (u == null) { yaz(0, 3, "Sunucu adresi geçersiz: $url"); dur(0); calisiyor = false; return@launch }
         var agHata = ""
         val ms0 = withContext(Dispatchers.IO) {
-            try { val t = System.nanoTime(); Socket().use { it.connect(InetSocketAddress(u.host, if (u.port > 0) u.port else 80), 8000) }; (System.nanoTime() - t) / 1_000_000 }
+            try { val t = System.nanoTime(); Socket().use { it.connect(InetSocketAddress(u.host, if (u.port >= 0) u.port else u.defaultPort), 8000) }; (System.nanoTime() - t) / 1_000_000 }
             catch (e: Exception) { agHata = baglantiNedeni(e); -1L }
         }
         if (ms0 < 0) {
@@ -119,35 +119,67 @@ fun BaglantiTestiEkrani(url: String, key: String, kurucu: Boolean) {
         val ping = withContext(Dispatchers.IO) {
             val t = System.nanoTime()
             try { api(url, "", "/ping", zamanAsimi = 10_000); (System.nanoTime() - t) / 1_000_000 }
-            catch (e: IllegalStateException) { if ((e.message ?: "").contains("HTTP 40")) { eskiSunucu = true; (System.nanoTime() - t) / 1_000_000 } else -1L }
+            catch (e: IllegalStateException) { if (e.message?.let { it == "HTTP 401" || it.startsWith("HTTP 401:") || it == "HTTP 404" || it.startsWith("HTTP 404:") } == true) { eskiSunucu = true; (System.nanoTime() - t) / 1_000_000 } else -1L }
             catch (e: Exception) { agHata = baglantiNedeni(e); -2L }
         }
         if (ping < 0) {
-            yaz(1, 3, "Ağ açık ama NEXORA yazılımı yanıt vermiyor ($agHata). Sunucuda: sudo systemctl restart nexora-sunucu")
+            yaz(1, 3, "Ağ açık ama /ping yanıtı alınamadı ($agHata).")
             dur(1); calisiyor = false; return@launch
         }
         yaz(1, 2, "$ping ms" + if (eskiSunucu) " · sunucu 7.0 öncesi sürümde (güncelleme önerilir)" else "")
-        val kimlik = withContext(Dispatchers.IO) { try { api(url, key, "/durum", zamanAsimi = 10_000); null } catch (e: Exception) { e.message ?: "hata" } }
-        if (kimlik != null) {
-            yaz(2, 3, if ("401" in kimlik) "Anahtar ya da oturum geçersiz: Profil › Hesabım'dan yeniden giriş yapın." else "Kimlik denetimi yapılamadı: $kimlik"); dur(2); calisiyor = false; return@launch
-        }
-        yaz(2, 2, "geçerli")
         val canli = withContext(Dispatchers.IO) {
-            try { val t = System.nanoTime(); val ham = api(url, key, "/canli", zamanAsimi = 15_000); ((System.nanoTime() - t) / 1_000_000) to ham.length }
-            catch (e: Exception) { -1L to (if ("404" in (e.message ?: "")) -404 else 0) }
+            runCatching {
+                val t = System.nanoTime()
+                val ham = api(url, key, "/canli", zamanAsimi = 15_000)
+                ((System.nanoTime() - t) / 1_000_000) to ham.toByteArray(Charsets.UTF_8).size
+            }
         }
-        if (canli.first < 0) {
-            if (canli.second == -404) yaz(3, 3, "Sunucu 7.0 öncesi sürümde: uygulama eski yöntemle çalışır (bağlantı iyileştirmeleri için sudo bash /opt/nexora/deploy/guncelle.sh)")
-            else { yaz(3, 3, "Canlı veri alınamadı (zaman aşımı olabilir)"); dur(3); calisiyor = false; return@launch }
-            if (a.size > 4) a[4] = a[4].copy(durum = 1); adimlar = a.toList()
+        val hata = canli.exceptionOrNull()
+        if (hata is kotlinx.coroutines.CancellationException) throw hata
+        if (hata != null) {
+            val http = Regex("^HTTP (\\d{3})(?:$|:)").find(hata.message.orEmpty())?.groupValues?.get(1)
+            if (http == "404") {
+                val eskiKimlik = withContext(Dispatchers.IO) {
+                    try { api(url, key, "/durum", zamanAsimi = 10_000); null }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { baglantiNedeni(e) }
+                }
+                if (eskiKimlik != null) {
+                    yaz(2, 3, eskiKimlik); dur(2); calisiyor = false; return@launch
+                }
+                yaz(2, 2, "geçerli (/durum)")
+                yaz(3, 3, "/canli kullanılamıyor (HTTP 404)")
+            } else {
+                val ayrinti = baglantiNedeni(hata as Exception)
+                val adim = if (http == "401" || http == "403") 2 else 3
+                if (adim == 3) yaz(2, 0, "/canli ile doğrulanamadı")
+                yaz(adim, 3, ayrinti); dur(adim); calisiyor = false; return@launch
+            }
+        } else {
+            val (ms, bayt) = canli.getOrThrow()
+            yaz(2, 2, "geçerli (/canli)")
+            yaz(3, 2, "$ms ms · ${bayt / 1024} KB (açılmış)")
         }
-        else yaz(3, 2, "${canli.first} ms · ${canli.second / 1024} KB (açılmış)")
         if (kurucu) {
-            val s = withContext(Dispatchers.IO) { try { JSONObject(api(url, key, "/sistem", zamanAsimi = 15_000)) } catch (e: Exception) { null } }
-            val bozuk = s?.optJSONArray("servisler").nesneler().filter { it.str("durum") !in setOf("active", "bilinmiyor") }
-            if (s == null) yaz(4, 3, "Servis durumu okunamadı")
-            else if (bozuk.isEmpty()) yaz(4, 2, "tüm servisler çalışıyor")
-            else yaz(4, 3, bozuk.joinToString { it.str("ad") + ": " + it.str("durum") })
+            yaz(4, 1, "")
+            val servisler = withContext(Dispatchers.IO) {
+                try {
+                    val liste = JSONObject(api(url, key, "/sistem?servisler=1", zamanAsimi = 15_000))
+                        .getJSONArray("servisler")
+                    if (liste.length() == 0) throw org.json.JSONException("Boş servis listesi")
+                    val sorunlar = (0 until liste.length()).mapNotNull { i ->
+                        val servis = liste.getJSONObject(i)
+                        val ad = servis.get("ad") as? String
+                        val durum = servis.get("durum") as? String
+                        if (ad.isNullOrBlank() || durum.isNullOrBlank()) throw org.json.JSONException("Eksik servis alanı")
+                        if (durum == "active") null else "$ad: $durum"
+                    }
+                    if (sorunlar.isEmpty()) "tüm servisler çalışıyor" to 2 else sorunlar.joinToString() to 3
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: org.json.JSONException) { "Geçersiz servis yanıtı (JSON)" to 3 }
+                catch (e: Exception) { baglantiNedeni(e) to 3 }
+            }
+            yaz(4, servisler.second, servisler.first)
         }
         calisiyor = false
     }

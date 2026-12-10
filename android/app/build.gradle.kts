@@ -1,8 +1,15 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+val releaseCode = providers.gradleProperty("nexoraReleaseCode").get().toInt()
+val releaseName = providers.gradleProperty("nexoraReleaseName").get()
+val versionCodeFloor = providers.gradleProperty("nexoraVersionCodeFloor").get().toInt()
+require(releaseCode >= versionCodeFloor) {
+    "NEXORA versionCode $releaseCode is below the distribution floor $versionCodeFloor."
+}
+
 android {
     namespace = "com.nexora.app"
     compileSdk = 34
-    defaultConfig { applicationId = "com.nexora.app"; minSdk = 26; targetSdk = 34; versionCode = 101; versionName = "8.0.5-genesis-live" }
+    defaultConfig { applicationId = "com.nexora.app"; minSdk = 26; targetSdk = 34; versionCode = releaseCode; versionName = releaseName }
     signingConfigs {
         // Sabit debug anahtarı: her GitHub derlemesi aynı imzayı kullanır, uygulama üzerine güncellenebilir.
         // Yalnızca test (debug) içindir; Play Store / gerçek dağıtım anahtarı ayrı ve gizli tutulmalıdır.
