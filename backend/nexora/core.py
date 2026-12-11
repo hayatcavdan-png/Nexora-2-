@@ -46,6 +46,7 @@ AYARLANABILIR = dict(
     max_token_entries_per_day=(1, 2, int),
 )
 
+FIYAT_TAZELIK_S = 600       # risk kapısında fiyat bundan eskiyse muhafazakâr değerleme (V20 Aşama 13)
 TOPLAM_RISK = 0.40           # pozisyon büyüklüğü x en fazla pozisyon bunu aşamaz (her ayar bileşiminde)
 
 
@@ -359,6 +360,24 @@ class Paper:
         pos = self.db.execute("SELECT SUM(qty*last_price) s FROM positions").fetchone()["s"] or 0.0
         return self.cash() + pos
 
+    def risk_equity(self, simdi=None):
+        """Risk kapıları için muhafazakâr özsermaye (V20 Aşama 13). Fiyatı FIYAT_TAZELIK_S'den eski (ya da hiç
+        işaretlenmemiş) pozisyon, son fiyat ile giriş fiyatından DÜŞÜK olanla değerlenir: bayat yüksek fiyat günlük
+        zararı gizleyemez, bayat fiyattan sahte kâr da yeni girişe kapı açamaz. Görüntüleme için equity() değişmedi."""
+        simdi = time.time() if simdi is None else simdi
+        top = 0.0
+        for r in self.db.execute("SELECT token, qty, cost, last_price FROM positions").fetchall():
+            qty, son = r["qty"] or 0.0, r["last_price"] or 0.0
+            ts = self._get(f"mark_ts:{r['token']}")
+            try:
+                taze = ts is not None and simdi - float(ts) <= FIYAT_TAZELIK_S
+            except (TypeError, ValueError):
+                taze = False
+            if not taze and qty > 0:
+                son = min(son, (r["cost"] or 0.0) / qty)
+            top += qty * son
+        return self.cash() + top
+
     def _roll_day(self):
         d = time.strftime("%Y-%m-%d")
         if self._get("day") != d:
@@ -411,7 +430,7 @@ class Paper:
             if liquidity_usd < CFG["min_liquidity_usd"]: return rej("likidite yetersiz/bilinmiyor")
 
             if side == "buy":
-                eq, ds = self.equity(), float(self._get("day_start"))
+                eq, ds = self.risk_equity(), float(self._get("day_start"))
                 if ds > 0 and (ds - eq) / ds >= self.limit("daily_loss_pct"): return rej("günlük zarar limiti")
                 n = self.db.execute("SELECT COUNT(*) c FROM positions").fetchone()["c"]
                 has = self.db.execute("SELECT 1 FROM positions WHERE token=?", (token,)).fetchone()
@@ -489,7 +508,7 @@ class Paper:
             if ek and side == "buy":
                 if not has: return "güçlendirilecek pozisyon yok", 0
                 if self._get(f"ek:{token}") not in (None, "0"): return "bu pozisyon zaten güçlendirildi", 0
-                eq, ds = self.equity(), float(self._get("day_start"))
+                eq, ds = self.risk_equity(), float(self._get("day_start"))
                 if ds > 0 and (ds - eq) / ds >= self.limit("daily_loss_pct"): return "günlük zarar limiti", 0
                 gun_bas = time.mktime(time.strptime(time.strftime("%Y-%m-%d"), "%Y-%m-%d"))
                 ng = self.db.execute("""SELECT COUNT(*) c FROM trades WHERE token=? AND side='buy' AND decision='KOPYALANDI'
@@ -505,7 +524,7 @@ class Paper:
                 if not self.satici_uygun(has["wallet"], wallet): return BASKA_SATICI, 0
                 return None, 0
             if has: return "bu token'da zaten pozisyon var", 0
-            eq, ds = self.equity(), float(self._get("day_start"))
+            eq, ds = self.risk_equity(), float(self._get("day_start"))
             if ds > 0 and (ds - eq) / ds >= self.limit("daily_loss_pct"): return "günlük zarar limiti", 0
             n = self.db.execute("SELECT COUNT(*) c FROM positions").fetchone()["c"]
             if n >= self.limit("max_positions"): return "maks. eşzamanlı pozisyon", 0
