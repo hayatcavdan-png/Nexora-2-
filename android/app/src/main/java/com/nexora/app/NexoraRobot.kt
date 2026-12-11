@@ -25,6 +25,7 @@ private fun robotLabel(r: JSONObject?, error: Boolean): String = when {
     r.optString("reason") == "LOSS_LIMIT" || r.optString("reason") == "LOSS_BUDGET" -> "Zarar sınırında durdu"
     !r.optBoolean("running") -> "Durduruldu · " + robVal(r, "reason")
     !r.optBoolean("worker_fresh") -> "Veri güncelliği doğrulanmadı"
+    r.optString("reason") == "ENTRY_LIQUIDITY" -> "Son girişte likidite yetersiz · yeni sinyal bekleniyor"
     r.optJSONObject("pending") != null -> "Sanal pozisyon · " + robVal(r.optJSONObject("pending"), "status")
     else -> when (r.optString("model_state")) {
         "WARMUP" -> "Model 21 dakikalık geçmişi bekliyor"
