@@ -56,8 +56,7 @@ fun rememberUc(url: String, key: String, yol: String, periyotMs: Long = 20_000, 
 }
 
 internal fun robotYanitiDogrula(j: JSONObject): Boolean =
-    j.optString("schema") == "nexora.robot.proxy.v1" &&
-        j.optString("mode") == "VIRTUAL_PROXY_ONLY" && !j.optBoolean("orders_enabled", true) &&
+    j.optString("schema") == ROBOT_SEMA && sanalKapsamGecerli(j) &&
         j.optJSONObject("robots")?.let { it.optJSONObject("scalp") != null && it.optJSONObject("hl") != null } == true
 
 @Composable

@@ -20,12 +20,14 @@ from . import yetki
 
 DURUMLAR = ("STOPPED", "STARTING", "RUNNING", "PAUSING", "PAUSED", "STOPPING", "ERROR", "BLOCKED")
 GRUPLAR = ("scalp", "hl")
+GECIS_DURUMLARI = ("STARTING", "STOPPING", "PAUSING")
 
 
 class RobotYasam:
     def __init__(self, motor, kilit_sorgu: Callable[[str], list] = lambda g: [],
                  baslatma_zaman_asimi_s: float = 10.0, saat: Callable[[], float] = time.monotonic):
         self.motor, self.kilit_sorgu, self.za, self.saat = motor, kilit_sorgu, baslatma_zaman_asimi_s, saat
+        self.gecis_sinir_s = 2 * baslatma_zaman_asimi_s
         self._k = threading.Lock()
         self._d = {g: {"state": "STOPPED", "code": None, "since": saat(), "starts": 0} for g in GRUPLAR}
 
@@ -37,6 +39,11 @@ class RobotYasam:
         if g not in GRUPLAR:
             return {"ok": False, "error": {"code": "BAD_GROUP", "message": "grup scalp/hl olmalı"}}
         d = self._d[g]
+        # V22: geçiş durumları süre sınırlıdır; asılı STARTING/STOPPING/PAUSING sessizce kalmaz
+        if d["state"] in GECIS_DURUMLARI and not _kilitli and self.saat() - d["since"] > self.gecis_sinir_s:
+            with self._k:
+                if d["state"] in GECIS_DURUMLARI and self.saat() - d["since"] > self.gecis_sinir_s:
+                    self._set(g, "ERROR", "TRANSITION_TIMEOUT:" + d["state"])
         if d["state"] in ("RUNNING", "PAUSED") and not _kilitli:
             try:
                 canli = bool(self.motor.saglikli(g))

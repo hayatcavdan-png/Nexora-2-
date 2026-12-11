@@ -30,6 +30,7 @@ POZ_USD = 100.0                  # kopya pozisyon büyüklüğü ($, kaldıraçs
 TAKER = 0.00045                  # taraf başı taker ücreti (HL temel kademe)
 KAYMA = 0.0002                   # taraf başı kayma / yarım makas
 KOPYA_MALIYET_BPS = 2 * (TAKER + KAYMA) * 1e4      # 13 bps: tur başına bizim ödediğimiz
+GELECEK_TOLERANS_SN = 5         # V22: gelecek tarihli dolum kopyalanmaz
 BAYAT_SN = 30                    # kaynağın açılışından bu kadar sonra görülen dolum kopyalanmaz
 MAKS_SURE_SN = 24 * 3600         # kaynak kapatmasa da bu süre sonunda kapatılır (kaçırılmış kapanış güvencesi)
 # keşif süzgeci
@@ -313,7 +314,7 @@ class Havuz:
             px, t = self._px(coin, p["yon"] < 0, mids, now)
             if px: self._kapat(p, px, t, "kaynak kapattı" if abs(sonra) < EPS else "kaynak yön değiştirdi", d); sonuc = "kapandi"
         acilis = (abs(once) < EPS and abs(sonra) > EPS) or once * sonra < 0
-        if acilis and self.acik(wallet, coin) is None and not self.durduruldu() and now - d["time"] / 1000 <= BAYAT_SN:
+        if acilis and self.acik(wallet, coin) is None and not self.durduruldu() and -GELECEK_TOLERANS_SN <= now - d["time"] / 1000 <= BAYAT_SN:
             yon = 1 if sonra > 0 else -1
             px, t = self._px(coin, yon > 0, mids, now)
             if px: self._ac(wallet, coin, yon, d, px, t); sonuc = "dondu" if sonuc == "kapandi" else "acildi"

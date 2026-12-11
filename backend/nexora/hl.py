@@ -21,6 +21,7 @@ UCRET_PCT = float(os.getenv("HL_UCRET_PCT", "0.065"))   # taraf başı: taker %0
 TAKER_PCT = float(os.getenv("HL_TAKER_PCT", "0.045"))   # emir defteri ölçümünde ücret (kayma defterden gelir)
 BOYUT_USD = float(os.getenv("HL_BOYUT_USD", "100"))     # defter ölçümünde varsayılan pozisyon büyüklüğü ($)
 DURAKLAR = (3.0, 5.0, 10.0)                              # zarar durdur karşılaştırması (%)
+GELECEK_TOLERANS_SN = 5                                # V22: gelecek tarihli dolum (saat kayması/bozuk veri) giriş açmaz
 BAYAT_SN = 300                                         # bundan eski dolum yeni giriş açmaz (ilk okuma/kesinti sonrası)
 ZAMAN_ASIMI_SN = 7 * 86400
 ESIK = 1e-9
@@ -217,7 +218,7 @@ class Olcer:
                 if mid: self._kapat(acik, mid, now, float(d["px"])); kapanan += 1
             yeni_acilis = abs(yeni) > ESIK and (abs(bas) <= ESIK or (bas > 0) != (yeni > 0))
             self._say(w, now, yeni_acilis)
-            if yeni_acilis and mid and now - d.get("time", 0) / 1000 <= BAYAT_SN and self._acik(w, coin) is None:
+            if yeni_acilis and mid and -GELECEK_TOLERANS_SN <= now - d.get("time", 0) / 1000 <= BAYAT_SN and self._acik(w, coin) is None:
                 self._ac(w, coin, 1 if yeni > 0 else -1, d, mid, now); acilan += 1
         self.db.execute("INSERT OR REPLACE INTO hl_imlec VALUES(?,?)", (w, son + 1))
         self.db.commit()

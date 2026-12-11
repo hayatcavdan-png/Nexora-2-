@@ -24,6 +24,7 @@ MIN_OLCUM = int(os.getenv("HLP_MIN_OLCUM", "30"))
 PENCERE_GUN = 14
 KAYMA_PCT = 0.02            # defter fiyatı yoksa orta fiyata eklenen kayma (%)
 BAKIM_PCT = 1.0             # tasfiye eşiğinden düşülen bakım teminatı payı (%)
+GELECEK_TOLERANS_SN = 5     # V22: gelecek tarihli sinyal atlanır
 BAYAT_SN = 600              # servis kesintisinden sonra eski sinyaller kopyalanmaz
 
 SEMA = """
@@ -100,6 +101,7 @@ class HlPaper:
         for sg in self.db.execute("SELECT * FROM hl_sinyal WHERE id>? ORDER BY id", (son,)).fetchall():
             son = sg["id"]
             if now - sg["giris_ts"] > BAYAT_SN: self._atla(sg, now, "bayat sinyal (servis kesintisi)"); continue
+            if sg["giris_ts"] - now > GELECEK_TOLERANS_SN: self._atla(sg, now, "gelecek tarihli sinyal (zaman damgası geçersiz)"); continue
             if hl_kadro.durum(self.db, sg["wallet"]) != "kopya":
                 continue                                   # kadroda 'kopya' değil: sessizce geç (çoğunluk)
             if durduruldu: self._atla(sg, now, "grup durduruldu (yönetici)"); continue

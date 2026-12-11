@@ -46,6 +46,7 @@ AYARLANABILIR = dict(
     max_token_entries_per_day=(1, 2, int),
 )
 
+GELECEK_TOLERANS_S = 5      # fiyat zaman damgası şimdiden en fazla bu kadar ileride olabilir (saat farkı)
 FIYAT_TAZELIK_S = 600       # risk kapısında fiyat bundan eskiyse muhafazakâr değerleme (V20 Aşama 13)
 TOPLAM_RISK = 0.40           # pozisyon büyüklüğü x en fazla pozisyon bunu aşamaz (her ayar bileşiminde)
 
@@ -369,8 +370,8 @@ class Paper:
         for r in self.db.execute("SELECT token, qty, cost, last_price FROM positions").fetchall():
             qty, son = r["qty"] or 0.0, r["last_price"] or 0.0
             ts = self._get(f"mark_ts:{r['token']}")
-            try:
-                taze = ts is not None and simdi - float(ts) <= FIYAT_TAZELIK_S
+            try:      # V22: gelecek tarihli işaret (saat kayması/bozuk veri) taze SAYILMAZ
+                taze = ts is not None and -GELECEK_TOLERANS_S <= simdi - float(ts) <= FIYAT_TAZELIK_S
             except (TypeError, ValueError):
                 taze = False
             if not taze and qty > 0:

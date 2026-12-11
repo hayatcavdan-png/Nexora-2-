@@ -279,12 +279,8 @@ fun App() {
         kriptonArsivVar && v.bagli && v.kurucu && ekran == "grup_scalp" && grupSekme == "kripton")
     // V20 P0: başarı yalnız sunucunun TAZE durumu istenen geçişi doğrularsa gösterilir (önceden şema eşleşmesi yetiyordu).
     fun robotKomut(d: JSONObject, done: (String) -> Unit) { scope.launch {
-        if (!d.has("command_id")) d.put("command_id", "apk-" + java.util.UUID.randomUUID())   // V21: idempotent komut kimliği
-        val r = komutGonder(url, key, "/nexora-robot/control", d)
-        val sonra = if (r.isSuccess) try {
-            robotKaydi(JSONObject(withContext(Dispatchers.IO) { api(url, key, "/nexora-robot", zamanAsimi = 20_000) }), d.optString("group"))
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } else null
-        val s = komutSonucu(d.optString("action"), r.getOrNull(), r.exceptionOrNull(), sonra)
+        // V22: önceki durum + idempotent komut + zaman sınırlı geçiş/sağlık doğrulaması (running tek başına başarı değil)
+        val s = withContext(Dispatchers.IO) { robotKomutCalistir(url, key, d) }
         done(s.mesaj + if (s.basarili) "" else " [" + s.kod + "]")
         robotD.yenile()
     } }

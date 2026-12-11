@@ -36,6 +36,7 @@ class RobotKontratZinciriTest {
             val (s, r) = zincir(ad)
             assertTrue(ad, s.basarili); assertEquals("RUNNING", s.kod)
             assertEquals(RobotDurum.RUNNING, robotDurumu(r))
+            assertTrue(r!!.getBoolean("worker_fresh") && r.getBoolean("trading_ready"))
         }
         val diger = robotKaydi(fx("start_ok_hl").getJSONObject("state"), "scalp")
         assertEquals(RobotDurum.STOPPED, robotDurumu(diger))                    // diğer grup etkilenmedi
@@ -69,10 +70,10 @@ class RobotKontratZinciriTest {
         assertEquals("Güvenlik kilidi: RISK_STOP", baslatmaEngeli(r, null, mesgul = false, gecerli = true))
     }
 
-    @Test fun staleVeGapYokSayilmaz() {
-        for ((ad, neden) in listOf("stale_hl" to "FEED_STALE", "gap_scalp" to "CONTINUITY_LOST")) {
+    @Test fun staleVeGapYokSayilmaz() {                    // V22-04: çalışıyor ama hazır değil → başarı DEĞİL
+        for ((ad, neden) in listOf("stale_hl" to "FEED_STALE", "gap_scalp" to "CONTINUITY_LOST", "future_ts_hl" to "FUTURE_TIMESTAMP")) {
             val (s, r) = zincir(ad)
-            assertTrue(ad, s.basarili); assertEquals("RUNNING_PAUSED_DATA", s.kod); assertTrue(neden in s.mesaj)
+            assertFalse(ad, s.basarili); assertEquals("RUNNING_NOT_READY", s.kod); assertTrue(s.mesaj, neden in s.mesaj)
             assertEquals(RobotDurum.PAUSED, robotDurumu(r))
             assertFalse(r!!.getBoolean("trading_ready"))
         }
@@ -80,7 +81,27 @@ class RobotKontratZinciriTest {
 
     @Test fun warmupCalisiyor() {
         val (s, r) = zincir("warmup_scalp")
-        assertTrue(s.basarili); assertEquals(RobotDurum.RUNNING, robotDurumu(r)); assertEquals("WARMUP", r!!.getString("model_state"))
+        assertTrue(s.basarili); assertEquals("RUNNING_WARMUP", s.kod)
+        assertEquals(RobotDurum.RUNNING, robotDurumu(r)); assertEquals("WARMUP", r!!.getString("model_state"))
+    }
+
+    @Test fun duraklatDevamGercekZincir() {                 // V22-10: backend'in ürettiği yanıtlar
+        val (p, rp) = zincir("pause_ok_hl")
+        assertTrue(p.mesaj, p.basarili); assertEquals("PAUSED", p.kod); assertEquals(RobotDurum.PAUSED, robotDurumu(rp))
+        val (d, rd) = zincir("resume_ok_scalp")
+        assertTrue(d.mesaj, d.basarili); assertEquals("RUNNING", d.kod); assertEquals(RobotDurum.RUNNING, robotDurumu(rd))
+        val (red, _) = zincir("pause_red_scalp")
+        assertFalse(red.basarili); assertEquals("HTTP_409", red.kod); assertTrue("NOT_RUNNING" in red.mesaj)
+    }
+
+    @Test fun zarfModeVeScopeBirlikte() {                   // V22-03
+        for (ad in listOf("start_ok_hl", "pause_ok_hl", "yanlis_grup")) {
+            val f = fx(ad)
+            for (j in listOf(f.getJSONObject("control"), f.getJSONObject("state"))) {
+                assertEquals(ad, "VIRTUAL_PROXY_ONLY", j.getString("mode")); assertEquals(ad, "VIRTUAL_PROXY_ONLY", j.getString("scope"))
+                assertTrue(sanalKapsamGecerli(j))
+            }
+        }
     }
 
     @Test fun isciHatasiAckRunningDegil() {

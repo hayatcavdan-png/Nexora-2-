@@ -15,6 +15,8 @@ private fun robotState(d: UcDurum, g: String): JSONObject? = robotKaydi(d.veri, 
 private fun robVal(j: JSONObject?, k: String) = if (j == null || j.isNull(k)) "—" else j.optString(k, "—")
 private fun robotLabel(r: JSONObject?, error: Boolean): String = when {
     r == null || error -> "Durum doğrulanmadı"
+    r.opt("running") !is Boolean -> "Durum doğrulanmadı"
+    r.optString("reason") == "USER_PAUSE" -> "Kullanıcı duraklattı"
     r.optString("reason") == "USER_STOP" -> "Kullanıcı durdurdu"
     r.optString("reason") == "PAUSED_DATA" -> "Veri bekleniyor · " + robVal(r, "pause_cause")
     r.optString("reason") == "LOSS_LIMIT" || r.optString("reason") == "LOSS_BUDGET" -> "Zarar sınırında durdu"
@@ -106,8 +108,9 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
     val valid = (!scalp || scalpValid) && amount != null && amount in 1.0..1000.0 && loss != null && loss in 0.1..100.0 &&
         leverage != null && leverage in 1.0..3.0 && (!scalp || auto || tf.isNotEmpty())
     // V20 P0: eksik sunucu config'i başlatmayı kalıcı olarak kilitliyordu (cfg != null şartı). Sunucu doğrular.
-    val editable = r != null && d.hata == null && !locked && !busy
-    val engel = baslatmaEngeli(r, d.hata, busy, valid)
+    val butonlar = robotButonlari(r, d.hata, busy, valid)          // V22-07: tek merkezden etkinlik + engel
+    val editable = butonlar.duzenle
+    val engel = butonlar.engel
     CamKart {
         Text(if (scalp) "SCALPING AI ROBOT" else "HYPERLIQUID AI ROBOT", color = Nx.Nane, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("SANAL GÖZLEM SİMÜLASYONU · Gerçek emir yok", color = Nx.Kehribar, fontSize = 13.sp)
@@ -182,7 +185,7 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
         Text("Tek açık pozisyon/robot. Stop yeni girişleri keser; açık simülasyon vadesinde sonuçlanır. Funding ve ek kayma hariç.", color = Nx.Soluk, fontSize = 12.sp)
         Button(onClick = { if (running) {
             busy = true; send(JSONObject().put("group", group).put("action","stop")) { message = it; busy = false }
-        } else confirm = true }, enabled = !busy && (running || (editable && valid)), modifier = Modifier.fillMaxWidth()) { Text(if (running) "ROBOTU DURDUR" else "SANAL ROBOTU BAŞLAT") }
+        } else confirm = true }, enabled = if (running) butonlar.durdur else butonlar.baslat, modifier = Modifier.fillMaxWidth()) { Text(if (running) "ROBOTU DURDUR" else "SANAL ROBOTU BAŞLAT") }
         if (!running && engel != null && message.isBlank()) Text(engel, color = Nx.Kehribar, fontSize = 12.sp)
         if (message.isNotBlank()) Text(message, color = Nx.Kehribar, fontSize = 12.sp)
     }
@@ -215,6 +218,8 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
         if (points.size >= 2) EtkilesimliGrafik(points, Nx.Nane, Nx.Gok, Modifier.fillMaxWidth().height(140.dp))
         else Text("Grafik için en az iki sonuçlanmış işlem gerekir.", color = Nx.Soluk, fontSize = 12.sp)
     }
+    Spacer(Modifier.height(12.dp))
+    AcilisInboxKart(group)
     val recent = r?.optJSONArray("recent")
     if (recent != null) {
         Spacer(Modifier.height(12.dp))

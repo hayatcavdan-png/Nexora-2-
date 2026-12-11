@@ -312,6 +312,13 @@ def _senaryolar(tmp_path):
     o = yeni(12); o.post(dict(LEG_HL))
     o.gz["hl"] = taze(feed_recv_ms=T0 - 600_000)
     kaydet("manuel_stop_hl", o, {"group": "hl", "action": "stop"}, "stop", lambda o: o.gz.__setitem__("hl", taze()))
+    # V22: duraklat/devam + gelecek tarihli telemetri
+    o = yeni(13); o.post(dict(LEG_HL))
+    kaydet("pause_ok_hl", o, {"group": "hl", "action": "pause", "command_id": "fx-p13"}, "pause")
+    o = yeni(14); o.post(dict(LEG_SCALP)); o.post({"group": "scalp", "action": "pause"})
+    kaydet("resume_ok_scalp", o, {"group": "scalp", "action": "resume", "command_id": "fx-r14"}, "resume")
+    kaydet("pause_red_scalp", yeni(15), {"group": "scalp", "action": "pause"}, "pause")
+    kaydet("future_ts_hl", yeni(16), dict(LEG_HL), "start", lambda o: o.gz.__setitem__("hl", taze(feed_recv_ms=T0 + 600_000)))
     return out
 
 

@@ -639,6 +639,9 @@ class H(BaseHTTPRequestHandler):
             self._send(200, dict(ok=True, ts=time.time())); return
         izin, yetki = self._izin(parts.path, False)
         if not izin: return
+        if parts.path.startswith("/nexora-robot") and os.getenv("NEXORA_KONTROL_ZINCIRI") == "1":
+            from nexora_claude import sunucu_baglama        # V22-11: geliştirme kontrol zinciri (varsayılan KAPALI)
+            self._send(*sunucu_baglama.baglama().isle("GET", parts.path, parts.query, b"", yetki)); return
         self._onb = None
         sure = ONBELLEK_SN.get(parts.path)
         if sure and yetki == "kurucu" and not parts.query:   # 22.11: ağır raporlar kısa süre önbellekte (yenileme hızı)
@@ -860,10 +863,14 @@ class H(BaseHTTPRequestHandler):
         else: self._send(404, {"hata": "yok"})
     def do_POST(self):
         self._t0 = time.time()
-        izin, _ = self._izin(urlsplit(self.path).path, True)
+        izin, yetki = self._izin(urlsplit(self.path).path, True)
         if not izin: return
         n = int(self.headers.get("Content-Length", 0) or 0)
         raw = self.rfile.read(n) if n else b"{}"
+        yol_ = urlsplit(self.path)
+        if yol_.path.startswith("/nexora-robot") and os.getenv("NEXORA_KONTROL_ZINCIRI") == "1":
+            from nexora_claude import sunucu_baglama        # V22-11: geliştirme kontrol zinciri (varsayılan KAPALI)
+            self._send(*sunucu_baglama.baglama().isle("POST", yol_.path, yol_.query, raw, yetki)); return
         if self.path == "/uye/asistan":                      # 5.26.0: NEXO Asistan'a soru (kurucu anahtarla da sorabilir)
             from nexora import asistan
             try: d = json.loads(raw or b"{}")

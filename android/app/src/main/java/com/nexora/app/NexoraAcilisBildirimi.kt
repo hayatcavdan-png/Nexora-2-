@@ -74,7 +74,7 @@ object NexoraAcilis {
         Inbox(ctx).use { inbox ->
             repeat(5) {                                                     // en fazla 5 sayfa/tur
                 val yanit = JSONObject(api(url, key, "/nexora-robot/events?cursor=$cursor&limit=50&device_id=$cihaz", oturum = oturum))
-                if (yanit.optBoolean("orders_enabled", true) || yanit.optString("scope") != "VIRTUAL_PROXY_ONLY") return
+                if (!sanalKapsamGecerli(yanit)) return            // V22-03: scope/mode tek sözleşme
                 val d = yanit.optJSONObject("data") ?: return
                 val arr = d.optJSONArray("events") ?: JSONArray()
                 val ack = JSONArray()

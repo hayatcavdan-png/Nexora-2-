@@ -198,9 +198,9 @@ def config_dogrula(grp: str, cfg: dict) -> dict:
             ls = None if ls is None else int(ls)
         except (ArithmeticError, TypeError, ValueError) as e:
             raise DepoHatasi("BAD_CONFIG", "daily_profit_pct / loss_streak_limit") from e
-        if (dp is not None and not (Decimal(0) < dp <= 100)) or (ls is not None and not (1 <= ls <= 50)) \
+        if (dp is not None and not (Decimal(0) < dp <= 100)) or (ls is not None and not (1 <= ls <= 100)) \
                 or isinstance(out.get("loss_streak_limit"), bool):
-            raise DepoHatasi("BAD_CONFIG", "daily_profit_pct 0..100, loss_streak_limit 1..50")
+            raise DepoHatasi("BAD_CONFIG", "daily_profit_pct 0..100, loss_streak_limit 1..100")
         out["daily_profit_pct"], out["loss_streak_limit"] = (None if dp is None else str(dp)), ls
     out["stake"], out["loss_pct"] = str(st), str(lp)
     return out
@@ -208,7 +208,7 @@ def config_dogrula(grp: str, cfg: dict) -> dict:
 
 def komut(c: sqlite3.Connection, owner: str, grp: str, command_id: str, action: str,
           config: Optional[dict] = None, beklenen_rev: Optional[int] = None) -> dict:
-    """START / STOP / CONFIG / RESET_LATCH. Idempotent; CAS; STOP önceliği."""
+    """START / STOP / PAUSE / RESUME / CONFIG / RESET_LATCH. Idempotent; CAS; STOP önceliği."""
     if not isinstance(command_id, str) or not command_id or len(command_id) > 128:
         raise DepoHatasi("BAD_COMMAND_ID", "command_id 1..128 karakter")
     with _Tx(c):
@@ -243,6 +243,22 @@ def komut(c: sqlite3.Connection, owner: str, grp: str, command_id: str, action: 
                 latches.discard("USER_STOP")
                 intent, irev = "RUNNING", irev + 1
                 sonuc = {"ok": True, "state": "RUNNING"}
+        elif action == "PAUSE":              # V22: yeni giriş yok, açık pozisyon korunur, PENDING iptal
+            if intent != "RUNNING":
+                sonuc = {"ok": False, "code": "NOT_RUNNING"}
+            else:
+                intent, irev = "PAUSED", irev + 1
+                c.execute("UPDATE nc_trade SET status='CANCELLED', close_reason='USER_PAUSE', closed_ms=? "
+                          "WHERE owner=? AND grp=? AND status='PENDING'", (simdi_ms(), owner, grp))
+                sonuc = {"ok": True, "state": "PAUSED"}
+        elif action == "RESUME":             # kilit (risk/kâr) varsa devam yok; USER_STOP zaten PAUSED'da olmaz
+            if intent != "PAUSED":
+                sonuc = {"ok": False, "code": "NOT_PAUSED"}
+            elif latches:
+                sonuc = {"ok": False, "code": "LATCHED", "latches": sorted(latches)}
+            else:
+                intent, irev = "RUNNING", irev + 1
+                sonuc = {"ok": True, "state": "RUNNING"}
         elif action == "CONFIG":
             if beklenen_rev is None or beklenen_rev != crev:
                 sonuc = {"ok": False, "code": "CONFIG_REV_CONFLICT"}
@@ -255,7 +271,7 @@ def komut(c: sqlite3.Connection, owner: str, grp: str, command_id: str, action: 
             latches -= {"RISK_STOP", "PROFIT_LOCK"}
             sonuc = {"ok": True, "latches": sorted(latches)}
         else:
-            raise DepoHatasi("BAD_ACTION", "START/STOP/CONFIG/RESET_LATCH")
+            raise DepoHatasi("BAD_ACTION", "START/STOP/PAUSE/RESUME/CONFIG/RESET_LATCH")
         c.execute("UPDATE nc_robot SET intent=?, intent_rev=?, config_rev=?, config_json=?, latches=?, updated_ms=? "
                   "WHERE owner=? AND grp=?", (intent, irev, crev, json.dumps(cfg), json.dumps(sorted(latches)),
                                               simdi_ms(), owner, grp))

@@ -38,6 +38,7 @@
    "feed_exchange_utc": "2026-12-11T14:39:58.500Z",
    "feed_recv_utc": "2026-12-11T14:39:59.000Z",
    "first_missing_seq": null,
+   "future_timestamp_fields": [],
    "group": "scalp",
    "heartbeat_age_s": 2.0,
    "intent": "RUNNING",
@@ -51,6 +52,7 @@
    "reason": "",
    "running": true,
    "source_503": false,
+   "telemetry_source": "UNKNOWN",
    "trading_ready": true,
    "warmup_left": 0,
    "worker_code": null,
@@ -59,6 +61,7 @@
    "worker_state": "RUNNING"
   },
   "schema": "nexora.robot.proxy.v1",
+  "scope": "VIRTUAL_PROXY_ONLY",
   "verified": true
  },
  "http": 200,
@@ -93,6 +96,7 @@
     "feed_exchange_utc": "2026-12-11T14:39:58.500Z",
     "feed_recv_utc": "2026-12-11T14:39:59.000Z",
     "first_missing_seq": null,
+    "future_timestamp_fields": [],
     "group": "hl",
     "heartbeat_age_s": 2.0,
     "intent": "STOPPED",
@@ -106,6 +110,7 @@
     "reason": "STOPPED",
     "running": false,
     "source_503": false,
+    "telemetry_source": "UNKNOWN",
     "trading_ready": false,
     "warmup_left": 0,
     "worker_code": null,
@@ -137,6 +142,7 @@
     "feed_exchange_utc": "2026-12-11T14:39:58.500Z",
     "feed_recv_utc": "2026-12-11T14:39:59.000Z",
     "first_missing_seq": null,
+    "future_timestamp_fields": [],
     "group": "scalp",
     "heartbeat_age_s": 2.0,
     "intent": "RUNNING",
@@ -150,6 +156,7 @@
     "reason": "",
     "running": true,
     "source_503": false,
+    "telemetry_source": "UNKNOWN",
     "trading_ready": true,
     "warmup_left": 0,
     "worker_code": null,
@@ -158,6 +165,7 @@
     "worker_state": "RUNNING"
    }
   },
-  "schema": "nexora.robot.proxy.v1"
+  "schema": "nexora.robot.proxy.v1",
+  "scope": "VIRTUAL_PROXY_ONLY"
  }
 }
