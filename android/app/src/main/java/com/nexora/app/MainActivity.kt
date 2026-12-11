@@ -273,10 +273,14 @@ fun App() {
         ?.optString("arsiv_yolu") == kriptonArsivYolu
     val kriptonD = rememberUc(url, key, kriptonArsivYolu, 300_000,
         kriptonArsivVar && v.bagli && v.kurucu && ekran == "grup_scalp" && grupSekme == "kripton")
+    // V20 P0: başarı yalnız sunucunun TAZE durumu istenen geçişi doğrularsa gösterilir (önceden şema eşleşmesi yetiyordu).
     fun robotKomut(d: JSONObject, done: (String) -> Unit) { scope.launch {
         val r = komutGonder(url, key, "/nexora-robot/control", d)
-        val j = r.getOrNull()
-        done(if (j?.optString("schema") == "nexora.robot.proxy.v1") "Sunucu onayı alındı." else "Komut doğrulanamadı; durumu yenile.")
+        val sonra = if (r.isSuccess) try {
+            robotKaydi(JSONObject(withContext(Dispatchers.IO) { api(url, key, "/nexora-robot", zamanAsimi = 20_000) }), d.optString("group"))
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } else null
+        val s = komutSonucu(d.optString("action"), r.getOrNull(), r.exceptionOrNull(), sonra)
+        done(s.mesaj + if (s.basarili) "" else " [" + s.kod + "]")
         robotD.yenile()
     } }
     var hlKomut by remember { mutableStateOf<HlKomut?>(null) }
