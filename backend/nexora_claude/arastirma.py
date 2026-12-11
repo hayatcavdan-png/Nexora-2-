@@ -43,6 +43,8 @@ CAL_EDGES = (0.5, 0.55, 0.6, 0.65, 0.7, 1.0)
 MIN_N = {"fit": 300, "val": 100, "test": 100}
 HL_FEE_BPS_ROUNDTRIP = 9.0          # varsayım: 2 × 4.5 bps taker; spread/funding ayrıca bilinmiyor
 CLUSTER_DIST = 0.2
+MIN_PAIR_N = 30                      # korelasyon için ortak (eksiksiz) gözlem alt sınırı
+MIN_POOL_COVERAGE = 0.5              # POOL girdilerinin bu oranından azı varsa karar WAIT (eksik ≠ nötr)
 
 
 class SizintiHatasi(RuntimeError):
@@ -90,22 +92,50 @@ def yukle(bars_yol: str, votes_yol: str, split: dict) -> tuple:
         raise SizintiHatasi("aynı gün birden çok bölmede")
     if max(split["fit"]) >= min(split["val"]) or max(split["val"]) >= min(split["test"]):
         raise SizintiHatasi("bölmeler kronolojik değil")
+    zaman_tutarliligi(bars)
     b1 = bars[bars.tf == 1].sort_values(["asset", "t"]).reset_index(drop=True)
     v1 = votes[votes.tf == 1].drop(columns=["tf", "streak", "available"], errors="ignore")
     return b1, v1
 
 
+def zaman_tutarliligi(d: pd.DataFrame) -> None:
+    """V21 V20-03: date_utc, t'nin (mum açılış, ms) UTC tarihi olmalı; uyuşmazlık sahte tarih/sızıntı demektir."""
+    if d.empty:
+        return
+    gercek = pd.to_datetime(d["t"], unit="ms", utc=True).dt.strftime("%Y-%m-%d")
+    bozuk = (gercek.values != d["date_utc"].astype(str).values)
+    if bozuk.any():
+        raise SizintiHatasi(f"date_utc ile timestamp uyuşmuyor: {int(bozuk.sum())} satır")
+
+
 def etiketle(b1: pd.DataFrame) -> pd.DataFrame:
-    """Her mum ve vade için ileri getiri (bps). Hedef mum yoksa NaN (etiket yok)."""
+    """Etiket sözleşmesi (V21 V20-03):
+    - karar: t mumunun KAPANIŞI (t+1 dk'da kullanılabilir); özellikler yalnız ≤ t kapalı mumlardan
+    - giriş: t+1 dk mumunun AÇILIŞI (karardan sonra mümkün ilk dolum)
+    - çıkış: t+h dk mumunun kapanışı (h dk tutma); etiket t+(h+1) dk'da kullanılabilir
+    - aradaki h mumdan biri eksikse (gap) etiket YOK (NaN) — sıfır/nötr değildir."""
     out = []
     for asset, d in b1.groupby("asset", sort=True):
         d = d.sort_values("t").reset_index(drop=True)
-        harita = dict(zip(d.t.values.tolist(), d.close.values.tolist()))
+        ts = d.t.values.astype("int64")
+        acilis = dict(zip(ts.tolist(), d.open.values.tolist()))
+        kapanis = dict(zip(ts.tolist(), d.close.values.tolist()))
+        var = set(ts.tolist())
         feats = G.ozellikler(d[["t", "open", "high", "low", "close", "volume", "buy_volume"]].to_dict("records"))
         fdf = pd.DataFrame([f if f else {} for f in feats], columns=list(G.FEATURES))
+        dakika = ts // 60_000
         for h in HORIZONS:
-            hedef = [harita.get(t + h * 60_000) for t in d.t.values.tolist()]
-            fdf[f"ret_{h}"] = [(x / c - 1) * 1e4 if x is not None else np.nan for x, c in zip(hedef, d.close.values)]
+            # [t+1, t+h] aralığındaki tüm dakikalar mevcut mu? (sıralı benzersiz dakikalarda konum farkı)
+            sira = pd.Series(np.arange(len(ts)), index=dakika)
+            ret = []
+            for i, t in enumerate(ts.tolist()):
+                g, x = acilis.get(t + 60_000), kapanis.get(t + h * 60_000)
+                if g is None or x is None or g <= 0:
+                    ret.append(np.nan)
+                    continue
+                j = sira.get(dakika[i] + h)
+                ret.append((x / g - 1) * 1e4 if j is not None and j - i == h else np.nan)
+            fdf[f"ret_{h}"] = ret
         fdf["asset"], fdf["t"], fdf["date_utc"] = asset, d.t.values, d.date_utc.values
         out.append(fdf)
     return pd.concat(out, ignore_index=True)
@@ -118,14 +148,28 @@ def bolme(df: pd.DataFrame, split: dict) -> pd.Series:
     return m
 
 
+def purge(df: pd.DataFrame, split: dict) -> pd.DataFrame:
+    """Hedef (etiketin kullanılabilir olduğu an, t+(h+1) dk) girişle AYNI bölmede değilse etiket silinir:
+    bitişik bölmeler arasında etiket sızıntısı olmaz. Yeni kopya döner."""
+    gun_bolme = {g: k for k in ("fit", "val", "test") for g in split[k]}
+    out = df.copy()
+    for h in HORIZONS:
+        son = pd.to_datetime(out.t.astype("int64") + (h + 1) * 60_000 - 1, unit="ms", utc=True).dt.strftime("%Y-%m-%d")
+        hedef = son.map(lambda g: gun_bolme.get(g, "drop"))
+        out.loc[(hedef.values != out.split.values) | (out.split.values == "drop"), f"ret_{h}"] = np.nan
+    return out
+
+
 # ------------------------------------------------------------------ kart havuzu
 def kart_analizi(df: pd.DataFrame, cards: list, katalog: dict) -> tuple:
     fit = df[df.split == "fit"]
     vm = fit[cards].astype(float)
     cov = vm.notna().mean()
-    corr = vm.fillna(0).corr().fillna(0).values
+    # V21 I21-01: eksik ≠ nötr. Korelasyon yalnız iki kartın da mevcut olduğu satırlarda (pairwise);
+    # yetersiz ortak gözlem → ilişki bilinmiyor (0 = bağımsız varsayımı, kümelemeye zorla katılmaz)
+    corr = vm.corr(min_periods=MIN_PAIR_N).fillna(0).values
     np.fill_diagonal(corr, 1.0)
-    sabit = vm.fillna(0).std().values == 0
+    sabit = (vm.std(skipna=True).fillna(0).values == 0)
     dist = np.clip(1 - np.abs(corr), 0, 1)
     lab = AgglomerativeClustering(n_clusters=None, metric="precomputed", linkage="average",
                                   distance_threshold=CLUSTER_DIST).fit(dist).labels_
@@ -266,7 +310,10 @@ def profil_secimi(df: pd.DataFrame, pool_cols: list) -> tuple:
             Xn = {k: v[list(G.FEATURES)].values.astype(float) for k, v in parts.items()}
             adaylar["NXI"] = _aday(Xn["fit"], y["fit"], Xn["val"], y["val"])
             if pool_cols:
-                Xp = {k: v[pool_cols].fillna(0).values.astype(float) for k, v in parts.items()}
+                # eksik değer 0'a çekilir AMA ayrı kapsama maskesiyle (eksik ≠ nötr); kapsaması düşük satır WAIT
+                Xp = {k: np.hstack([v[pool_cols].fillna(0).values.astype(float),
+                                    v[pool_cols].isna().values.astype(float)]) for k, v in parts.items()}
+                pool_kapsam = {k: v[pool_cols].notna().mean(axis=1).values for k, v in parts.items()}
                 adaylar["POOL"] = _aday(Xp["fit"], y["fit"], Xp["val"], y["val"])
             sec = min(adaylar, key=lambda k: adaylar[k]["val_logloss"])
             if sec != "BASELINE" and adaylar[sec]["val_logloss"] > adaylar["BASELINE"]["val_logloss"] - 1e-3:
@@ -287,13 +334,17 @@ def profil_secimi(df: pd.DataFrame, pool_cols: list) -> tuple:
                 cal = _cal_bins(pv, y["val"])
                 pt = _tahmin(c, Xn["test"] if sec == "NXI" else Xp["test"])
                 dec = _kararlar(pt, cal)
+                if sec == "POOL":
+                    wait = pool_kapsam["test"] < MIN_POOL_COVERAGE
+                    extra["test_wait_low_coverage"] = int((dec & wait).sum())
+                    dec = dec & ~wait
                 win = np.where(pt >= 0.5, y["test"], 1 - y["test"])[dec]
                 nd, wd = int(dec.sum()), int(win.sum())
                 lo = wilson_alt(wd, nd)
                 ece_t = ece(pt, y["test"])
                 rt = parts["test"][f"ret_{h}"].values[dec]
                 sgn = np.where(pt[dec] >= 0.5, 1, -1)
-                extra = dict(test_decisions=nd, test_win_rate=round(wd / nd, 4) if nd else None,
+                extra = extra | dict(test_decisions=nd, test_win_rate=round(wd / nd, 4) if nd else None,
                              test_wilson_low=round(lo, 4), test_ece_selected=round(ece_t, 4),
                              test_proxy_net_bps_ex_funding=round(float((sgn * rt).mean() - HL_FEE_BPS_ROUNDTRIP), 3) if nd else None)
                 if h in SCALP_H:
@@ -320,6 +371,7 @@ def calistir(bars_yol: str, votes_yol: str, katalog_yol: str, cikti: str, split:
     cards = [c for c in v1.columns if c in katalog]
     df = etiketle(b1).merge(v1[["asset", "t"] + cards], on=["asset", "t"], how="left", validate="one_to_one")
     df["split"] = bolme(df, split)
+    df = purge(df, split)
     kr, kumeler, _ = kart_analizi(df, cards, katalog)
     reps = kr[kr.status == "ACTIVE_REP"].card.tolist()
     yo = yon_optimizasyonu(df, reps)
