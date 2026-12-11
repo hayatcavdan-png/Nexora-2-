@@ -21,6 +21,7 @@ from decimal import Decimal
 from typing import Optional
 
 from . import muhasebe as M
+from . import risk as R
 
 EVENT_SCHEMA = "nexora.robot.event.v1"
 GROUPS = ("scalp", "hl")
@@ -279,18 +280,74 @@ def trade_iste(c: sqlite3.Connection, owner: str, grp: str, signal_id: str, asse
                direction: str, horizon_min: int, model_hash: str, beklenen_intent_rev: int) -> Optional[str]:
     """Sinyal → PENDING. Robot RUNNING değilse, kilit varsa, intent_rev değiştiyse (gecikmiş
     sinyal yeni STOP'u ezemez) veya açık pozisyon varsa None (tek açık pozisyon/robot)."""
+    return _trade_iste(c, owner, grp, signal_id, asset, direction, horizon_min, model_hash,
+                       beklenen_intent_rev, None)["trade_id"]
+
+
+def risk_ozeti(c: sqlite3.Connection, owner: str, grp: str, sermaye, cfg: dict, now_ms: int) -> dict:
+    """Risk girdileri DEFTERDEN (çağıranın transaction'ı içinde) türetilir; dışarıdan önceden hesaplanmış
+    durum kabul edilmez (TOCTOU yok). Rezerv: PENDING/OPEN işlemlerin amount_usd toplamı (rezerv kimliği trade_id)."""
+    gun_bas = (now_ms // R.GUN_MS) * R.GUN_MS
+    kapali = c.execute("SELECT outcome, pnl_usd, closed_ms FROM nc_trade WHERE owner=? AND grp=? AND status='CLOSED' "
+                       "ORDER BY closed_ms, trade_id", (owner, grp)).fetchall()
+    toplam = sum((M.dec(x["pnl_usd"]) for x in kapali if x["pnl_usd"] is not None), Decimal(0))
+    bugun = sum((M.dec(x["pnl_usd"]) for x in kapali if x["pnl_usd"] is not None and x["closed_ms"] >= gun_bas),
+                Decimal(0))
+    seri = 0
+    for x in kapali:
+        seri = R.seri_sonrasi(seri, x["outcome"]) if x["outcome"] in ("WIN", "LOSS", "TIE", "INVALID", "VOID") else seri
+    rezerv = sum((M.dec(x[0]) for x in c.execute(
+        "SELECT amount_usd FROM nc_trade WHERE owner=? AND grp=? AND status IN ('PENDING','OPEN')", (owner, grp))),
+        Decimal(0))
+    baz = M.dec(str(sermaye))
+    bakiye = baz + toplam
+    return {"gun": now_ms // R.GUN_MS, "e0": bakiye - bugun, "bakiye": bakiye, "gunluk_kar": bugun, "seri": seri,
+            "rezerv": rezerv, "serbest": bakiye - rezerv}
+
+
+def trade_iste_riskli(c: sqlite3.Connection, owner: str, grp: str, signal_id: str, asset: str, direction: str,
+                      horizon_min: int, model_hash: str, beklenen_intent_rev: int, sermaye) -> dict:
+    """V21 V20-02: niyet/revizyon/kilit kontrolü + risk kabulü + rezerv + PENDING kaydı TEK transaction'da.
+    Risk sınırları robotun kaydedilmiş config'inden gelir (risk_enabled, loss_pct, daily_profit_pct,
+    loss_streak_limit); burada değiştirilmez. Döner: {ok, trade_id, code, risk}."""
+    return _trade_iste(c, owner, grp, signal_id, asset, direction, horizon_min, model_hash,
+                       beklenen_intent_rev, sermaye)
+
+
+def _trade_iste(c, owner, grp, signal_id, asset, direction, horizon_min, model_hash, beklenen_intent_rev,
+                sermaye) -> dict:
     if direction not in ("LONG", "SHORT"):
         raise DepoHatasi("BAD_DIRECTION", "LONG/SHORT")
+    red = lambda kod, **k: {"ok": False, "trade_id": None, "code": kod, **k}
     with _Tx(c):
         r = robot(c, owner, grp)
-        if r["intent"] != "RUNNING" or json.loads(r["latches"]) or r["intent_rev"] != beklenen_intent_rev:
-            return None
+        if r["intent"] != "RUNNING":
+            return red("NOT_RUNNING")
+        if json.loads(r["latches"]):
+            return red("LATCHED")
+        if r["intent_rev"] != beklenen_intent_rev:
+            return red("INTENT_REV_CHANGED")
         if c.execute("SELECT 1 FROM nc_trade WHERE owner=? AND grp=? AND status IN ('PENDING','OPEN')",
                      (owner, grp)).fetchone():
-            return None
+            return red("POSITION_OPEN")
         cfg = json.loads(r["config_json"])
         if int(horizon_min) not in cfg["horizons"]:
-            return None
+            return red("BAD_HORIZON")
+        ro = None
+        if sermaye is not None:
+            ro = risk_ozeti(c, owner, grp, sermaye, cfg, simdi_ms())
+            ayar = R.RiskAyari(
+                zarar_limit_pct=M.dec(str(cfg["loss_pct"])) if cfg.get("risk_enabled", True) else Decimal(10 ** 9),
+                kar_kilit_pct=None if cfg.get("daily_profit_pct") is None else M.dec(str(cfg["daily_profit_pct"])),
+                seri_limit=cfg.get("loss_streak_limit"))
+            d = R.RiskDurumu(gun=ro["gun"], e0=ro["e0"], bakiye=ro["bakiye"], gunluk_kar=ro["gunluk_kar"], seri=ro["seri"])
+            if ayar.seri_limit is not None and ro["seri"] >= ayar.seri_limit:
+                return red("LOSS_STREAK", risk={k: str(v) for k, v in ro.items()})
+            if ayar.kar_kilit_pct is not None and ro["gunluk_kar"] >= ro["e0"] * ayar.kar_kilit_pct / 100:
+                return red("PROFIT_LOCK", risk={k: str(v) for k, v in ro.items()})
+            izin, kod = R.giris_izni(d, ayar, cfg["stake"], ro["serbest"], ro["rezerv"])
+            if not izin:
+                return red(kod, risk={k: str(v) for k, v in ro.items()})
         lev = int(cfg.get("leverage", 1))
         tp = sl = None
         if grp == "hl":
@@ -304,8 +361,9 @@ def trade_iste(c: sqlite3.Connection, owner: str, grp: str, signal_id: str, asse
                       (tid, owner, grp, signal_id, asset, direction, int(horizon_min), cfg["stake"], lev,
                        tp, sl, model_hash, r["config_rev"], simdi_ms()))
         except sqlite3.IntegrityError:
-            return None                      # aynı sinyal ikinci kez
-        return tid
+            return red("DUPLICATE_SIGNAL")   # aynı sinyal ikinci kez
+        return {"ok": True, "trade_id": tid, "code": "RESERVED",
+                "risk": None if ro is None else {k: str(v) for k, v in ro.items()}}
 
 
 def _payload(t: sqlite3.Row, created_ms: int) -> dict:

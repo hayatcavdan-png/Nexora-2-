@@ -94,6 +94,9 @@ class KontrolZinciri:
         self.c, self.yasam, self.gozlem, self.saat = c, yasam, gozlem, saat
         self._olaylar: deque = deque(maxlen=olay_kapasite)
         self._k = threading.Lock()
+        # Tek sqlite bağlantısı iş parçacıkları arasında paylaşılır (ThreadingHTTPServer): eşzamanlı BEGIN
+        # IMMEDIATE aynı bağlantıda çakışır. DB erişimi serileştirilir; işçi başlatma kilit DIŞINDA kalır.
+        self._db = threading.RLock()
 
     # ---------- olay zinciri (maskeli, UTC) ----------
     def _olay(self, tur: str, g: str, cid: str, **k) -> None:
@@ -113,7 +116,8 @@ class KontrolZinciri:
 
     # ---------- durum ----------
     def kayit(self, owner: str, g: str) -> dict:
-        r = depo.robot(self.c, owner, g)
+        with self._db:
+            r = depo.robot(self.c, owner, g)
         latches = json.loads(r["latches"])
         y = self.yasam.durum(g)
         oz = isci_ozeti(g, self._gz(g), self.saat())
@@ -189,7 +193,8 @@ class KontrolZinciri:
             return self._red(409, g, cid, eylem, "MODEL_MISSING", "yüklü ve doğrulanmış model yok; başlatılmadı",
                              robot=self.kayit(owner, g))
         try:
-            ack = depo.komut(self.c, owner, g, cid, eylem, cfg, rev)
+            with self._db:
+                ack = depo.komut(self.c, owner, g, cid, eylem, cfg, rev)
         except depo.DepoHatasi as e:
             return self._red(e.http, g, cid, eylem, e.kod, e.mesaj)
         except sqlite3.OperationalError:
