@@ -32,6 +32,7 @@ fun robotDurumu(r: JSONObject?, bekleyen: String? = null): RobotDurum {
         running && neden == "PAUSED_DATA" -> RobotDurum.PAUSED
         running && r.has("worker_fresh") && !r.optBoolean("worker_fresh") -> RobotDurum.ERROR
         running -> RobotDurum.RUNNING
+        r.optString("intent") == "RUNNING" -> RobotDurum.ERROR             // niyet RUNNING ama işçi çalışmıyor (ACK ≠ RUNNING)
         else -> RobotDurum.STOPPED
     }
 }
@@ -80,9 +81,15 @@ fun komutSonucu(eylem: String, cevap: JSONObject?, hata: Throwable?, sonra: JSON
         return KomutSonuc(false, kod, "Sunucu reddetti: $kod" + if (acik.isNotEmpty()) " · $acik" else "")
     }
     val r = sonra ?: return KomutSonuc(false, "STATE_UNVERIFIED", "Sunucu yanıt verdi; yeni durum doğrulanamadı, yenileyin")
+    // V21: durum, ACK'teki niyet revizyonundan eskiyse (önbellek/yarış) geçiş kanıtı sayılmaz
+    val ackRev = cevap.optJSONObject("ack")?.optLong("intent_revision", -1L) ?: -1L
+    if (ackRev >= 0 && r.has("intent_revision") && r.optLong("intent_revision") < ackRev)
+        return KomutSonuc(false, "STATE_UNVERIFIED", "Sunucu durumu komuttan eski; yenileyin")
     val running = r.optBoolean("running")
     return when (eylem) {
-        "start" -> if (running) KomutSonuc(true, "RUNNING", "Sunucu onayladı: robot çalışıyor")
+        "start" -> if (running && r.optString("reason") == "PAUSED_DATA")
+                       KomutSonuc(true, "RUNNING_PAUSED_DATA", "Robot başladı; veri bekleniyor: " + r.optString("pause_cause").ifEmpty { "bilinmiyor" })
+                   else if (running) KomutSonuc(true, "RUNNING", "Sunucu onayladı: robot çalışıyor")
                    else KomutSonuc(false, "NOT_STARTED", "Sunucu yanıt verdi ama robot başlamadı" +
                         r.optString("reason").let { if (it.isNotEmpty()) ": $it" else "" })
         "stop" -> if (!running) KomutSonuc(true, "STOPPED", "Sunucu onayladı: robot durdu")

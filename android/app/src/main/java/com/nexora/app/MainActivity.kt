@@ -279,6 +279,7 @@ fun App() {
         kriptonArsivVar && v.bagli && v.kurucu && ekran == "grup_scalp" && grupSekme == "kripton")
     // V20 P0: başarı yalnız sunucunun TAZE durumu istenen geçişi doğrularsa gösterilir (önceden şema eşleşmesi yetiyordu).
     fun robotKomut(d: JSONObject, done: (String) -> Unit) { scope.launch {
+        if (!d.has("command_id")) d.put("command_id", "apk-" + java.util.UUID.randomUUID())   // V21: idempotent komut kimliği
         val r = komutGonder(url, key, "/nexora-robot/control", d)
         val sonra = if (r.isSuccess) try {
             robotKaydi(JSONObject(withContext(Dispatchers.IO) { api(url, key, "/nexora-robot", zamanAsimi = 20_000) }), d.optString("group"))

@@ -74,12 +74,23 @@ def _int(q: dict, k: str, vars=None) -> Optional[int]:
 
 
 def isle(c: sqlite3.Connection, method: str, path: str, query: dict, body, owner: Optional[str],
-         hiz: Hiz = _hiz) -> tuple:
+         hiz: Hiz = _hiz, zincir=None, rol: Optional[str] = None) -> tuple:
+    """zincir (kontrol.KontrolZinciri) verilirse eski APK yolu ve v2 kontrol aynı zincire bağlanır (V21 V20-01).
+    rol: sunucunun kimlik katmanının belirlediği rol; çağıran beyan edemez."""
     if not owner:
         return hata(401, "UNAUTHORIZED", "kurucu oturumu gerekli")
     if not hiz.izin(owner, time.time()):
         return hata(429, "RATE_LIMITED", "çok fazla istek")
     body = body if isinstance(body, dict) else {}
+    if zincir is not None:
+        from . import yetki
+        if method == "GET" and path == "/nexora-robot":
+            try:
+                return 200, zincir.durum(owner)
+            except sqlite3.OperationalError:
+                return hata(503, "DB_UNAVAILABLE", "veritabanı geçici olarak kullanılamıyor")
+        if method == "POST" and path in ("/nexora-robot/control", "/nexora-robot/v2/control"):
+            return zincir.kontrol(yetki.Baglam(rol=rol), owner, body)
     try:
         if method == "GET" and path == "/nexora-robot/events":
             lim = _int(query, "limit", 50)

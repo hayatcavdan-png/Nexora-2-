@@ -1,0 +1,169 @@
+{
+ "action": "stop",
+ "control": {
+  "ack": {
+   "accepted": true,
+   "config_revision": 1,
+   "duplicate": false,
+   "intent_revision": 2
+  },
+  "action": "STOP",
+  "command_id": null,
+  "correlation": "MASKED",
+  "group": "hl",
+  "mode": "VIRTUAL_PROXY_ONLY",
+  "ok": true,
+  "orders_enabled": false,
+  "robot": {
+   "config": {
+    "horizons": [
+     15,
+     30,
+     60,
+     120,
+     180,
+     240
+    ],
+    "leverage": 2,
+    "loss_pct": "10",
+    "risk_enabled": true,
+    "sl_pct": "10",
+    "stake": "100",
+    "tp_pct": "5"
+   },
+   "config_revision": 1,
+   "data_reason": null,
+   "decision_age_s": 3.0,
+   "decision_utc": "2026-12-11T14:39:57.000Z",
+   "feature_hash": "f-hash-01",
+   "feed_age_s": 1.0,
+   "feed_exchange_utc": "2026-12-11T14:39:58.500Z",
+   "feed_recv_utc": "2026-12-11T14:39:59.000Z",
+   "first_missing_seq": null,
+   "group": "hl",
+   "heartbeat_age_s": 2.0,
+   "intent": "STOPPED",
+   "intent_revision": 2,
+   "latches": [
+    "USER_STOP"
+   ],
+   "model_hash": "m-hash-01",
+   "model_state": "HOLD",
+   "observer_age_s": 0.8,
+   "observer_pub_utc": "2026-12-11T14:39:59.200Z",
+   "pause_cause": null,
+   "reason": "USER_STOP",
+   "running": false,
+   "source_503": false,
+   "trading_ready": false,
+   "warmup_left": 0,
+   "worker_code": null,
+   "worker_fresh": true,
+   "worker_heartbeat_utc": "2026-12-11T14:39:58.000Z",
+   "worker_state": "STOPPED"
+  },
+  "schema": "nexora.robot.proxy.v1",
+  "verified": true
+ },
+ "http": 200,
+ "state": {
+  "generated_utc": "2026-12-11T14:40:00.000Z",
+  "mode": "VIRTUAL_PROXY_ONLY",
+  "orders_enabled": false,
+  "robots": {
+   "hl": {
+    "config": {
+     "horizons": [
+      15,
+      30,
+      60,
+      120,
+      180,
+      240
+     ],
+     "leverage": 2,
+     "loss_pct": "10",
+     "risk_enabled": true,
+     "sl_pct": "10",
+     "stake": "100",
+     "tp_pct": "5"
+    },
+    "config_revision": 1,
+    "data_reason": null,
+    "decision_age_s": 3.0,
+    "decision_utc": "2026-12-11T14:39:57.000Z",
+    "feature_hash": "f-hash-01",
+    "feed_age_s": 1.0,
+    "feed_exchange_utc": "2026-12-11T14:39:58.500Z",
+    "feed_recv_utc": "2026-12-11T14:39:59.000Z",
+    "first_missing_seq": null,
+    "group": "hl",
+    "heartbeat_age_s": 2.0,
+    "intent": "STOPPED",
+    "intent_revision": 2,
+    "latches": [
+     "USER_STOP"
+    ],
+    "model_hash": "m-hash-01",
+    "model_state": "HOLD",
+    "observer_age_s": 0.8,
+    "observer_pub_utc": "2026-12-11T14:39:59.200Z",
+    "pause_cause": null,
+    "reason": "USER_STOP",
+    "running": false,
+    "source_503": false,
+    "trading_ready": false,
+    "warmup_left": 0,
+    "worker_code": null,
+    "worker_fresh": true,
+    "worker_heartbeat_utc": "2026-12-11T14:39:58.000Z",
+    "worker_state": "STOPPED"
+   },
+   "scalp": {
+    "config": {
+     "daily_profit_pct": null,
+     "horizons": [
+      1,
+      3,
+      5
+     ],
+     "loss_pct": "10",
+     "loss_streak_limit": null,
+     "mode": "auto",
+     "payout": "0.85",
+     "risk_enabled": true,
+     "stake": "10"
+    },
+    "config_revision": 0,
+    "data_reason": null,
+    "decision_age_s": 3.0,
+    "decision_utc": "2026-12-11T14:39:57.000Z",
+    "feature_hash": "f-hash-01",
+    "feed_age_s": 1.0,
+    "feed_exchange_utc": "2026-12-11T14:39:58.500Z",
+    "feed_recv_utc": "2026-12-11T14:39:59.000Z",
+    "first_missing_seq": null,
+    "group": "scalp",
+    "heartbeat_age_s": 2.0,
+    "intent": "STOPPED",
+    "intent_revision": 0,
+    "latches": [],
+    "model_hash": "m-hash-01",
+    "model_state": "HOLD",
+    "observer_age_s": 0.8,
+    "observer_pub_utc": "2026-12-11T14:39:59.200Z",
+    "pause_cause": null,
+    "reason": "STOPPED",
+    "running": false,
+    "source_503": false,
+    "trading_ready": false,
+    "warmup_left": 0,
+    "worker_code": null,
+    "worker_fresh": true,
+    "worker_heartbeat_utc": "2026-12-11T14:39:58.000Z",
+    "worker_state": "STOPPED"
+   }
+  },
+  "schema": "nexora.robot.proxy.v1"
+ }
+}

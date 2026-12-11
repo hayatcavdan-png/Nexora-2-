@@ -148,7 +148,7 @@ class _Tx:
 # ------------------------------------------------------------------ robot / komut
 VARSAYILAN = {
     "scalp": {"mode": "auto", "horizons": [1, 3, 5], "stake": "10", "risk_enabled": True,
-              "loss_pct": "10", "payout": "0.85"},
+              "loss_pct": "10", "payout": "0.85", "daily_profit_pct": None, "loss_streak_limit": None},
     "hl": {"horizons": [15, 30, 60, 120, 180, 240], "stake": "100", "leverage": 1,
            "tp_pct": "5", "sl_pct": "10", "risk_enabled": True, "loss_pct": "10"},
 }
@@ -190,6 +190,17 @@ def config_dogrula(grp: str, cfg: dict) -> dict:
         if tp not in [Decimal(x) for x in M.HL_TP_PCTS]:
             raise DepoHatasi("BAD_CONFIG", "TP 3/5/10/20")
         out["leverage"], out["tp_pct"], out["sl_pct"] = lev, str(tp), str(out["sl_pct"])
+    if grp == "scalp":                      # V21: APK'nın gönderdiği risk ayarları sessizce düşürülmez
+        dp, ls = out.get("daily_profit_pct"), out.get("loss_streak_limit")
+        try:
+            dp = None if dp is None else Decimal(str(dp))
+            ls = None if ls is None else int(ls)
+        except (ArithmeticError, TypeError, ValueError) as e:
+            raise DepoHatasi("BAD_CONFIG", "daily_profit_pct / loss_streak_limit") from e
+        if (dp is not None and not (Decimal(0) < dp <= 100)) or (ls is not None and not (1 <= ls <= 50)) \
+                or isinstance(out.get("loss_streak_limit"), bool):
+            raise DepoHatasi("BAD_CONFIG", "daily_profit_pct 0..100, loss_streak_limit 1..50")
+        out["daily_profit_pct"], out["loss_streak_limit"] = (None if dp is None else str(dp)), ls
     out["stake"], out["loss_pct"] = str(st), str(lp)
     return out
 
