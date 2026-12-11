@@ -104,9 +104,9 @@ fun AuroraAltMenu(kurucu: Boolean, secili: String, hal: NexoHal, sec: (String) -
                 }
             }
         }
-        val s = secili == "ai"
+        val s = secili == "ai" || secili == "nexora"
         Box(Modifier.offset(y = (-26).dp).size(74.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF1B1650), Color(0xFF070A1C))))
-            .border(2.5.dp, Brush.sweepGradient(listOf(Nx.Lila, Nx.Gok, Nx.Pembe, Nx.Lila)), CircleShape).tiklaZipla { sec("ai") },
+            .border(2.5.dp, Brush.sweepGradient(listOf(Nx.Lila, Nx.Gok, Nx.Pembe, Nx.Lila)), CircleShape).tiklaZipla { sec(if (kurucu) "nexora" else "ai") },
             contentAlignment = Alignment.Center) {
             Nexo2(64.dp, if (s) NexoHal.ODAK else hal, halka = false, golge = false)
         }
@@ -293,12 +293,12 @@ private fun mevcutGrupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, Str
 
 fun grupSekmeleri(g: Grup, kurucu: Boolean): List<Pair<String, String>> {
     val old = mevcutGrupSekmeleri(g, kurucu)
-    return if (kurucu && g in setOf(Grup.SCALP, Grup.HL)) old.take(1) + ("nexora_gozlem" to "NEXORA Gözlem") + old.drop(1) else old
+    return if (kurucu && g in setOf(Grup.SCALP, Grup.HL)) old.take(1) + listOf("nexora_robot" to "NEXORA Robot", "nexora_gozlem" to "NEXORA Gözlem") + old.drop(1) else old
 }
 
 fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: String, sekmeSec: (String) -> Unit, geri: () -> Unit,
                                    komutIste: (BekleyenKomut) -> Unit, adaylar: (LazyListScope.() -> Unit)?, havuz: UcDurum? = null, kripton: UcDurum? = null,
-                                   havuzAc: (() -> Unit)? = null, gozlem: UcDurum? = null, ayarEk: LazyListScope.() -> Unit) {
+                                   havuzAc: (() -> Unit)? = null, gozlem: UcDurum? = null, robot: (LazyListScope.() -> Unit)? = null, ayarEk: LazyListScope.() -> Unit) {
     val x = d.veri
     item(key = "ga_bas") {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -338,6 +338,7 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
     }
     item(key = "ga_sekme") { CizgiSekme(grupSekmeleri(g, kurucu), sekme, yay = false, sec = sekmeSec) }
     when (sekme) {
+        "nexora_robot" -> robot?.invoke(this)
         "nexora_gozlem" -> if (kurucu && gozlem != null) nexoraGozlemPanel(gozlem, if (g == Grup.SCALP) "scalp" else "hl")
         "poz" -> {
             val acik = x.optJSONArray("acik_liste").nesneler(); val kap = x.optJSONArray("kapanan_liste").nesneler()

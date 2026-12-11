@@ -1,0 +1,117 @@
+package com.nexora.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+import org.json.JSONArray
+
+private fun robotState(d: UcDurum, g: String): JSONObject? {
+    val j = d.veri ?: return null
+    if (j.optString("schema") != "nexora.robot.proxy.v1" || j.optString("mode") != "VIRTUAL_PROXY_ONLY" ||
+        !j.has("orders_enabled") || j.optBoolean("orders_enabled", true)) return null
+    return j.optJSONObject("robots")?.optJSONObject(g)
+}
+private fun robVal(j: JSONObject?, k: String) = if (j == null || j.isNull(k)) "—" else j.optString(k, "—")
+@Composable
+fun NexoraRobotNav(d: UcDurum, scalp: () -> Unit, hl: () -> Unit, ai: () -> Unit) {
+    CamKart {
+        Text("NEXORA", color = Nx.Nane, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Özgün indikatör · Bağımsız sanal robotlar", color = Nx.Soluk, fontSize = 13.sp)
+        Button(onClick = scalp, modifier = Modifier.fillMaxWidth()) { Text("SCALPING · 1 / 3 / 5 dk") }
+        Button(onClick = hl, modifier = Modifier.fillMaxWidth()) { Text("HYPERLIQUID · LONG / SHORT") }
+        TextButton(onClick = ai) { Text("Mevcut yapay zekâ merkezi") }
+        for (g in listOf("scalp", "hl")) {
+            val r = robotState(d, g)
+            Text((if (g == "scalp") "Scalping" else "Hyperliquid") + ": " +
+                if (r == null || d.hata != null) "Durum doğrulanmadı" else if (r.optBoolean("running")) "Sanal aktif" else "Durduruldu",
+                color = Nx.Soluk, fontSize = 13.sp)
+        }
+    }
+}
+@Composable
+fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> Unit) -> Unit) {
+    val r = robotState(d, group)
+    val cfg = r?.optJSONObject("config")
+    val scalp = group == "scalp"
+    val running = r?.optBoolean("running") == true
+    val fresh = r?.optBoolean("worker_fresh") == true && d.hata == null
+    val pending = r?.optJSONObject("pending")
+    var auto by rememberSaveable(group) { mutableStateOf(true) }
+    var one by rememberSaveable(group) { mutableStateOf(true) }
+    var three by rememberSaveable(group) { mutableStateOf(true) }
+    var five by rememberSaveable(group) { mutableStateOf(true) }
+    var stake by rememberSaveable(group) { mutableStateOf(if (scalp) "10" else "100") }
+    var risk by rememberSaveable(group) { mutableStateOf(true) }
+    var limit by rememberSaveable(group) { mutableStateOf("10") }
+    var lev by rememberSaveable(group) { mutableStateOf("1") }
+    var busy by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val tf = listOfNotNull(1.takeIf { one }, 3.takeIf { three }, 5.takeIf { five })
+    val amount = stake.replace(',', '.').toDoubleOrNull()
+    val loss = limit.replace(',', '.').toDoubleOrNull()
+    val leverage = lev.toDoubleOrNull()
+    val valid = amount != null && amount in 1.0..1000.0 && loss != null && loss in 0.1..100.0 &&
+        leverage != null && leverage in 1.0..3.0 && (!scalp || auto || tf.isNotEmpty())
+    val editable = !running && pending == null && !busy
+    CamKart {
+        Text(if (scalp) "SCALPING AI ROBOT" else "HYPERLIQUID AI ROBOT", color = Nx.Nane, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("SANAL GÖZLEM SİMÜLASYONU · Gerçek emir yok", color = Nx.Kehribar, fontSize = 13.sp)
+        VeriDurumu(d.ts, d.hata) { d.yenile() }
+        Text(if (!fresh) "Veri güncelliği doğrulanmadı" else if (running) "Sanal robot aktif" else "Durduruldu", color = if (fresh && running) Nx.Nane else Nx.Kehribar)
+        Text("Sanal bakiye: " + robVal(r, "equity") + " USD", color = Nx.Metin, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        val daily = r?.optJSONObject("daily")
+        Text("Bugün (UTC) K/Z: " + robVal(daily, "net_usd") + " USD", color = Nx.Metin, fontSize = 15.sp)
+        Text("Kazanç " + robVal(daily,"win") + " · Kayıp " + robVal(daily,"loss") + " · Geçersiz " + robVal(daily,"invalid"), color = Nx.Soluk, fontSize = 12.sp)
+        Text("Durum: " + robVal(r,"reason"), color = Nx.Soluk, fontSize = 12.sp)
+        if (pending != null) Text("Sanal pozisyon: " + robVal(pending,"asset") + " " + robVal(pending,"direction") + " · " + robVal(pending,"horizon") + " dk · " + robVal(pending,"status"), color = Nx.Metin)
+        if (running || pending != null) Text("Sunucudaki tutar: " + robVal(cfg,"stake") + " USD · Zarar sınırı: " + if (cfg?.optBoolean("risk_enabled") == true) robVal(cfg,"loss_pct") + "%" else "kapalı", color = Nx.Soluk, fontSize = 12.sp)
+    }
+    Spacer(Modifier.height(12.dp))
+    CamKart {
+        Text("İşlem ve risk ayarları", color = Nx.Metin, fontWeight = FontWeight.Bold)
+        if (scalp) {
+            Row { Checkbox(checked = auto, onCheckedChange = { auto = it }, enabled = editable); Text("NEXORA otomatik vade seçimi", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
+            Row { Checkbox(one, { one = it }, enabled = editable && !auto); Text("1 dk", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp))
+                Checkbox(three, { three = it }, enabled = editable && !auto); Text("3 dk", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp))
+                Checkbox(five, { five = it }, enabled = editable && !auto); Text("5 dk", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
+        } else {
+            Text("Otomatik LONG / SHORT · 15 / 30 / 60 / 120 / 180 / 240 dk", color = Nx.Nane, fontSize = 13.sp)
+            Text("Sanal kaldıraç (nominal / teminat)", color = Nx.Soluk)
+            Row { listOf("1","2","3").forEach { x -> TextButton(onClick = { lev = x }, enabled = editable) { Text(x + "x" + if (lev == x) " ✓" else "") } } }
+        }
+        OutlinedTextField(value = stake, onValueChange = { stake = it }, enabled = editable, singleLine = true, label = { Text(if (scalp) "Sanal işlem tutarı USD" else "Sanal nominal USD") }, modifier = Modifier.fillMaxWidth())
+        Row { Checkbox(risk, { risk = it }, enabled = editable); Text("Zarar sınırında durdur", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
+        if (risk) OutlinedTextField(value = limit, onValueChange = { limit = it }, enabled = editable, singleLine = true, label = { Text("Zarar sınırı %") }, modifier = Modifier.fillMaxWidth())
+        Text("Tek açık pozisyon/robot. Stop yeni girişleri keser; açık simülasyon vadesinde sonuçlanır. Funding ve ek kayma hariç.", color = Nx.Soluk, fontSize = 12.sp)
+        Button(onClick = { if (running) {
+            busy = true; send(JSONObject().put("group", group).put("action","stop")) { message = it; busy = false }
+        } else confirm = true }, enabled = !busy && (running || (r != null && fresh && editable && valid)), modifier = Modifier.fillMaxWidth()) { Text(if (running) "ROBOTU DURDUR" else "SANAL ROBOTU BAŞLAT") }
+        if (message.isNotBlank()) Text(message, color = Nx.Kehribar, fontSize = 12.sp)
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Sanal robot başlatılsın mı?") },
+        text = { Text("Gerçek emir veya eski PAPER işlemi açılmaz. Sinyal fiyatları gözlemseldir; performans garantisi yoktur.") },
+        confirmButton = { TextButton(onClick = {
+            confirm = false; busy = true
+            val horizons = if (scalp && !auto) tf else if (scalp) listOf(1,3,5) else listOf(15,30,60,120,180,240)
+            val p = JSONObject().put("group",group).put("action","start").put("mode",if (scalp && !auto) "manual" else "auto").put("horizons",JSONArray(horizons)).put("stake",amount).put("risk_enabled",risk).put("loss_pct",loss).put("leverage",leverage)
+            send(p) { message = it; busy = false }
+        }) { Text("Sanal başlat") } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Vazgeç") } })
+    val recent = r?.optJSONArray("recent")
+    if (recent != null) {
+        Spacer(Modifier.height(12.dp))
+        CamKart {
+            Text("Son sanal işlemler", color = Nx.Metin, fontWeight = FontWeight.Bold)
+            for (i in 0 until minOf(recent.length(), 20)) {
+                val p = recent.optJSONObject(i) ?: continue
+                Text(robVal(p,"asset") + " " + robVal(p,"direction") + " · " + robVal(p,"horizon") + " dk · " + robVal(p,"status") + " · " + robVal(p,"pnl") + " USD", color = Nx.Soluk, fontSize = 12.sp)
+            }
+        }
+    }
+}
