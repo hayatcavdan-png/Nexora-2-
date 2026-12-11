@@ -90,8 +90,11 @@ def isci_ozeti(g: str, gz: dict, now_ms: int) -> dict:
 
 class KontrolZinciri:
     def __init__(self, c: sqlite3.Connection, yasam: RobotYasam, gozlem: Callable[[str], dict],
-                 saat: Callable[[], int] = lambda: int(time.time() * 1000), olay_kapasite: int = 500):
-        self.c, self.yasam, self.gozlem, self.saat = c, yasam, gozlem, saat
+                 saat: Callable[[], int] = lambda: int(time.time() * 1000), olay_kapasite: int = 500,
+                 sahip: Optional[str] = None):
+        """sahip: işçi (RobotYasam) grup başına TEKTİR; başka sahibin komutu onu durduramaz/başlatamaz.
+        Verilirse yalnız bu sahip kontrol eder (V20-05); None yalnız test/tek kullanıcı içindir."""
+        self.c, self.yasam, self.gozlem, self.saat, self.sahip = c, yasam, gozlem, saat, sahip
         self._olaylar: deque = deque(maxlen=olay_kapasite)
         self._k = threading.Lock()
         # Tek sqlite bağlantısı iş parçacıkları arasında paylaşılır (ThreadingHTTPServer): eşzamanlı BEGIN
@@ -143,6 +146,9 @@ class KontrolZinciri:
                 "worker_state": y.get("state"), "worker_code": y.get("code"), **oz}
 
     def durum(self, owner: str) -> dict:
+        if self.sahip is not None and owner != self.sahip:      # başka sahibin işçi telemetrisi sızmaz
+            return {"schema": SCHEMA, "mode": MODE, "orders_enabled": False, "generated_utc": utc(self.saat()),
+                    "robots": {}, "error": {"code": "FOREIGN_OWNER", "message": "robot başka sahibe bağlı"}}
         return {"schema": SCHEMA, "mode": MODE, "orders_enabled": False, "generated_utc": utc(self.saat()),
                 "robots": {g: self.kayit(owner, g) for g in GRUPLAR}}
 
@@ -188,6 +194,8 @@ class KontrolZinciri:
             return self._red(400, g, cid, eylem, "BAD_REVISION", "config_revision tam sayı")
         if b.rol != "kurucu":
             return self._red(403, g, cid, eylem, "FORBIDDEN_ROLE", "robotu yalnız kurucu yönetir")
+        if self.sahip is not None and owner != self.sahip:
+            return self._red(403, g, cid, eylem, "FOREIGN_OWNER", "robot başka sahibe bağlı")
         self._olay("REQUEST", g, cid, action=eylem, legacy=legacy, idempotent=idem)
         if eylem == "START" and not self._gz(g).get("model_hash"):
             return self._red(409, g, cid, eylem, "MODEL_MISSING", "yüklü ve doğrulanmış model yok; başlatılmadı",

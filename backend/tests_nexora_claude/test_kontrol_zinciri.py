@@ -328,3 +328,34 @@ def test_android_sozlesme_fixturelari_guncel(tmp_path):
                 f.write(metin)
         with open(yol, encoding="utf-8") as f:
             assert f.read() == metin, f"{ad} fixture'ı güncel değil (NEXORA_KONTRAT_YAZ=1 ile üret)"
+
+
+# ---------------- V20-05: negatif yetki matrisi ve sahip ayrımı ----------------
+@pytest.mark.parametrize("path", ["/nexora-robot/control", "/nexora-robot/v2/control"])
+@pytest.mark.parametrize("rol,owner,kod", [("uye", O, 403), (None, O, 403), ("admin", O, 403),
+                                           ("kurucu", None, 401), ("kurucu", "", 401)])
+def test_negatif_yetki_matrisi(o, path, rol, owner, kod):
+    for eylem in ("start", "stop"):
+        s, r = o.post({"group": "hl", "action": eylem, "command_id": f"n-{eylem}-{rol}-{owner}"}, rol=rol, owner=owner, path=path)
+        assert s == kod and not r.get("ok", False)
+    assert o.motor.baslatma == 0
+
+
+def test_sahip_ayrimi(tmp_path):
+    o = Ortam(tmp_path)
+    o.z.sahip = "sahip-A"
+    assert o.post(dict(LEG_HL), owner="sahip-A")[0] == 200
+    s, r = o.post({"group": "hl", "action": "stop"}, owner="sahip-B")
+    assert s == 403 and r["error"]["code"] == "FOREIGN_OWNER"
+    assert "hl" in o.motor.calisan                                             # A'nın işçisi durmadı
+    a = o.get(owner="sahip-A")[1]["robots"]["hl"]
+    assert a["running"] and a["intent"] == "RUNNING"
+    b = o.get(owner="sahip-B")[1]
+    assert b["robots"] == {} and b["error"]["code"] == "FOREIGN_OWNER"         # telemetri sızmaz
+
+
+def test_sahipsiz_zincirde_baska_sahip_isciyi_durdurabilirdi_belgesi(o):
+    """sahip=None yalnız test içindir: işçi grup başına tek olduğundan üretim bağlamasında sahip ZORUNLU."""
+    o.post(dict(LEG_HL), owner="sahip-A")
+    o.post({"group": "hl", "action": "stop"}, owner="sahip-B")
+    assert "hl" not in o.motor.calisan
