@@ -18,6 +18,23 @@ private fun robotState(d: UcDurum, g: String): JSONObject? {
     return j.optJSONObject("robots")?.optJSONObject(g)
 }
 private fun robVal(j: JSONObject?, k: String) = if (j == null || j.isNull(k)) "—" else j.optString(k, "—")
+private fun robotLabel(r: JSONObject?, error: Boolean): String = when {
+    r == null || error -> "Durum doğrulanmadı"
+    r.optString("reason") == "USER_STOP" -> "Kullanıcı durdurdu"
+    r.optString("reason") == "PAUSED_DATA" -> "Veri bekleniyor · " + robVal(r, "pause_cause")
+    r.optString("reason") == "LOSS_LIMIT" || r.optString("reason") == "LOSS_BUDGET" -> "Zarar sınırında durdu"
+    !r.optBoolean("running") -> "Durduruldu · " + robVal(r, "reason")
+    !r.optBoolean("worker_fresh") -> "Veri güncelliği doğrulanmadı"
+    r.optJSONObject("pending") != null -> "Sanal pozisyon · " + robVal(r.optJSONObject("pending"), "status")
+    else -> when (r.optString("model_state")) {
+        "WARMUP" -> "Model 21 dakikalık geçmişi bekliyor"
+        "HOLD" -> "Model HOLD · uygun sinyal yok"
+        "SIGNAL" -> "Model sinyali var · giriş bekleniyor"
+        "DATA_ERROR" -> "Model verisi doğrulanamadı"
+        else -> "Sinyal bekleniyor"
+    }
+}
+
 @Composable
 fun NexoraRobotNav(d: UcDurum, scalp: () -> Unit, hl: () -> Unit, ai: () -> Unit) {
     CamKart {
@@ -29,7 +46,7 @@ fun NexoraRobotNav(d: UcDurum, scalp: () -> Unit, hl: () -> Unit, ai: () -> Unit
         for (g in listOf("scalp", "hl")) {
             val r = robotState(d, g)
             Text((if (g == "scalp") "Scalping" else "Hyperliquid") + ": " +
-                if (r == null || d.hata != null) "Durum doğrulanmadı" else if (r.optBoolean("running")) "Sanal aktif" else "Durduruldu",
+                robotLabel(r, d.hata != null),
                 color = Nx.Soluk, fontSize = 13.sp)
         }
     }
@@ -40,7 +57,6 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
     val cfg = r?.optJSONObject("config")
     val scalp = group == "scalp"
     val running = r?.optBoolean("running") == true
-    val fresh = r?.optBoolean("worker_fresh") == true && d.hata == null
     val pending = r?.optJSONObject("pending")
     var auto by rememberSaveable(group) { mutableStateOf(true) }
     var one by rememberSaveable(group) { mutableStateOf(true) }
@@ -80,17 +96,37 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
     val leverage = lev.toDoubleOrNull()
     val valid = amount != null && amount in 1.0..1000.0 && loss != null && loss in 0.1..100.0 &&
         leverage != null && leverage in 1.0..3.0 && (!scalp || auto || tf.isNotEmpty())
-    val editable = !running && pending == null && !busy
+    val editable = r != null && cfg != null && d.hata == null && !locked && !busy
     CamKart {
         Text(if (scalp) "SCALPING AI ROBOT" else "HYPERLIQUID AI ROBOT", color = Nx.Nane, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("SANAL GÖZLEM SİMÜLASYONU · Gerçek emir yok", color = Nx.Kehribar, fontSize = 13.sp)
         VeriDurumu(d.ts, d.hata) { d.yenile() }
-        Text(if (!fresh) "Veri güncelliği doğrulanmadı" else if (running) "Sanal robot aktif" else "Durduruldu", color = if (fresh && running) Nx.Nane else Nx.Kehribar)
+        Text(robotLabel(r, d.hata != null), color = if (d.hata == null && r?.optBoolean("worker_fresh") == true && running && r?.optString("reason") != "PAUSED_DATA") Nx.Nane else Nx.Kehribar)
         Text("Sanal bakiye: " + robVal(r, "equity") + " USD", color = Nx.Metin, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         val daily = r?.optJSONObject("daily")
         Text("Bugün (UTC) K/Z: " + robVal(daily, "net_usd") + " USD", color = Nx.Metin, fontSize = 15.sp)
         Text("Kazanç " + robVal(daily,"win") + " · Kayıp " + robVal(daily,"loss") + " · Geçersiz " + robVal(daily,"invalid"), color = Nx.Soluk, fontSize = 12.sp)
-        Text("Durum: " + robVal(r,"reason"), color = Nx.Soluk, fontSize = 12.sp)
+        val models = r?.optJSONObject("model")
+        if (d.hata == null && r?.optBoolean("worker_fresh") == true && models != null) {
+            for (asset in models.keys().asSequence().sorted()) {
+                val horizons = models.optJSONObject(asset)?.optJSONObject("horizons") ?: continue
+                val labels = (if (scalp) listOf(1, 3, 5) else listOf(15, 30, 60, 120, 180, 240)).mapNotNull { tf ->
+                    val slot = horizons.optJSONObject(tf.toString()) ?: return@mapNotNull null
+                    val state = slot.optString("state", "DATA_ERROR")
+                    "$tf dk " + if (state == "SIGNAL") robVal(slot, "direction") else state
+                }
+                if (labels.isNotEmpty()) Text("$asset · " + labels.joinToString(" · "), color = Nx.Soluk, fontSize = 12.sp)
+            }
+        }
+        val position = r?.optJSONObject("position")
+        if (position != null) {
+            val remaining = position.optLong("remaining_ms", -1)
+            Text("Giriş " + robVal(position, "entry_price") + " · Güncel " + robVal(position, "mark_price") +
+                " · K/Z " + robVal(position, "mark_pnl") + " USD", color = Nx.Soluk, fontSize = 12.sp)
+            Text("Nominal " + robVal(position, "nominal_usd") + " USD · Teminat " + robVal(position, "margin_usd") +
+                " USD · Kalan " + (if (remaining >= 0) "${remaining / 60000} dk ${remaining / 1000 % 60} sn" else "—"),
+                color = Nx.Soluk, fontSize = 12.sp)
+        }
         if (pending != null) Text("Sanal pozisyon: " + robVal(pending,"asset") + " " + robVal(pending,"direction") + " · " + robVal(pending,"horizon") + " dk · " + robVal(pending,"status"), color = Nx.Metin)
         if (!scalp && cfg != null) Text("Sunucuda kayıtlı kaldıraç: " + (savedLev?.let { it + "x" } ?: "—") + if (d.hata != null) " (son alınan)" else "", color = Nx.Metin, fontSize = 14.sp)
         if (running || pending != null) Text("Sunucudaki tutar: " + robVal(cfg,"stake") + " USD · Zarar sınırı: " + if (cfg?.optBoolean("risk_enabled") == true) robVal(cfg,"loss_pct") + "%" else "kapalı", color = Nx.Soluk, fontSize = 12.sp)
@@ -117,7 +153,7 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
         Text("Tek açık pozisyon/robot. Stop yeni girişleri keser; açık simülasyon vadesinde sonuçlanır. Funding ve ek kayma hariç.", color = Nx.Soluk, fontSize = 12.sp)
         Button(onClick = { if (running) {
             busy = true; send(JSONObject().put("group", group).put("action","stop")) { message = it; busy = false }
-        } else confirm = true }, enabled = !busy && (running || (r != null && fresh && editable && valid)), modifier = Modifier.fillMaxWidth()) { Text(if (running) "ROBOTU DURDUR" else "SANAL ROBOTU BAŞLAT") }
+        } else confirm = true }, enabled = !busy && (running || (editable && valid)), modifier = Modifier.fillMaxWidth()) { Text(if (running) "ROBOTU DURDUR" else "SANAL ROBOTU BAŞLAT") }
         if (message.isNotBlank()) Text(message, color = Nx.Kehribar, fontSize = 12.sp)
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Sanal robot başlatılsın mı?") },
@@ -128,6 +164,21 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
             val p = JSONObject().put("group",group).put("action","start").put("mode",if (scalp && !auto) "manual" else "auto").put("horizons",JSONArray(horizons)).put("stake",amount).put("risk_enabled",risk).put("loss_pct",loss).put("leverage",leverage)
             send(p) { message = it; busy = false }
         }) { Text("Sanal başlat") } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Vazgeç") } })
+    val equityCurve = r?.optJSONArray("equity_curve")
+    val points = equityCurve?.let { values ->
+        (0 until values.length()).mapNotNull { index ->
+            val point = values.optJSONObject(index) ?: return@mapNotNull null
+            val ts = point.optDouble("ts")
+            val equity = point.optDouble("equity")
+            if (ts.isFinite() && equity.isFinite()) (ts / 1000.0) to equity else null
+        }
+    }.orEmpty()
+    Spacer(Modifier.height(12.dp))
+    CamKart {
+        Text("NEXORA sanal portföyü", color = Nx.Metin, fontWeight = FontWeight.Bold)
+        if (points.size >= 2) EtkilesimliGrafik(points, Nx.Nane, Nx.Gok, Modifier.fillMaxWidth().height(140.dp))
+        else Text("Grafik için en az iki sonuçlanmış işlem gerekir.", color = Nx.Soluk, fontSize = 12.sp)
+    }
     val recent = r?.optJSONArray("recent")
     if (recent != null) {
         Spacer(Modifier.height(12.dp))
@@ -135,7 +186,7 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
             Text("Son sanal işlemler", color = Nx.Metin, fontWeight = FontWeight.Bold)
             for (i in 0 until minOf(recent.length(), 20)) {
                 val p = recent.optJSONObject(i) ?: continue
-                Text(robVal(p,"asset") + " " + robVal(p,"direction") + " · " + robVal(p,"horizon") + " dk · " + robVal(p,"status") + " · " + robVal(p,"pnl") + " USD", color = Nx.Soluk, fontSize = 12.sp)
+                Text(robVal(p,"asset") + " " + robVal(p,"direction") + " · " + robVal(p,"horizon") + " dk · " + robVal(p,"status") + " · " + robVal(p,"pnl") + " USD" + (if (p.isNull("invalid_reason")) "" else " · " + robVal(p,"invalid_reason")), color = Nx.Soluk, fontSize = 12.sp)
             }
         }
     }
