@@ -53,6 +53,27 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    // Server configuration is authoritative. Local state is only an editable draft.
+    val savedLev = cfg?.optDouble("leverage", Double.NaN)?.takeIf { it in listOf(1.0, 2.0, 3.0) }?.toInt()?.toString()
+    val savedStake = cfg?.optDouble("stake", Double.NaN)?.takeIf { it.isFinite() }?.toString()
+    val savedLimit = cfg?.optDouble("loss_pct", Double.NaN)?.takeIf { it.isFinite() }?.toString()
+    val savedRisk = cfg?.let { if (it.has("risk_enabled") && !it.isNull("risk_enabled")) it.optBoolean("risk_enabled") else null }
+    val savedAuto = cfg?.optString("mode")?.let { if (it == "auto") true else if (it == "manual") false else null }
+    val savedTf = cfg?.optJSONArray("horizons")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() }
+    val locked = running || pending != null
+    LaunchedEffect(group, savedLev, savedStake, savedLimit, savedRisk, savedAuto, savedTf, locked) {
+        savedLev?.let { lev = it }
+        savedStake?.let { stake = it }
+        savedLimit?.let { limit = it }
+        savedRisk?.let { risk = it }
+        savedAuto?.let { auto = it }
+        savedTf?.let { one = 1 in it; three = 3 in it; five = 5 in it }
+    }
+    val shownLev = if (locked) savedLev else lev
+    val shownStake = if (locked) savedStake ?: "—" else stake
+    val shownLimit = if (locked) savedLimit ?: "—" else limit
+    val shownRisk = if (locked) savedRisk == true else risk
+    val shownAuto = if (locked) savedAuto == true else auto
     val tf = listOfNotNull(1.takeIf { one }, 3.takeIf { three }, 5.takeIf { five })
     val amount = stake.replace(',', '.').toDoubleOrNull()
     val loss = limit.replace(',', '.').toDoubleOrNull()
@@ -71,24 +92,28 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
         Text("Kazanç " + robVal(daily,"win") + " · Kayıp " + robVal(daily,"loss") + " · Geçersiz " + robVal(daily,"invalid"), color = Nx.Soluk, fontSize = 12.sp)
         Text("Durum: " + robVal(r,"reason"), color = Nx.Soluk, fontSize = 12.sp)
         if (pending != null) Text("Sanal pozisyon: " + robVal(pending,"asset") + " " + robVal(pending,"direction") + " · " + robVal(pending,"horizon") + " dk · " + robVal(pending,"status"), color = Nx.Metin)
+        if (!scalp && cfg != null) Text("Sunucuda kayıtlı kaldıraç: " + (savedLev?.let { it + "x" } ?: "—") + if (d.hata != null) " (son alınan)" else "", color = Nx.Metin, fontSize = 14.sp)
         if (running || pending != null) Text("Sunucudaki tutar: " + robVal(cfg,"stake") + " USD · Zarar sınırı: " + if (cfg?.optBoolean("risk_enabled") == true) robVal(cfg,"loss_pct") + "%" else "kapalı", color = Nx.Soluk, fontSize = 12.sp)
     }
     Spacer(Modifier.height(12.dp))
     CamKart {
         Text("İşlem ve risk ayarları", color = Nx.Metin, fontWeight = FontWeight.Bold)
         if (scalp) {
-            Row { Checkbox(checked = auto, onCheckedChange = { auto = it }, enabled = editable); Text("NEXORA otomatik vade seçimi", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
-            Row { Checkbox(one, { one = it }, enabled = editable && !auto); Text("1 dk", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp))
-                Checkbox(three, { three = it }, enabled = editable && !auto); Text("3 dk", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp))
-                Checkbox(five, { five = it }, enabled = editable && !auto); Text("5 dk", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
+            Row { Checkbox(checked = shownAuto, onCheckedChange = { auto = it }, enabled = editable); Text("NEXORA otomatik vade seçimi", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
+            Row { Checkbox(if (locked) savedTf?.contains(1) == true else one, { one = it }, enabled = editable && !auto); Text("1 dk", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp))
+                Checkbox(if (locked) savedTf?.contains(3) == true else three, { three = it }, enabled = editable && !auto); Text("3 dk", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp))
+                Checkbox(if (locked) savedTf?.contains(5) == true else five, { five = it }, enabled = editable && !auto); Text("5 dk", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
         } else {
             Text("Otomatik LONG / SHORT · 15 / 30 / 60 / 120 / 180 / 240 dk", color = Nx.Nane, fontSize = 13.sp)
             Text("Sanal kaldıraç (nominal / teminat)", color = Nx.Soluk)
-            Row { listOf("1","2","3").forEach { x -> TextButton(onClick = { lev = x }, enabled = editable) { Text(x + "x" + if (lev == x) " ✓" else "") } } }
+            Text("Nominal sabit kalır; kaldıraç yalnız teminatı değiştirir.", color = Nx.Soluk, fontSize = 12.sp)
+            val displayMargin = shownStake.toDoubleOrNull()?.let { n -> shownLev?.toDoubleOrNull()?.let { l -> n / l } }
+            if (displayMargin != null) Text("Sanal teminat: " + String.format(java.util.Locale.US, "%.2f", displayMargin) + " USD", color = Nx.Metin, fontSize = 13.sp)
+            Row { listOf("1","2","3").forEach { x -> TextButton(onClick = { lev = x }, enabled = editable) { Text(x + "x" + if (shownLev == x) " ✓" else "") } } }
         }
-        OutlinedTextField(value = stake, onValueChange = { stake = it }, enabled = editable, singleLine = true, label = { Text(if (scalp) "Sanal işlem tutarı USD" else "Sanal nominal USD") }, modifier = Modifier.fillMaxWidth())
-        Row { Checkbox(risk, { risk = it }, enabled = editable); Text("Zarar sınırında durdur", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
-        if (risk) OutlinedTextField(value = limit, onValueChange = { limit = it }, enabled = editable, singleLine = true, label = { Text("Zarar sınırı %") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = shownStake, onValueChange = { stake = it }, enabled = editable, singleLine = true, label = { Text(if (scalp) "Sanal işlem tutarı USD" else "Sanal nominal USD") }, modifier = Modifier.fillMaxWidth())
+        Row { Checkbox(shownRisk, { risk = it }, enabled = editable); Text("Zarar sınırında durdur", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
+        if (shownRisk) OutlinedTextField(value = shownLimit, onValueChange = { limit = it }, enabled = editable, singleLine = true, label = { Text("Zarar sınırı %") }, modifier = Modifier.fillMaxWidth())
         Text("Tek açık pozisyon/robot. Stop yeni girişleri keser; açık simülasyon vadesinde sonuçlanır. Funding ve ek kayma hariç.", color = Nx.Soluk, fontSize = 12.sp)
         Button(onClick = { if (running) {
             busy = true; send(JSONObject().put("group", group).put("action","stop")) { message = it; busy = false }
