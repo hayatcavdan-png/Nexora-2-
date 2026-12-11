@@ -67,6 +67,9 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
     var risk by rememberSaveable(group) { mutableStateOf(true) }
     var limit by rememberSaveable(group) { mutableStateOf("10") }
     var lev by rememberSaveable(group) { mutableStateOf("1") }
+    var tp by rememberSaveable(group) { mutableStateOf(5) }
+    var dailyProfit by rememberSaveable(group) { mutableStateOf("") }
+    var streak by rememberSaveable(group) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -77,9 +80,15 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
     val savedRisk = cfg?.let { if (it.has("risk_enabled") && !it.isNull("risk_enabled")) it.optBoolean("risk_enabled") else null }
     val savedAuto = cfg?.optString("mode")?.let { if (it == "auto") true else if (it == "manual") false else null }
     val savedTf = cfg?.optJSONArray("horizons")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() }
+    val savedTp = cfg?.optInt("tp_pct")?.takeIf { it in listOf(3,5,10,20) }
+    val savedDaily = cfg?.optDouble("daily_profit_pct", Double.NaN)?.takeIf { it.isFinite() }?.toString()
+    val savedStreak = cfg?.optInt("loss_streak_limit")?.takeIf { it in 1..100 }?.toString()
     val locked = running || pending != null
-    LaunchedEffect(group, savedLev, savedStake, savedLimit, savedRisk, savedAuto, savedTf, locked) {
+    LaunchedEffect(group, savedLev, savedStake, savedLimit, savedRisk, savedAuto, savedTf, savedTp, savedDaily, savedStreak, locked) {
         savedLev?.let { lev = it }
+        tp = savedTp ?: 5
+        dailyProfit = savedDaily ?: ""
+        streak = savedStreak ?: ""
         savedStake?.let { stake = it }
         savedLimit?.let { limit = it }
         savedRisk?.let { risk = it }
@@ -95,7 +104,11 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
     val amount = stake.replace(',', '.').toDoubleOrNull()
     val loss = limit.replace(',', '.').toDoubleOrNull()
     val leverage = lev.toDoubleOrNull()
-    val valid = amount != null && amount in 1.0..1000.0 && loss != null && loss in 0.1..100.0 &&
+    val daily = dailyProfit.replace(',', '.').toDoubleOrNull()
+    val streakLimit = streak.toIntOrNull()
+    val scalpValid = (dailyProfit.isBlank() || (daily != null && daily in 0.1..100.0)) &&
+        (streak.isBlank() || (streakLimit != null && streakLimit in 1..100))
+    val valid = (!scalp || scalpValid) && amount != null && amount in 1.0..1000.0 && loss != null && loss in 0.1..100.0 &&
         leverage != null && leverage in 1.0..3.0 && (!scalp || auto || tf.isNotEmpty())
     val editable = r != null && cfg != null && d.hata == null && !locked && !busy
     CamKart {
@@ -148,6 +161,23 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
             if (displayMargin != null) Text("Sanal teminat: " + String.format(java.util.Locale.US, "%.2f", displayMargin) + " USD", color = Nx.Metin, fontSize = 13.sp)
             Row { listOf("1","2","3").forEach { x -> TextButton(onClick = { lev = x }, enabled = editable) { Text(x + "x" + if (shownLev == x) " ✓" else "") } } }
         }
+        if (scalp) {
+            OutlinedTextField(value = if (locked) savedDaily.orEmpty() else dailyProfit,
+                onValueChange = { dailyProfit = it }, enabled = editable, singleLine = true,
+                label = { Text("Günlük kâr hedefi % (isteğe bağlı)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = if (locked) savedStreak.orEmpty() else streak,
+                onValueChange = { streak = it }, enabled = editable, singleLine = true,
+                label = { Text("Ardışık kayıp sınırı (isteğe bağlı)") }, modifier = Modifier.fillMaxWidth())
+        } else {
+            Text("Nominal kâr alma hedefi · Zarar kesme %10", color = Nx.Soluk)
+            Row {
+                listOf(3, 5, 10, 20).forEach { value ->
+                    TextButton(onClick = { tp = value }, enabled = editable) {
+                        Text("%$value" + if (value == (if (locked) savedTp else tp)) " ✓" else "")
+                    }
+                }
+            }
+        }
         OutlinedTextField(value = shownStake, onValueChange = { stake = it }, enabled = editable, singleLine = true, label = { Text(if (scalp) "Sanal işlem tutarı USD" else "Sanal nominal USD") }, modifier = Modifier.fillMaxWidth())
         Row { Checkbox(shownRisk, { risk = it }, enabled = editable); Text("Zarar sınırında durdur", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
         if (shownRisk) OutlinedTextField(value = shownLimit, onValueChange = { limit = it }, enabled = editable, singleLine = true, label = { Text("Zarar sınırı %") }, modifier = Modifier.fillMaxWidth())
@@ -163,6 +193,12 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
             confirm = false; busy = true
             val horizons = if (scalp && !auto) tf else if (scalp) listOf(1,3,5) else listOf(15,30,60,120,180,240)
             val p = JSONObject().put("group",group).put("action","start").put("mode",if (scalp && !auto) "manual" else "auto").put("horizons",JSONArray(horizons)).put("stake",amount).put("risk_enabled",risk).put("loss_pct",loss).put("leverage",leverage)
+            if (scalp) {
+                p.put("daily_profit_pct", daily ?: JSONObject.NULL)
+                p.put("loss_streak_limit", streakLimit ?: JSONObject.NULL)
+            } else {
+                p.put("tp_pct", tp)
+            }
             send(p) { message = it; busy = false }
         }) { Text("Sanal başlat") } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Vazgeç") } })
     val equityCurve = r?.optJSONArray("equity_curve")

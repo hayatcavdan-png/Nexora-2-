@@ -11,7 +11,9 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.os.Build
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
@@ -35,6 +37,7 @@ object NexoraAcilis {
     const val KANAL_HL = "nexora_hl_open"
     const val EXTRA_TRADE = "nexora_trade_id"
     const val TESLIM_NOTU = "Arka plan push (FCM) kurulu değil: bildirimler uygulama/izleme servisi açıkken gelir, gecikebilir."
+    internal val inboxRevision = MutableStateFlow(0L)
     private const val SP_CURSOR = "nx_open_cursor"
     private const val SP_DEVICE = "nx_device_id"
     private val TRADE_ID = Regex("^[A-Za-z0-9]{1,64}$")
@@ -68,26 +71,30 @@ object NexoraAcilis {
             sp.edit().putString(SP_DEVICE, cihaz).putLong(SP_CURSOR, baslangic).apply()
         }
         var cursor = sp.getLong(SP_CURSOR, 0)
-        val inbox = Inbox(ctx)
-        repeat(5) {                                                     // en fazla 5 sayfa/tur
-            val yanit = JSONObject(api(url, key, "/nexora-robot/events?cursor=$cursor&limit=50&device_id=$cihaz", oturum = oturum))
-            if (yanit.optBoolean("orders_enabled", true) || yanit.optString("scope") != "VIRTUAL_PROXY_ONLY") return
-            val d = yanit.optJSONObject("data") ?: return
-            val arr = d.optJSONArray("events") ?: JSONArray()
-            val ack = JSONArray()
-            for (i in 0 until arr.length()) {
-                val e = arr.getJSONObject(i)
-                val eid = e.optString("event_id")
-                if (eid.length != 64 || e.optString("type") != "TRADE_OPENED") continue
-                val yeni = inbox.ekle(eid, e)
-                if (yeni && e.optBoolean("push") && izinVar(ctx)) goster(ctx, eid, e)
-                ack.put(eid)
+        Inbox(ctx).use { inbox ->
+            repeat(5) {                                                     // en fazla 5 sayfa/tur
+                val yanit = JSONObject(api(url, key, "/nexora-robot/events?cursor=$cursor&limit=50&device_id=$cihaz", oturum = oturum))
+                if (yanit.optBoolean("orders_enabled", true) || yanit.optString("scope") != "VIRTUAL_PROXY_ONLY") return
+                val d = yanit.optJSONObject("data") ?: return
+                val arr = d.optJSONArray("events") ?: JSONArray()
+                val ack = JSONArray()
+                for (i in 0 until arr.length()) {
+                    val e = arr.getJSONObject(i)
+                    val eid = e.optString("event_id")
+                    if (eid.length != 64 || e.optString("type") != "TRADE_OPENED") continue
+                    val yeni = inbox.ekle(eid, e)
+                    if (yeni) {
+                        inboxRevision.value += 1
+                        if (e.optBoolean("push") && izinVar(ctx)) goster(ctx, inbox, eid, e)
+                    }
+                    ack.put(eid)
+                }
+                if (ack.length() > 0) api(url, key, "/nexora-robot/events/ack", post = true,
+                    govde = JSONObject().put("device_id", cihaz).put("event_ids", ack).toString(), oturum = oturum)
+                cursor = maxOf(cursor, d.optLong("next_cursor", cursor))
+                sp.edit().putLong(SP_CURSOR, cursor).apply()
+                if (!d.optBoolean("has_more")) return
             }
-            if (ack.length() > 0) api(url, key, "/nexora-robot/events/ack", post = true,
-                govde = JSONObject().put("device_id", cihaz).put("event_ids", ack).toString(), oturum = oturum)
-            cursor = maxOf(cursor, d.optLong("next_cursor", cursor))
-            sp.edit().putLong(SP_CURSOR, cursor).apply()
-            if (!d.optBoolean("has_more")) return
         }
     }
 
@@ -103,7 +110,7 @@ object NexoraAcilis {
         return baslik to govde
     }
 
-    private fun goster(ctx: Context, eid: String, e: JSONObject) {
+    private fun goster(ctx: Context, inbox: Inbox, eid: String, e: JSONObject) {
         val (baslik, govde) = metin(e)
         val tid = e.optString("trade_id").takeIf { TRADE_ID.matches(it) }
         val intent = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -120,7 +127,7 @@ object NexoraAcilis {
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(eid, bildirimId(eid), n)
-            Inbox(ctx).gosterildi(eid)
+            inbox.gosterildi(eid)
         } catch (_: SecurityException) { /* izin çalışma anında geri alındı: inbox yine çalışır */ }
     }
 
@@ -148,8 +155,8 @@ class Inbox(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "nexora_inb
     fun gosterildi(eid: String) {
         writableDatabase.execSQL("UPDATE inbox SET shown=1 WHERE event_id=?", arrayOf(eid))
     }
-    fun son(limit: Int = 50): List<JSONObject> = readableDatabase.rawQuery(
-        "SELECT payload FROM inbox ORDER BY received_ms DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
+    fun son(group: String, limit: Int = 10): List<JSONObject> = readableDatabase.rawQuery(
+        "SELECT payload FROM inbox WHERE grp=? ORDER BY received_ms DESC LIMIT ?", arrayOf(group, limit.toString())).use { c ->
         buildList { while (c.moveToNext()) add(JSONObject(c.getString(0))) }
     }
 }
@@ -158,8 +165,10 @@ class Inbox(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "nexora_inb
 @Composable
 fun AcilisInboxKart(group: String) {
     val ctx = LocalContext.current
-    val olaylar = remember(group) { runCatching { Inbox(ctx).son(50) }.getOrDefault(emptyList()) }
-        .filter { it.optString("group") == group }.take(10)
+    val revision = NexoraAcilis.inboxRevision.collectAsState().value
+    val olaylar = remember(ctx, group, revision) {
+        runCatching { Inbox(ctx).use { it.son(group) } }.getOrDefault(emptyList())
+    }
     CamKart {
         Text("İşlem açılış bildirimleri", color = Nx.Metin)
         Text(NexoraAcilis.TESLIM_NOTU, color = Nx.Kehribar, fontSize = 12.sp)

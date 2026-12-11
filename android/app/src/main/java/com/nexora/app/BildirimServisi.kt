@@ -50,6 +50,8 @@ class BildirimServisi : Service() {
         }
         var hataBas = 0L          // ilk başarısız denemenin zamanı (0: sorun yok)
         var uyarildi = false
+        var acilisSunucusu: String? = null
+        var acilisTekrarMs = 0L
         while (true) {
             try {
                 val url = sp.getString("url", "http://127.0.0.1:8000")!!
@@ -66,8 +68,20 @@ class BildirimServisi : Service() {
                         enSon = maxOf(enSon, e.optDouble("ts", enSon))
                     }
                     sp.edit().putString("bildirim_son", enSon.toString()).apply()
-                    // NEXORA işlem açılış bildirimleri (v2 outbox). Uç yoksa (eski sunucu) sessizce atlanır.
-                    try { NexoraAcilis.yokla(this, url, key, oturum) } catch (e: Exception) { /* sonraki turda */ }
+                    if (acilisSunucusu != url) {
+                        acilisSunucusu = url
+                        acilisTekrarMs = 0L
+                    }
+                    if (key.isNotEmpty() && android.os.SystemClock.elapsedRealtime() >= acilisTekrarMs) {
+                        try {
+                            NexoraAcilis.yokla(this, url, key, "")
+                        } catch (e: IllegalStateException) {
+                            val kod = e.message?.substringAfter("HTTP ", "")?.take(3)
+                            if (kod == "404" || kod == "403" || kod == "429") {
+                                acilisTekrarMs = android.os.SystemClock.elapsedRealtime() + 5 * 60_000L
+                            }
+                        } catch (_: Exception) { /* mevcut bildirim akışını sürdür */ }
+                    }
                     try { Yedek.otomatik(this, url, key, oturum) } catch (e: Exception) { /* yedek bir sonraki denemede */ }
                     if (uyarildi) goster("baglanti_geri", "Sunucuya yeniden bağlanıldı", "NEXORA tekrar izleniyor.", "bilgi")
                     hataBas = 0L; uyarildi = false
