@@ -313,6 +313,11 @@ fun LazyListScope.grupDetayAurora(g: Grup, d: UcDurum, kurucu: Boolean, sekme: S
             DurumHapi(x?.str("durum") ?: if (d.hata == null) "yukleniyor" else "veri_yok")   // 7.1.2: veri gelmeden "Bekliyor" yazmasın
         }
     }
+    if (sekme == "nexora_robot" && robot != null) {
+        item(key = "ga_sekme") { CizgiSekme(grupSekmeleri(g, kurucu), sekme, yay = false, sec = sekmeSec) }
+        robot.invoke(this)
+        return
+    }
     item(key = "ga_durum") { VeriDurumu(d.ts, d.hata) { d.yenile() } }
     if (x == null) { item(key = "ga_yuk") { CamKart { if (d.hata == null) Iskelet(satir = 5) else Text("Veri alınamadı.", color = Nx.Soluk) } }; return }
     if (x.optBoolean("hesap_yok")) { item(key = "ga_hy") { CamKart { Text("Henüz kopya hesabınız yok: Profil › Bot'tan sanal hesabınızı açın.", color = Nx.Metin) } }; return }

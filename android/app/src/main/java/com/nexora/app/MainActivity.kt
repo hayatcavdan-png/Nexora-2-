@@ -252,7 +252,8 @@ fun App() {
     // TURBO V5: only the general Scalping view opts into the V4 projection.
     // Keep the full response for all other tabs until their dependencies are verified.
     val turboOzet = v.kurucu && ekran == "grup_scalp" && grupSekme in setOf("genel", "ayar", "ihavuz", "nexora_gozlem", "nexora_robot")
-    val grupEtkin = v.bagli && (ekran.startsWith("grup_") || uyeAnaEkran || (ekran in setOf("gruplar", "ai") && !v.kurucu))
+    val robotSekmesi = ekran in setOf("grup_scalp", "grup_hl") && grupSekme == "nexora_robot"
+    val grupEtkin = !robotSekmesi && v.bagli && (ekran.startsWith("grup_") || uyeAnaEkran || (ekran in setOf("gruplar", "ai") && !v.kurucu))
     val tamGrupD = rememberUc(url, key, grupYol, 20_000, grupEtkin && !turboOzet)
     val ozetGrupD = rememberTurboScalp(url, key, grupEtkin && turboOzet)
     val grupD = if (turboOzet) ozetGrupD else tamGrupD
@@ -261,7 +262,10 @@ fun App() {
     val uyelerD = rememberUc(url, key, "/uyeler", 60_000, v.bagli && v.kurucu && ekran == "uyeler")
     val hlAdayD = rememberUc(url, key, "/hl/aday", 60_000, v.bagli && v.kurucu && ekran == "grup_hl" && grupSekme == "aday")      // 6.0.1
     // 8.0 İndikatör Havuzu: tam ekran ya da Scalping / BTC / Hyperliquid grup sekmesi açıkken (yalnız kurucu)
-    val robotD = rememberUc(url, key, "/nexora-robot", 15_000, v.bagli && v.kurucu && (ekran == "nexora" || (ekran in setOf("grup_scalp", "grup_hl") && grupSekme == "nexora_robot")))
+    val robotOturum = if (key.isBlank()) Oturum.deger else ""
+    val robotD = rememberRobotUc(url, key, robotOturum,
+        (key.isNotBlank() || robotOturum.isNotBlank()) && (ekran == "nexora" || robotSekmesi))
+    val robotKurucu = v.kurucu || robotD.veri != null
     val gozlemD = rememberUc(url, key, "/nexora-gozlem", 60_000,
         v.bagli && v.kurucu && (ekran in setOf("ihavuz", "nexora") || (ekran in setOf("grup_scalp", "grup_hl") && grupSekme == "nexora_gozlem")))
     val genesisD = rememberUc(url, key, "/genesis", 60_000,
@@ -371,10 +375,11 @@ fun App() {
                     "gruplar" -> gruplarMerkezi(v, if (grupYol.endsWith("solana")) grupD.veri else null) { git(it) }
                     "grup_solana", "grup_hl", "grup_btc", "grup_scalp" -> {
                         val g = Grup.bul(ekran.removePrefix("grup_")) ?: Grup.SOL
-                        val sekme = if (grupSekmeleri(g, v.kurucu).any { it.first == grupSekme }) grupSekme else "genel"
-                        grupDetayAurora(g, grupD, v.kurucu, sekme, { grupSekme = it }, { ekran = "gruplar" }, { bekleyen = it },
+                        val grupKurucu = v.kurucu || (robotSekmesi && robotKurucu)
+                        val sekme = if (grupSekmeleri(g, grupKurucu).any { it.first == grupSekme }) grupSekme else "genel"
+                        grupDetayAurora(g, grupD, grupKurucu, sekme, { grupSekme = it }, { ekran = "gruplar" }, { bekleyen = it },
                             if (g == Grup.HL && v.kurucu) ({ item(key = "gd_hl_aday") { HlAdayKarti(hlAdayD) { hlKomut = it } } }) else null,
-                            havuz = if (v.kurucu) havuzD else null, kripton = if (v.kurucu && kriptonArsivVar) kriptonD else null, havuzAc = { ekran = "ihavuz" }, gozlem = if (v.kurucu) gozlemD else null, robot = if (v.kurucu) ({ item(key = "nx_robot_group") { NexoraRobotPanel(robotD, if (g == Grup.SCALP) "scalp" else "hl", ::robotKomut) } }) else null) {
+                            havuz = if (v.kurucu) havuzD else null, kripton = if (v.kurucu && kriptonArsivVar) kriptonD else null, havuzAc = { ekran = "ihavuz" }, gozlem = if (v.kurucu) gozlemD else null, robot = if (grupKurucu) ({ item(key = "nx_robot_group") { NexoraRobotPanel(robotD, if (g == Grup.SCALP) "scalp" else "hl", ::robotKomut) } }) else null) {
                             when (g) {
                                 Grup.SOL -> item(key = "gd_sol_ek") {
                                     NeonDugme(if (v.kurucu) "Risk ve bot ayarları ›" else "Bot ve hesap ayarları ›", Nx.Lila, Modifier.fillMaxWidth(), Ik.DISLI) {
@@ -405,7 +410,7 @@ fun App() {
                     "islemler" -> uyeIslemler(v, islemFiltre) { islemFiltre = it }
                     "profil" -> uyeProfil(v, url, key) { ekran = it }
                     "btc" -> if (v.kurucu) item(key = "btc") { BtcDetayEkrani(url, key) } else item(key = "btc_yok") { BilgiKutusu("BTC motoru yalnızca kurucuya açık.") }
-                    "nexora" -> if (v.kurucu) {
+                    "nexora" -> if (robotKurucu) {
                         item(key = "nx_center") { NexoraRobotNav(robotD, { ekran = "grup_scalp"; grupSekme = "nexora_robot" }, { ekran = "grup_hl"; grupSekme = "nexora_robot" }, { ekran = "ai" }) }
                         nexoraGozlemPanel(gozlemD, "all")
                     } else item(key = "nx_no") { BilgiKutusu(KURUCU_NOTU) }

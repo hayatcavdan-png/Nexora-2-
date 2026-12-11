@@ -1,6 +1,8 @@
 package com.nexora.app
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -48,6 +50,89 @@ fun rememberUc(url: String, key: String, yol: String, periyotMs: Long = 20_000, 
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { d.hata = kisaHata(e); bekle = (bekle * 2).coerceAtMost(120_000) }
             delay(bekle)
+        }
+    }
+    return d
+}
+
+internal fun robotYanitiDogrula(j: JSONObject): Boolean =
+    j.optString("schema") == "nexora.robot.proxy.v1" &&
+        j.optString("mode") == "VIRTUAL_PROXY_ONLY" && !j.optBoolean("orders_enabled", true) &&
+        j.optJSONObject("robots")?.let { it.optJSONObject("scalp") != null && it.optJSONObject("hl") != null } == true
+
+@Composable
+fun rememberRobotUc(url: String, key: String, oturum: String, etkin: Boolean): UcDurum {
+    val ctx = LocalContext.current
+    val sp = remember(ctx) { ctx.getSharedPreferences("nx_robot_snapshot", android.content.Context.MODE_PRIVATE) }
+    val scope = remember(url, key, oturum) {
+        MessageDigest.getInstance("SHA-256")
+            .digest((url.trim().trimEnd('/') + "\u0000" + key.trim() + "\u0000" + oturum).toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+    val d = remember(scope) { UcDurum() }
+    LaunchedEffect(scope, etkin, d.tetik) {
+        if (!etkin) return@LaunchedEffect
+        if (d.veri == null) {
+            val cache = withContext(Dispatchers.IO) {
+                runCatching { JSONObject(Kasa.coz(sp.getString(scope, "").orEmpty()).orEmpty()) }.getOrNull()
+            }
+            val ts = cache?.optDouble("ts") ?: 0.0
+            val value = cache?.optJSONObject("data")
+            if (value != null && robotYanitiDogrula(value) && ts.isFinite() &&
+                ts > 0 && ts <= System.currentTimeMillis() / 1000.0) {
+                d.veri = value
+                d.ts = ts
+                d.hata = "son doğrulanmış kayıt · bağlantı deneniyor"
+            }
+        }
+        var backoff = 2_000L
+        while (true) {
+            val next = try {
+                val j = withContext(Dispatchers.IO) {
+                    JSONObject(api(url, key, "/nexora-robot", zamanAsimi = 7_000, oturum = oturum))
+                }
+                check(robotYanitiDogrula(j)) { "robot veri sözleşmesi doğrulanamadı" }
+                val ts = System.currentTimeMillis() / 1000.0
+                d.veri = j
+                d.ts = ts
+                d.hata = null
+                d.hazirlaniyor = false
+                backoff = 2_000
+                withContext(Dispatchers.IO) {
+                    Kasa.sifrele(JSONObject().put("ts", ts).put("data", j).toString())?.let {
+                        sp.edit().clear().putString(scope, it).apply()
+                    }
+                }
+                15_000L
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                when ((e as? ApiHttpHatasi)?.status) {
+                    401, 403 -> {
+                        d.veri = null
+                        d.ts = null
+                        d.hata = kisaHata(e)
+                        d.hazirlaniyor = false
+                        sp.edit().remove(scope).apply()
+                        30_000L
+                    }
+                    503 -> {
+                        d.hata = "sunucu veriyi hazırlıyor"
+                        d.hazirlaniyor = true
+                        val wait = backoff
+                        backoff = (backoff * 2).coerceAtMost(15_000L)
+                        wait
+                    }
+                    else -> {
+                        d.hata = kisaHata(e)
+                        d.hazirlaniyor = false
+                        val wait = backoff
+                        backoff = (backoff * 2).coerceAtMost(15_000L)
+                        wait
+                    }
+                }
+            }
+            delay(next)
         }
     }
     return d

@@ -15,22 +15,23 @@ object Oturum { @Volatile var deger: String = "" }
  *  (Android HttpURLConnection gzip'i kendiliğinden ister ve açar; sunucu 1 KB üstü yanıtı sıkıştırır.) */
 object Etag { val m = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>() }
 
+internal class ApiHttpHatasi(val status: Int, message: String) : IllegalStateException(message)
+
 fun api(base: String, key: String, path: String, post: Boolean = false, govde: String = "{}", zamanAsimi: Int = 8000, oturum: String = ""): String {
     val c = URL(base.trim().trimEnd('/') + path).openConnection() as HttpURLConnection
-    c.connectTimeout = 8000; c.readTimeout = zamanAsimi
+    c.connectTimeout = minOf(8000, zamanAsimi); c.readTimeout = zamanAsimi
     if (key.isNotBlank()) c.setRequestProperty("X-API-Key", key.trim())
     val o = oturum.ifEmpty { if (key.isBlank()) Oturum.deger else "" }
     if (o.isNotEmpty()) c.setRequestProperty("X-Oturum", o)
     val etAnahtar = base.trim() + path + "|" + key.hashCode() + "|" + o.hashCode()
     if (!post) Etag.m[etAnahtar]?.let { c.setRequestProperty("If-None-Match", it.first) }
-    if (post) {
-        c.requestMethod = "POST"; c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json")
-        c.outputStream.write(govde.toByteArray())
-    }
-    // 5.37.3: yanıt akışları sonuna kadar okunup KAPATILIR; böylece bağlantı havuza döner ve sonraki istekte yeniden kullanılır
-    // (sunucu artık HTTP/1.1). Ağ hatasında bağlantı atılır.
     try {
+        if (post) {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(govde.toByteArray()) }
+        }
+        // Yanıt akışı kapanınca sağlıklı bağlantı havuza döner.
         val kod = c.responseCode
         if (kod == 304 && !post) {
             val onceki = Etag.m[etAnahtar]
@@ -45,7 +46,7 @@ fun api(base: String, key: String, path: String, post: Boolean = false, govde: S
         }
         if (kod != 200) {
             val neden = try { JSONObject(c.errorStream?.bufferedReader()?.use { it.readText() } ?: "").optString("hata") } catch (e: Exception) { "" }
-            error("HTTP $kod" + if (neden.isNotEmpty()) ": $neden" else "")
+            throw ApiHttpHatasi(kod, "HTTP $kod" + if (neden.isNotEmpty()) ": $neden" else "")
         }
         return c.inputStream.bufferedReader().use { it.readText() }
     } catch (e: java.io.IOException) {

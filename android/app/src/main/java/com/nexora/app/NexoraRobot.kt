@@ -115,13 +115,14 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
         Text(if (scalp) "SCALPING AI ROBOT" else "HYPERLIQUID AI ROBOT", color = Nx.Nane, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("SANAL GÖZLEM SİMÜLASYONU · Gerçek emir yok", color = Nx.Kehribar, fontSize = 13.sp)
         VeriDurumu(d.ts, d.hata) { d.yenile() }
+        if (d.hata != null && r != null) Text("Son doğrulanmış robot görünümü", color = Nx.Kehribar, fontSize = 12.sp)
         Text(robotLabel(r, d.hata != null), color = if (d.hata == null && r?.optBoolean("worker_fresh") == true && running && r?.optString("reason") != "PAUSED_DATA") Nx.Nane else Nx.Kehribar)
         Text("Sanal bakiye: " + robVal(r, "equity") + " USD", color = Nx.Metin, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         val daily = r?.optJSONObject("daily")
         Text("Bugün (UTC) K/Z: " + robVal(daily, "net_usd") + " USD", color = Nx.Metin, fontSize = 15.sp)
         Text("Kazanç " + robVal(daily,"win") + " · Kayıp " + robVal(daily,"loss") + " · Geçersiz " + robVal(daily,"invalid"), color = Nx.Soluk, fontSize = 12.sp)
         val models = r?.optJSONObject("model")
-        if (d.hata == null && r?.optBoolean("worker_fresh") == true && models != null) {
+        if (models != null) {
             for (asset in models.keys().asSequence().sorted()) {
                 val horizons = models.optJSONObject(asset)?.optJSONObject("horizons") ?: continue
                 val labels = (if (scalp) listOf(1, 3, 5) else listOf(15, 30, 60, 120, 180, 240)).mapNotNull { tf ->
@@ -134,7 +135,7 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
         }
         val position = r?.optJSONObject("position")
         if (position != null) {
-            val remaining = position.optLong("remaining_ms", -1)
+            val remaining = if (d.hata == null) position.optLong("remaining_ms", -1) else -1
             Text("Giriş " + robVal(position, "entry_price") + " · Güncel " + robVal(position, "mark_price") +
                 " · K/Z " + robVal(position, "mark_pnl") + " USD", color = Nx.Soluk, fontSize = 12.sp)
             Text("Nominal " + robVal(position, "nominal_usd") + " USD · Teminat " + robVal(position, "margin_usd") +
