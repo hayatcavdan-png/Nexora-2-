@@ -39,4 +39,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.activity:activity-compose:1.9.1")
     implementation("androidx.biometric:biometric:1.1.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")   // Android org.json stub yerine gerçek uygulama (JVM testleri)
 }

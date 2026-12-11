@@ -45,13 +45,20 @@ fun api(base: String, key: String, path: String, post: Boolean = false, govde: S
             return metin
         }
         if (kod != 200) {
-            val neden = try { JSONObject(c.errorStream?.bufferedReader()?.use { it.readText() } ?: "").optString("hata") } catch (e: Exception) { "" }
+            val neden = try { hataNedeni(JSONObject(c.errorStream?.bufferedReader()?.use { it.readText() } ?: "")) } catch (e: Exception) { "" }
             throw ApiHttpHatasi(kod, "HTTP $kod" + if (neden.isNotEmpty()) ": $neden" else "")
         }
         return c.inputStream.bufferedReader().use { it.readText() }
     } catch (e: java.io.IOException) {
         c.disconnect(); throw e
     }
+}
+
+/** V20: sunucu hata gövdesinden makine kodu/açıklama (hata | error{code,message} | error | code | reason). */
+fun hataNedeni(j: JSONObject): String {
+    j.optString("hata").takeIf { it.isNotEmpty() }?.let { return it }
+    j.optJSONObject("error")?.let { e -> return listOf(e.optString("code"), e.optString("message")).filter { it.isNotEmpty() }.joinToString(" · ") }
+    return listOf("error", "code", "reason").map { j.optString(it) }.firstOrNull { it.isNotEmpty() } ?: ""
 }
 
 fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString(k, "")
