@@ -180,6 +180,8 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
         if (points.size >= 2) EtkilesimliGrafik(points, Nx.Nane, Nx.Gok, Modifier.fillMaxWidth().height(140.dp))
         else Text("Grafik için en az iki sonuçlanmış işlem gerekir.", color = Nx.Soluk, fontSize = 12.sp)
     }
+    Spacer(Modifier.height(12.dp))
+    AcilisInboxKart(group)
     val recent = r?.optJSONArray("recent")
     if (recent != null) {
         Spacer(Modifier.height(12.dp))
