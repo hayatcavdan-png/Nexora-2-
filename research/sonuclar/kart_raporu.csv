@@ -1,0 +1,106 @@
+card,name,family,data,coverage_fit,cluster,constant_fit,mean_abs_edge,best_wilson_low,cells_n30,score,status
+ema_5_8_13,EMA 5/8/13 şeridi,trend,kapanış,0.1418,4,False,0.04394,0.51703,13,0.006230692,PASSIVE
+ema_9_21,EMA 9/21,trend,kapanış,0.0528,85,False,0.06603,0.52187,9,0.0034863840000000004,PASSIVE
+ema50,EMA 50,trend,kapanış,0.0021,9,False,0.0,0.33154,1,0.0,PASSIVE
+ema200,EMA 200,trend,kapanış,0.0,55,True,,0.0,0,0.0,NO_DATA
+supertrend,"Supertrend (10, 3)",trend,OHLC,0.2114,69,False,0.05402,0.54519,14,0.011419828,PASSIVE
+ichimoku,"Ichimoku (9, 26, 52)",trend,OHLC,0.0,63,True,,0.0,0,0.0,NO_DATA
+psar,"Parabolic SAR (0,02 / 0,2)",trend,OHLC,0.7993,61,False,0.03569,0.52435,20,0.028527016999999998,ACTIVE_REP
+dmi,DMI +DI / −DI (14),trend_guc,OHLC,0.1092,81,False,0.03594,0.51471,12,0.003924648,PASSIVE
+rsi,RSI (14),momentum,kapanış,0.1092,59,False,0.03854,0.51134,12,0.004208568,PASSIVE
+stochrsi,"Stochastic RSI (14, 14, 3, 3)",momentum,kapanış,0.0151,53,False,0.04912,0.44864,5,0.000741712,PASSIVE
+stoch,"Stochastic (14, 3, 3)",momentum,OHLC,0.0749,62,False,0.06603,0.53833,11,0.004945647,PASSIVE
+macd,"MACD (12, 26, 9)",momentum,kapanış,0.0121,57,False,0.04423,0.45341,3,0.000535183,PASSIVE
+cci,CCI (20),momentum,OHLC,0.0593,2,False,0.04492,0.49572,10,0.002663756,PASSIVE
+williams,Williams %R (14),momentum,OHLC,0.1245,0,False,0.03127,0.48951,13,0.003893115,PASSIVE
+roc,ROC (9),momentum,kapanış,0.2114,7,False,0.02874,0.48833,14,0.006075636000000001,PASSIVE
+momentum,"Momentum (10, ATR ile ölçekli)",momentum,kapanış,0.1245,79,False,0.03366,0.49103,13,0.0041906700000000005,PASSIVE
+bollinger,"Bollinger Bantları (20, 2)",volatilite,kapanış,0.0593,2,False,0.04997,0.49359,10,0.002963221,PASSIVE
+keltner,"Keltner Kanalı (20, 1,5 ATR)",volatilite,OHLC,0.0593,2,False,0.05598,0.51074,10,0.0033196140000000002,PASSIVE
+donchian,Donchian Kanalı (20),volatilite,OHLC,0.0528,84,False,0.05535,0.50981,9,0.0029224800000000003,PASSIVE
+vwap,VWAP (UTC gün oturumu),deger,OHLC + hacim,0.096,70,False,0.03575,0.50182,11,0.0034319999999999997,PASSIVE
+obv,OBV,hacim,kapanış + hacim,0.0528,75,False,0.05627,0.49166,9,0.002971056,PASSIVE
+mfi,MFI (14),hacim,OHLC + hacim,0.1092,76,False,0.03146,0.49716,12,0.0034354320000000004,PASSIVE
+cmf,CMF (20),hacim,OHLC + hacim,0.0593,78,False,0.04482,0.48183,10,0.002657826,PASSIVE
+hacim_profili,"Hacim Profili (120 mum, POC)",deger,OHLC + hacim,0.0,51,True,,0.0,0,0.0,NO_DATA
+rvol,Göreli Hacim (20),hacim,hacim,0.0528,77,False,0.1056,0.50953,2,0.0055756799999999995,PASSIVE
+cvd,Kümülatif Hacim Deltası,akis,alıcı/satıcı taker hacmi,0.6516,71,False,0.02339,0.50323,19,0.015240924,ACTIVE_REP
+ema100,EMA 100,trend,kapanış,0.0,47,True,,0.0,0,0.0,NO_DATA
+rsi7,RSI (7),momentum,kapanış,0.28,37,False,0.04734,0.53408,16,0.013255200000000002,PASSIVE
+sma20,SMA 20,trend,kapanış,0.0593,2,False,0.04979,0.4934,10,0.002952547,PASSIVE
+sma50,SMA 50,trend,kapanış,0.0021,9,False,0.0,0.33154,1,0.0,PASSIVE
+sma100,SMA 100,trend,kapanış,0.0,87,True,,0.0,0,0.0,NO_DATA
+sma200,SMA 200,trend,kapanış,0.0,80,True,,0.0,0,0.0,NO_DATA
+ema20,EMA 20,trend,kapanış,0.0593,2,False,0.05598,0.51074,10,0.0033196140000000002,PASSIVE
+wma20,WMA 20,trend,kapanış,0.0593,2,False,0.04927,0.52677,10,0.002921711,PASSIVE
+dema20,DEMA 20,trend,kapanış,0.007,58,False,0.00843,0.41451,2,5.901e-05,PASSIVE
+tema20,TEMA 20,trend,kapanış,0.0006,49,False,,0.0,0,0.0,PASSIVE
+kama,"KAMA (10, 2, 30)",trend,kapanış,0.0528,74,False,0.05635,0.50342,9,0.00297528,PASSIVE
+alma,"ALMA (9, 0,85, 6)",trend,kapanış,0.2427,30,False,0.03305,0.49234,15,0.008021235000000002,PASSIVE
+t3,"T3 (5, 0,7)",trend,kapanış,0.0327,64,False,0.06631,0.4915,7,0.0021683369999999998,PASSIVE
+zlema20,ZLEMA 20,trend,kapanış,0.0212,54,False,0.02371,0.4435,5,0.0005026519999999999,PASSIVE
+vwma20,VWMA 20,trend,kapanış + hacim,0.0593,88,False,0.04081,0.51335,10,0.002420033,PASSIVE
+mcginley,McGinley Dinamik (14),trend,kapanış,0.1245,0,False,0.04756,0.50837,13,0.00592122,PASSIVE
+lsma25,Doğrusal Regresyon (LSMA 25),trend,kapanış,0.0327,43,False,0.03334,0.46913,7,0.001090218,PASSIVE
+sma20_50,SMA 20 / 50,trend,kapanış,0.0021,9,False,0.0,0.33154,1,0.0,PASSIVE
+sma50_200,SMA 50 / 200 (altın / ölüm kesişimi),trend,kapanış,0.0,73,True,,0.0,0,0.0,NO_DATA
+ema50_200,EMA 50 / 200,trend,kapanış,0.0,67,True,,0.0,0,0.0,NO_DATA
+guppy,Guppy GMMA (3–15 / 30–60),trend,kapanış,0.0005,5,False,,0.0,0,0.0,PASSIVE
+alligator,Williams Alligator (13/8/5),trend,OHLC,0.0528,82,False,0.06576,0.52059,9,0.003472128,PASSIVE
+elder_impulse,Elder Impulse (EMA 13 + MACD),trend,kapanış,0.0109,48,False,0.06956,0.45852,3,0.000758204,PASSIVE
+coral,"Coral Trend (21, 0,4)",trend,kapanış,0.0004,5,False,,0.0,0,0.0,PASSIVE
+ichimoku_tk,Ichimoku Tenkan / Kijun,trend,OHLC,0.0293,89,False,0.07228,0.56512,6,0.002117804,PASSIVE
+ehlers_ss,Ehlers Süper Yumuşatıcı (10),trend,OHLC,0.0167,56,False,0.04777,0.46836,5,0.000797759,PASSIVE
+ehlers_it,Ehlers Anlık Trend Çizgisi,trend,OHLC,0.0167,60,False,0.05525,0.52081,5,0.000922675,PASSIVE
+aroon,Aroon (25),trend_guc,OHLC,0.0293,72,False,0.05164,0.52654,7,0.001513052,PASSIVE
+vortex,Vortex (14),trend_guc,OHLC,0.1092,3,False,0.04436,0.49558,12,0.004844112,PASSIVE
+rwi,Random Walk Index (14),trend_guc,OHLC,0.1092,3,False,0.04465,0.49835,12,0.0048757800000000006,PASSIVE
+lr_egim,Doğrusal Regresyon Eğimi (20),momentum,kapanış,0.0593,83,False,0.0575,0.5573,10,0.00340975,PASSIVE
+trix,TRIX (15),momentum,kapanış,0.004,35,False,0.0283,0.3966,1,0.0001132,PASSIVE
+kst,KST (10/15/20/30),momentum,kapanış,0.0013,86,False,,0.0,0,0.0,PASSIVE
+stc,"Schaff Trend Cycle (10, 23, 50)",momentum,kapanış,0.0,29,True,,0.0,0,0.0,NO_DATA
+ppo,"PPO / MACD çizgisi (12, 26)",momentum,kapanış,0.0293,1,False,0.05453,0.54229,7,0.001597729,PASSIVE
+dpo,DPO (20),momentum,kapanış,0.0167,34,False,0.07966,0.47284,5,0.0013303219999999999,PASSIVE
+coppock,"Coppock Eğrisi (10, 14, 11)",momentum,kapanış,0.0327,38,False,0.02975,0.47873,7,0.000972825,PASSIVE
+rsi2,RSI (2),momentum,kapanış,0.6516,41,False,0.03473,0.50689,19,0.022630067999999996,ACTIVE_REP
+stoch_hizli,"Hızlı Stokastik (5, 3)",momentum,OHLC,0.3256,46,False,0.02783,0.49838,17,0.009061448,PASSIVE
+uo,"Ultimate Oscillator (7, 14, 28)",momentum,OHLC,0.0212,44,False,0.05481,0.46181,5,0.001161972,PASSIVE
+ao,"Awesome Oscillator (5, 34)",momentum,OHLC,0.0121,45,False,0.06822,0.49062,3,0.000825462,PASSIVE
+ac,Accelerator Oscillator,momentum,OHLC,0.0078,18,False,0.05041,0.44248,2,0.000393198,PASSIVE
+cmo,Chande Momentum Oscillator (9),momentum,kapanış,0.2114,7,False,0.02874,0.48833,14,0.006075636000000001,PASSIVE
+rvgi,Relative Vigor Index (10),momentum,OHLC,0.096,52,False,0.04353,0.51311,11,0.00417888,PASSIVE
+fisher,Fisher Transform (9),momentum,OHLC,0.0665,36,False,0.04605,0.50965,11,0.0030623250000000003,PASSIVE
+smi,"Stochastic Momentum Index (10, 3, 3)",momentum,OHLC,0.096,21,False,0.03774,0.51637,11,0.0036230400000000005,PASSIVE
+bop,Balance of Power (14),momentum,OHLC,0.1245,50,False,0.02418,0.49715,13,0.00301041,PASSIVE
+laguerre,"Laguerre RSI (γ 0,5)",momentum,kapanış,0.0528,68,False,0.04077,0.48693,9,0.002152656,PASSIVE
+cog,Center of Gravity (10),momentum,OHLC,0.1853,17,False,0.01839,0.48104,14,0.003407667,PASSIVE
+tsi_blau,"True Strength Index (25, 13)",momentum,kapanış,0.0021,66,False,0.03333,0.36142,1,6.999299999999999e-05,PASSIVE
+rmi,"Relative Momentum Index (20, 5)",momentum,kapanış,0.0327,1,False,0.05354,0.5312,7,0.0017507579999999998,PASSIVE
+psy,Psikolojik Çizgi (12),momentum,kapanış,0.1418,8,False,0.0451,0.5113,12,0.00639518,PASSIVE
+qstick,Qstick (8),momentum,OHLC,0.28,23,False,0.04379,0.53408,16,0.012261200000000002,PASSIVE
+elder_ray,Elder Ray (13),momentum,OHLC,0.1418,4,False,0.04415,0.51119,14,0.006260470000000001,PASSIVE
+rvi_dorsey,"Göreli Oynaklık Endeksi (10, 14)",momentum,kapanış,0.0414,28,False,0.04097,0.50248,9,0.001696158,PASSIVE
+bb_disi,"Bollinger bant dışı kapanış (20, 2)",volatilite,kapanış,0.0593,65,False,0.05084,0.44082,2,0.003014812,PASSIVE
+donchian55,Donchian 55 kırılımı (Turtle),volatilite,OHLC,0.0009,5,False,,0.0,0,0.0,PASSIVE
+donchian10,Donchian 10 kırılımı,volatilite,OHLC,0.1853,32,False,0.02609,0.49547,12,0.004834476999999999,PASSIVE
+vstop,"Volatilite Durağı (20, 2)",volatilite,OHLC,0.0293,25,False,0.02119,0.47342,7,0.000620867,PASSIVE
+adl,Birikim / Dağıtım (A/D) çizgisi,hacim,OHLC + hacim,0.0593,14,False,0.04162,0.50544,10,0.0024680659999999997,PASSIVE
+chaikin_osc,"Chaikin Osilatörü (3, 10)",hacim,OHLC + hacim,0.2114,33,False,0.03142,0.50205,14,0.006642187999999999,PASSIVE
+kvo,"Klinger Hacim Osilatörü (34, 55, 13)",hacim,OHLC + hacim,0.0001,24,False,,0.0,0,0.0,PASSIVE
+efi,Elder Kuvvet Endeksi (13),hacim,kapanış + hacim,0.1245,26,False,0.03093,0.48895,13,0.003850785,PASSIVE
+eom,Ease of Movement (14),hacim,OHLC + hacim,0.1092,42,False,0.01775,0.49548,12,0.0019383,PASSIVE
+pvt,Fiyat-Hacim Trendi (PVT),hacim,kapanış + hacim,0.0528,40,False,0.04822,0.52187,9,0.002546016,PASSIVE
+nvi,Negatif Hacim Endeksi (255),hacim,kapanış + hacim,0.0,11,True,,0.0,0,0.0,NO_DATA
+pvi,Pozitif Hacim Endeksi (255),hacim,kapanış + hacim,0.0,20,True,,0.0,0,0.0,NO_DATA
+vwap_hafta,Haftalık VWAP (Pazartesi UTC),deger,OHLC + hacim,0.0001,12,False,,0.0,0,0.0,PASSIVE
+pivot,Klasik Pivot (önceki UTC günü),deger,OHLC,0.0,31,True,,0.0,0,0.0,NO_DATA
+onceki_gun,Önceki gün tepe / dip,deger,OHLC,0.0,27,True,,0.0,0,0.0,NO_DATA
+gun_acilis,Günlük açılış (UTC),deger,OHLC,0.0029,22,False,,0.0,0,0.0,PASSIVE
+hafta_acilis,Haftalık açılış (UTC),deger,OHLC,0.0001,12,False,,0.0,0,0.0,PASSIVE
+mum_yonu,Son mum yönü,fiyat,OHLC,1.0,39,False,0.02543,0.50356,21,0.02543,ACTIVE_REP
+clv,Kapanış konumu (CLV),fiyat,OHLC,1.0,13,False,0.03264,0.51249,22,0.03264,ACTIVE_REP
+seri,Ardışık kapanış serisi (3),fiyat,kapanış,0.7993,15,False,0.04256,0.52848,12,0.034018208,ACTIVE_REP
+yutan,Yutan mum formasyonu,fiyat,OHLC,0.7993,6,False,0.02987,0.49881,13,0.023875091,PASSIVE
+cekic,Çekiç / Kayan yıldız,fiyat,OHLC,1.0,16,False,0.02217,0.48963,13,0.02217,PASSIVE
+fraktal,Williams fraktal kırılımı (5 mum),fiyat,OHLC,0.1354,19,False,0.03734,0.49895,11,0.005055835999999999,PASSIVE
+yapi,Piyasa yapısı (fraktal tepe / dip),fiyat,OHLC,0.0355,10,False,0.0384,0.47466,6,0.0013631999999999997,PASSIVE

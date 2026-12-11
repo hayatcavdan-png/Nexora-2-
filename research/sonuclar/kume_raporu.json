@@ -1,0 +1,832 @@
+{
+ "0": {
+  "members": [
+   "williams",
+   "mcginley"
+  ],
+  "families": [
+   "momentum",
+   "trend"
+  ],
+  "representative": "mcginley"
+ },
+ "1": {
+  "members": [
+   "ppo",
+   "rmi"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "rmi"
+ },
+ "2": {
+  "members": [
+   "cci",
+   "bollinger",
+   "keltner",
+   "sma20",
+   "ema20",
+   "wma20"
+  ],
+  "families": [
+   "momentum",
+   "trend",
+   "volatilite"
+  ],
+  "representative": "ema20"
+ },
+ "3": {
+  "members": [
+   "vortex",
+   "rwi"
+  ],
+  "families": [
+   "trend_guc"
+  ],
+  "representative": "rwi"
+ },
+ "4": {
+  "members": [
+   "ema_5_8_13",
+   "elder_ray"
+  ],
+  "families": [
+   "momentum",
+   "trend"
+  ],
+  "representative": "elder_ray"
+ },
+ "5": {
+  "members": [
+   "guppy",
+   "coral",
+   "donchian55"
+  ],
+  "families": [
+   "trend",
+   "volatilite"
+  ],
+  "representative": "guppy"
+ },
+ "6": {
+  "members": [
+   "yutan"
+  ],
+  "families": [
+   "fiyat"
+  ],
+  "representative": "yutan"
+ },
+ "7": {
+  "members": [
+   "roc",
+   "cmo"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "roc"
+ },
+ "8": {
+  "members": [
+   "psy"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "psy"
+ },
+ "9": {
+  "members": [
+   "ema50",
+   "sma50",
+   "sma20_50"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "ema50"
+ },
+ "10": {
+  "members": [
+   "yapi"
+  ],
+  "families": [
+   "fiyat"
+  ],
+  "representative": "yapi"
+ },
+ "11": {
+  "members": [
+   "nvi"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "nvi"
+ },
+ "12": {
+  "members": [
+   "vwap_hafta",
+   "hafta_acilis"
+  ],
+  "families": [
+   "deger"
+  ],
+  "representative": "vwap_hafta"
+ },
+ "13": {
+  "members": [
+   "clv"
+  ],
+  "families": [
+   "fiyat"
+  ],
+  "representative": "clv"
+ },
+ "14": {
+  "members": [
+   "adl"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "adl"
+ },
+ "15": {
+  "members": [
+   "seri"
+  ],
+  "families": [
+   "fiyat"
+  ],
+  "representative": "seri"
+ },
+ "16": {
+  "members": [
+   "cekic"
+  ],
+  "families": [
+   "fiyat"
+  ],
+  "representative": "cekic"
+ },
+ "17": {
+  "members": [
+   "cog"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "cog"
+ },
+ "18": {
+  "members": [
+   "ac"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "ac"
+ },
+ "19": {
+  "members": [
+   "fraktal"
+  ],
+  "families": [
+   "fiyat"
+  ],
+  "representative": "fraktal"
+ },
+ "20": {
+  "members": [
+   "pvi"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "pvi"
+ },
+ "21": {
+  "members": [
+   "smi"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "smi"
+ },
+ "22": {
+  "members": [
+   "gun_acilis"
+  ],
+  "families": [
+   "deger"
+  ],
+  "representative": "gun_acilis"
+ },
+ "23": {
+  "members": [
+   "qstick"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "qstick"
+ },
+ "24": {
+  "members": [
+   "kvo"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "kvo"
+ },
+ "25": {
+  "members": [
+   "vstop"
+  ],
+  "families": [
+   "volatilite"
+  ],
+  "representative": "vstop"
+ },
+ "26": {
+  "members": [
+   "efi"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "efi"
+ },
+ "27": {
+  "members": [
+   "onceki_gun"
+  ],
+  "families": [
+   "deger"
+  ],
+  "representative": "onceki_gun"
+ },
+ "28": {
+  "members": [
+   "rvi_dorsey"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "rvi_dorsey"
+ },
+ "29": {
+  "members": [
+   "stc"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "stc"
+ },
+ "30": {
+  "members": [
+   "alma"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "alma"
+ },
+ "31": {
+  "members": [
+   "pivot"
+  ],
+  "families": [
+   "deger"
+  ],
+  "representative": "pivot"
+ },
+ "32": {
+  "members": [
+   "donchian10"
+  ],
+  "families": [
+   "volatilite"
+  ],
+  "representative": "donchian10"
+ },
+ "33": {
+  "members": [
+   "chaikin_osc"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "chaikin_osc"
+ },
+ "34": {
+  "members": [
+   "dpo"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "dpo"
+ },
+ "35": {
+  "members": [
+   "trix"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "trix"
+ },
+ "36": {
+  "members": [
+   "fisher"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "fisher"
+ },
+ "37": {
+  "members": [
+   "rsi7"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "rsi7"
+ },
+ "38": {
+  "members": [
+   "coppock"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "coppock"
+ },
+ "39": {
+  "members": [
+   "mum_yonu"
+  ],
+  "families": [
+   "fiyat"
+  ],
+  "representative": "mum_yonu"
+ },
+ "40": {
+  "members": [
+   "pvt"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "pvt"
+ },
+ "41": {
+  "members": [
+   "rsi2"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "rsi2"
+ },
+ "42": {
+  "members": [
+   "eom"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "eom"
+ },
+ "43": {
+  "members": [
+   "lsma25"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "lsma25"
+ },
+ "44": {
+  "members": [
+   "uo"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "uo"
+ },
+ "45": {
+  "members": [
+   "ao"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "ao"
+ },
+ "46": {
+  "members": [
+   "stoch_hizli"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "stoch_hizli"
+ },
+ "47": {
+  "members": [
+   "ema100"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "ema100"
+ },
+ "48": {
+  "members": [
+   "elder_impulse"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "elder_impulse"
+ },
+ "49": {
+  "members": [
+   "tema20"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "tema20"
+ },
+ "50": {
+  "members": [
+   "bop"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "bop"
+ },
+ "51": {
+  "members": [
+   "hacim_profili"
+  ],
+  "families": [
+   "deger"
+  ],
+  "representative": "hacim_profili"
+ },
+ "52": {
+  "members": [
+   "rvgi"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "rvgi"
+ },
+ "53": {
+  "members": [
+   "stochrsi"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "stochrsi"
+ },
+ "54": {
+  "members": [
+   "zlema20"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "zlema20"
+ },
+ "55": {
+  "members": [
+   "ema200"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "ema200"
+ },
+ "56": {
+  "members": [
+   "ehlers_ss"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "ehlers_ss"
+ },
+ "57": {
+  "members": [
+   "macd"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "macd"
+ },
+ "58": {
+  "members": [
+   "dema20"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "dema20"
+ },
+ "59": {
+  "members": [
+   "rsi"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "rsi"
+ },
+ "60": {
+  "members": [
+   "ehlers_it"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "ehlers_it"
+ },
+ "61": {
+  "members": [
+   "psar"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "psar"
+ },
+ "62": {
+  "members": [
+   "stoch"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "stoch"
+ },
+ "63": {
+  "members": [
+   "ichimoku"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "ichimoku"
+ },
+ "64": {
+  "members": [
+   "t3"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "t3"
+ },
+ "65": {
+  "members": [
+   "bb_disi"
+  ],
+  "families": [
+   "volatilite"
+  ],
+  "representative": "bb_disi"
+ },
+ "66": {
+  "members": [
+   "tsi_blau"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "tsi_blau"
+ },
+ "67": {
+  "members": [
+   "ema50_200"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "ema50_200"
+ },
+ "68": {
+  "members": [
+   "laguerre"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "laguerre"
+ },
+ "69": {
+  "members": [
+   "supertrend"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "supertrend"
+ },
+ "70": {
+  "members": [
+   "vwap"
+  ],
+  "families": [
+   "deger"
+  ],
+  "representative": "vwap"
+ },
+ "71": {
+  "members": [
+   "cvd"
+  ],
+  "families": [
+   "akis"
+  ],
+  "representative": "cvd"
+ },
+ "72": {
+  "members": [
+   "aroon"
+  ],
+  "families": [
+   "trend_guc"
+  ],
+  "representative": "aroon"
+ },
+ "73": {
+  "members": [
+   "sma50_200"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "sma50_200"
+ },
+ "74": {
+  "members": [
+   "kama"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "kama"
+ },
+ "75": {
+  "members": [
+   "obv"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "obv"
+ },
+ "76": {
+  "members": [
+   "mfi"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "mfi"
+ },
+ "77": {
+  "members": [
+   "rvol"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "rvol"
+ },
+ "78": {
+  "members": [
+   "cmf"
+  ],
+  "families": [
+   "hacim"
+  ],
+  "representative": "cmf"
+ },
+ "79": {
+  "members": [
+   "momentum"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "momentum"
+ },
+ "80": {
+  "members": [
+   "sma200"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "sma200"
+ },
+ "81": {
+  "members": [
+   "dmi"
+  ],
+  "families": [
+   "trend_guc"
+  ],
+  "representative": "dmi"
+ },
+ "82": {
+  "members": [
+   "alligator"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "alligator"
+ },
+ "83": {
+  "members": [
+   "lr_egim"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "lr_egim"
+ },
+ "84": {
+  "members": [
+   "donchian"
+  ],
+  "families": [
+   "volatilite"
+  ],
+  "representative": "donchian"
+ },
+ "85": {
+  "members": [
+   "ema_9_21"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "ema_9_21"
+ },
+ "86": {
+  "members": [
+   "kst"
+  ],
+  "families": [
+   "momentum"
+  ],
+  "representative": "kst"
+ },
+ "87": {
+  "members": [
+   "sma100"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "sma100"
+ },
+ "88": {
+  "members": [
+   "vwma20"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "vwma20"
+ },
+ "89": {
+  "members": [
+   "ichimoku_tk"
+  ],
+  "families": [
+   "trend"
+  ],
+  "representative": "ichimoku_tk"
+ }
+}

@@ -1,0 +1,949 @@
+{
+ "cards": [
+  {
+   "card": "ema_5_8_13",
+   "name": "EMA 5/8/13 şeridi",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "ema_9_21",
+   "name": "EMA 9/21",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "ema50",
+   "name": "EMA 50",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "ema200",
+   "name": "EMA 200",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "supertrend",
+   "name": "Supertrend (10, 3)",
+   "family": "trend",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "ichimoku",
+   "name": "Ichimoku (9, 26, 52)",
+   "family": "trend",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "psar",
+   "name": "Parabolic SAR (0,02 / 0,2)",
+   "family": "trend",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "dmi",
+   "name": "DMI +DI / −DI (14)",
+   "family": "trend_guc",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "rsi",
+   "name": "RSI (14)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "stochrsi",
+   "name": "Stochastic RSI (14, 14, 3, 3)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "stoch",
+   "name": "Stochastic (14, 3, 3)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "macd",
+   "name": "MACD (12, 26, 9)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "cci",
+   "name": "CCI (20)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "williams",
+   "name": "Williams %R (14)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "roc",
+   "name": "ROC (9)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "momentum",
+   "name": "Momentum (10, ATR ile ölçekli)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "bollinger",
+   "name": "Bollinger Bantları (20, 2)",
+   "family": "volatilite",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "keltner",
+   "name": "Keltner Kanalı (20, 1,5 ATR)",
+   "family": "volatilite",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "donchian",
+   "name": "Donchian Kanalı (20)",
+   "family": "volatilite",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "vwap",
+   "name": "VWAP (UTC gün oturumu)",
+   "family": "deger",
+   "data": "OHLC + hacim",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "obv",
+   "name": "OBV",
+   "family": "hacim",
+   "data": "kapanış + hacim",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "mfi",
+   "name": "MFI (14)",
+   "family": "hacim",
+   "data": "OHLC + hacim",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "cmf",
+   "name": "CMF (20)",
+   "family": "hacim",
+   "data": "OHLC + hacim",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "hacim_profili",
+   "name": "Hacim Profili (120 mum, POC)",
+   "family": "deger",
+   "data": "OHLC + hacim",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "rvol",
+   "name": "Göreli Hacim (20)",
+   "family": "hacim",
+   "data": "hacim",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "cvd",
+   "name": "Kümülatif Hacim Deltası",
+   "family": "akis",
+   "data": "alıcı/satıcı taker hacmi",
+   "live_only": false,
+   "source": "NEXORA (7.3)",
+   "role": "yon"
+  },
+  {
+   "card": "ema100",
+   "name": "EMA 100",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Kripton Gezegeni (7.4)",
+   "role": "yon"
+  },
+  {
+   "card": "rsi7",
+   "name": "RSI (7)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Kripton Gezegeni (7.4)",
+   "role": "yon"
+  },
+  {
+   "card": "sma20",
+   "name": "SMA 20",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Basit hareketli ortalama",
+   "role": "yon"
+  },
+  {
+   "card": "sma50",
+   "name": "SMA 50",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Basit hareketli ortalama",
+   "role": "yon"
+  },
+  {
+   "card": "sma100",
+   "name": "SMA 100",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Basit hareketli ortalama",
+   "role": "yon"
+  },
+  {
+   "card": "sma200",
+   "name": "SMA 200",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Basit hareketli ortalama",
+   "role": "yon"
+  },
+  {
+   "card": "ema20",
+   "name": "EMA 20",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Üssel hareketli ortalama",
+   "role": "yon"
+  },
+  {
+   "card": "wma20",
+   "name": "WMA 20",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Ağırlıklı hareketli ortalama",
+   "role": "yon"
+  },
+  {
+   "card": "dema20",
+   "name": "DEMA 20",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Patrick Mulloy (1994)",
+   "role": "yon"
+  },
+  {
+   "card": "tema20",
+   "name": "TEMA 20",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Patrick Mulloy (1994)",
+   "role": "yon"
+  },
+  {
+   "card": "kama",
+   "name": "KAMA (10, 2, 30)",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Perry Kaufman",
+   "role": "yon"
+  },
+  {
+   "card": "alma",
+   "name": "ALMA (9, 0,85, 6)",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Arnaud Legoux, Dimitris Kouzis-Loukas",
+   "role": "yon"
+  },
+  {
+   "card": "t3",
+   "name": "T3 (5, 0,7)",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Tim Tillson (1998)",
+   "role": "yon"
+  },
+  {
+   "card": "zlema20",
+   "name": "ZLEMA 20",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · John Ehlers, Ric Way",
+   "role": "yon"
+  },
+  {
+   "card": "vwma20",
+   "name": "VWMA 20",
+   "family": "trend",
+   "data": "kapanış + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Hacim ağırlıklı ortalama",
+   "role": "yon"
+  },
+  {
+   "card": "mcginley",
+   "name": "McGinley Dinamik (14)",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · John McGinley",
+   "role": "yon"
+  },
+  {
+   "card": "lsma25",
+   "name": "Doğrusal Regresyon (LSMA 25)",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · En küçük kareler ortalaması",
+   "role": "yon"
+  },
+  {
+   "card": "sma20_50",
+   "name": "SMA 20 / 50",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Hareketli ortalama kesişimi",
+   "role": "yon"
+  },
+  {
+   "card": "sma50_200",
+   "name": "SMA 50 / 200 (altın / ölüm kesişimi)",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Hareketli ortalama kesişimi",
+   "role": "yon"
+  },
+  {
+   "card": "ema50_200",
+   "name": "EMA 50 / 200",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Hareketli ortalama kesişimi",
+   "role": "yon"
+  },
+  {
+   "card": "guppy",
+   "name": "Guppy GMMA (3–15 / 30–60)",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Daryl Guppy",
+   "role": "yon"
+  },
+  {
+   "card": "alligator",
+   "name": "Williams Alligator (13/8/5)",
+   "family": "trend",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Bill Williams",
+   "role": "yon"
+  },
+  {
+   "card": "elder_impulse",
+   "name": "Elder Impulse (EMA 13 + MACD)",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Alexander Elder",
+   "role": "yon"
+  },
+  {
+   "card": "coral",
+   "name": "Coral Trend (21, 0,4)",
+   "family": "trend",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · LazyBear (TradingView, açık kaynak)",
+   "role": "yon"
+  },
+  {
+   "card": "ichimoku_tk",
+   "name": "Ichimoku Tenkan / Kijun",
+   "family": "trend",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Goichi Hosoda",
+   "role": "yon"
+  },
+  {
+   "card": "ehlers_ss",
+   "name": "Ehlers Süper Yumuşatıcı (10)",
+   "family": "trend",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · John Ehlers",
+   "role": "yon"
+  },
+  {
+   "card": "ehlers_it",
+   "name": "Ehlers Anlık Trend Çizgisi",
+   "family": "trend",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · John Ehlers (2001)",
+   "role": "yon"
+  },
+  {
+   "card": "aroon",
+   "name": "Aroon (25)",
+   "family": "trend_guc",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Tushar Chande (1995)",
+   "role": "yon"
+  },
+  {
+   "card": "vortex",
+   "name": "Vortex (14)",
+   "family": "trend_guc",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Etienne Botes, Douglas Siepman (2010)",
+   "role": "yon"
+  },
+  {
+   "card": "rwi",
+   "name": "Random Walk Index (14)",
+   "family": "trend_guc",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Michael Poulos",
+   "role": "yon"
+  },
+  {
+   "card": "lr_egim",
+   "name": "Doğrusal Regresyon Eğimi (20)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · En küçük kareler",
+   "role": "yon"
+  },
+  {
+   "card": "trix",
+   "name": "TRIX (15)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Jack Hutson",
+   "role": "yon"
+  },
+  {
+   "card": "kst",
+   "name": "KST (10/15/20/30)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Martin Pring",
+   "role": "yon"
+  },
+  {
+   "card": "stc",
+   "name": "Schaff Trend Cycle (10, 23, 50)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Doug Schaff",
+   "role": "yon"
+  },
+  {
+   "card": "ppo",
+   "name": "PPO / MACD çizgisi (12, 26)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Gerald Appel",
+   "role": "yon"
+  },
+  {
+   "card": "dpo",
+   "name": "DPO (20)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Trendden arındırılmış fiyat osilatörü",
+   "role": "yon"
+  },
+  {
+   "card": "coppock",
+   "name": "Coppock Eğrisi (10, 14, 11)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Edwin Coppock (1962)",
+   "role": "yon"
+  },
+  {
+   "card": "rsi2",
+   "name": "RSI (2)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Larry Connors",
+   "role": "yon"
+  },
+  {
+   "card": "stoch_hizli",
+   "name": "Hızlı Stokastik (5, 3)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · George Lane",
+   "role": "yon"
+  },
+  {
+   "card": "uo",
+   "name": "Ultimate Oscillator (7, 14, 28)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Larry Williams (1976)",
+   "role": "yon"
+  },
+  {
+   "card": "ao",
+   "name": "Awesome Oscillator (5, 34)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Bill Williams",
+   "role": "yon"
+  },
+  {
+   "card": "ac",
+   "name": "Accelerator Oscillator",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Bill Williams",
+   "role": "yon"
+  },
+  {
+   "card": "cmo",
+   "name": "Chande Momentum Oscillator (9)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Tushar Chande",
+   "role": "yon"
+  },
+  {
+   "card": "rvgi",
+   "name": "Relative Vigor Index (10)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · John Ehlers",
+   "role": "yon"
+  },
+  {
+   "card": "fisher",
+   "name": "Fisher Transform (9)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · John Ehlers (2002)",
+   "role": "yon"
+  },
+  {
+   "card": "smi",
+   "name": "Stochastic Momentum Index (10, 3, 3)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · William Blau",
+   "role": "yon"
+  },
+  {
+   "card": "bop",
+   "name": "Balance of Power (14)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Igor Livshin",
+   "role": "yon"
+  },
+  {
+   "card": "laguerre",
+   "name": "Laguerre RSI (γ 0,5)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · John Ehlers",
+   "role": "yon"
+  },
+  {
+   "card": "cog",
+   "name": "Center of Gravity (10)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · John Ehlers",
+   "role": "yon"
+  },
+  {
+   "card": "tsi_blau",
+   "name": "True Strength Index (25, 13)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · William Blau",
+   "role": "yon"
+  },
+  {
+   "card": "rmi",
+   "name": "Relative Momentum Index (20, 5)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Roger Altman (1993)",
+   "role": "yon"
+  },
+  {
+   "card": "psy",
+   "name": "Psikolojik Çizgi (12)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Yükselen mum oranı",
+   "role": "yon"
+  },
+  {
+   "card": "qstick",
+   "name": "Qstick (8)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Tushar Chande",
+   "role": "yon"
+  },
+  {
+   "card": "elder_ray",
+   "name": "Elder Ray (13)",
+   "family": "momentum",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Alexander Elder",
+   "role": "yon"
+  },
+  {
+   "card": "rvi_dorsey",
+   "name": "Göreli Oynaklık Endeksi (10, 14)",
+   "family": "momentum",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Donald Dorsey (1993)",
+   "role": "yon"
+  },
+  {
+   "card": "bb_disi",
+   "name": "Bollinger bant dışı kapanış (20, 2)",
+   "family": "volatilite",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · John Bollinger",
+   "role": "yon"
+  },
+  {
+   "card": "donchian55",
+   "name": "Donchian 55 kırılımı (Turtle)",
+   "family": "volatilite",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Richard Dennis (Turtle kuralı)",
+   "role": "yon"
+  },
+  {
+   "card": "donchian10",
+   "name": "Donchian 10 kırılımı",
+   "family": "volatilite",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Richard Donchian",
+   "role": "yon"
+  },
+  {
+   "card": "vstop",
+   "name": "Volatilite Durağı (20, 2)",
+   "family": "volatilite",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · J. Welles Wilder",
+   "role": "yon"
+  },
+  {
+   "card": "adl",
+   "name": "Birikim / Dağıtım (A/D) çizgisi",
+   "family": "hacim",
+   "data": "OHLC + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Marc Chaikin",
+   "role": "yon"
+  },
+  {
+   "card": "chaikin_osc",
+   "name": "Chaikin Osilatörü (3, 10)",
+   "family": "hacim",
+   "data": "OHLC + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Marc Chaikin",
+   "role": "yon"
+  },
+  {
+   "card": "kvo",
+   "name": "Klinger Hacim Osilatörü (34, 55, 13)",
+   "family": "hacim",
+   "data": "OHLC + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Stephen Klinger (TradingView tanımı)",
+   "role": "yon"
+  },
+  {
+   "card": "efi",
+   "name": "Elder Kuvvet Endeksi (13)",
+   "family": "hacim",
+   "data": "kapanış + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Alexander Elder",
+   "role": "yon"
+  },
+  {
+   "card": "eom",
+   "name": "Ease of Movement (14)",
+   "family": "hacim",
+   "data": "OHLC + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Richard Arms",
+   "role": "yon"
+  },
+  {
+   "card": "pvt",
+   "name": "Fiyat-Hacim Trendi (PVT)",
+   "family": "hacim",
+   "data": "kapanış + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Fiyat-hacim trendi",
+   "role": "yon"
+  },
+  {
+   "card": "nvi",
+   "name": "Negatif Hacim Endeksi (255)",
+   "family": "hacim",
+   "data": "kapanış + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Paul Dysart, Norman Fosback",
+   "role": "yon"
+  },
+  {
+   "card": "pvi",
+   "name": "Pozitif Hacim Endeksi (255)",
+   "family": "hacim",
+   "data": "kapanış + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Paul Dysart, Norman Fosback",
+   "role": "yon"
+  },
+  {
+   "card": "vwap_hafta",
+   "name": "Haftalık VWAP (Pazartesi UTC)",
+   "family": "deger",
+   "data": "OHLC + hacim",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Sabitlenmiş VWAP",
+   "role": "yon"
+  },
+  {
+   "card": "pivot",
+   "name": "Klasik Pivot (önceki UTC günü)",
+   "family": "deger",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Klasik pivot noktası",
+   "role": "yon"
+  },
+  {
+   "card": "onceki_gun",
+   "name": "Önceki gün tepe / dip",
+   "family": "deger",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Önceki gün seviyeleri",
+   "role": "yon"
+  },
+  {
+   "card": "gun_acilis",
+   "name": "Günlük açılış (UTC)",
+   "family": "deger",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Gün açılış fiyatı",
+   "role": "yon"
+  },
+  {
+   "card": "hafta_acilis",
+   "name": "Haftalık açılış (UTC)",
+   "family": "deger",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Hafta açılış fiyatı",
+   "role": "yon"
+  },
+  {
+   "card": "mum_yonu",
+   "name": "Son mum yönü",
+   "family": "fiyat",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Fiyat hareketi",
+   "role": "yon"
+  },
+  {
+   "card": "clv",
+   "name": "Kapanış konumu (CLV)",
+   "family": "fiyat",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Mum içi kapanış konumu",
+   "role": "yon"
+  },
+  {
+   "card": "seri",
+   "name": "Ardışık kapanış serisi (3)",
+   "family": "fiyat",
+   "data": "kapanış",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Fiyat hareketi",
+   "role": "yon"
+  },
+  {
+   "card": "yutan",
+   "name": "Yutan mum formasyonu",
+   "family": "fiyat",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Japon mum formasyonu",
+   "role": "yon"
+  },
+  {
+   "card": "cekic",
+   "name": "Çekiç / Kayan yıldız",
+   "family": "fiyat",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Japon mum formasyonu",
+   "role": "yon"
+  },
+  {
+   "card": "fraktal",
+   "name": "Williams fraktal kırılımı (5 mum)",
+   "family": "fiyat",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Bill Williams",
+   "role": "yon"
+  },
+  {
+   "card": "yapi",
+   "name": "Piyasa yapısı (fraktal tepe / dip)",
+   "family": "fiyat",
+   "data": "OHLC",
+   "live_only": false,
+   "source": "Standart gösterge (8.0.1) · Dow teorisi, fraktal tepe / dipler",
+   "role": "yon"
+  }
+ ]
+}

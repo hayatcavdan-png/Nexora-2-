@@ -1,0 +1,66 @@
+{
+ "scope": "DEVELOPMENT_ONLY",
+ "financial_approval": false,
+ "orders_enabled": false,
+ "embargo_respected": true,
+ "split": {
+  "fit": [
+   "2025-12-15",
+   "2025-12-27",
+   "2026-01-07",
+   "2026-01-19",
+   "2026-01-30",
+   "2026-04-25",
+   "2026-05-07",
+   "2026-05-18"
+  ],
+  "val": [
+   "2026-05-30",
+   "2026-07-11",
+   "2026-07-22"
+  ],
+  "test": [
+   "2026-10-03",
+   "2026-10-14",
+   "2026-11-06"
+  ]
+ },
+ "rows": 44297,
+ "cards": 105,
+ "card_status": {
+  "PASSIVE": 86,
+  "NO_DATA": 13,
+  "ACTIVE_REP": 6
+ },
+ "clusters": 90,
+ "active_reps": 6,
+ "families": {
+  "momentum": 34,
+  "trend": 33,
+  "hacim": 12,
+  "volatilite": 7,
+  "fiyat": 7,
+  "deger": 7,
+  "trend_guc": 4,
+  "akis": 1
+ },
+ "profiles": 27,
+ "profile_status": {
+  "INSUFFICIENT_DATA": 16,
+  "REJECTED_GATE": 5,
+  "HOLD_BASELINE": 4,
+  "RESEARCH_ONLY_FUNDING_UNKNOWN": 2
+ },
+ "selected": {
+  "HOLD": 16,
+  "BASELINE": 4,
+  "NXI": 4,
+  "POOL": 3
+ },
+ "approved": 0,
+ "model_sha256": "131b8d9a11891d6265293c521e9b704a4932945a2422e3e6662546171a217cd4",
+ "bars_sha256": "9e32b76ae64c960e41c7554ff07bb7b593055cba874159faf20ae0fa33ae1155",
+ "votes_sha256": "ae34ba57b67f1ec1f3ce0f899a22511985e7519863203f3d7a2906ea68b6fb14",
+ "orderbook": "UNAVAILABLE_IN_ARCHIVE_NOT_FABRICATED",
+ "funding": "UNAVAILABLE_HL_NEVER_APPROVED"
+}
