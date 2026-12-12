@@ -345,13 +345,13 @@ class Entegrasyon(unittest.TestCase):
         self.assertEqual(y.karar("BTC"), "WAIT")
 
 
-URETIM_SCALP_TAKIP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uretim_referans", "scalp_takip.py")
+URETIM_SCALP_TAKIP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scalp_takip.py")   # V29: depo = üretim
 URETIM_SCALP_TAKIP_SHA256 = "2ac44050773a977f9e1f988dd11ee82fad7a8a57deb68866e288c26e8aec1ca9"   # V26 kurtarılan üretim kaynağı
 
 
 def _uretim_scalp_takip():
     """V28: akış modu olan GERÇEK üretim scalp_takip. Önce depo modülü (akış fonksiyonları varsa), yoksa bayt-özdeş üretim referansı
-    (uretim_referans/scalp_takip.py, SHA256 sabit). Hiçbiri yoksa None → sınıf görünür biçimde BLOCKED atlanır."""
+    (V29: backend/scalp_takip.py üretimle bayt-özdeş, SHA256 sabit). Hiçbiri yoksa None → sınıf görünür biçimde BLOCKED atlanır."""
     try:
         import scalp_takip as T
         if hasattr(T, "akis_adimi") and hasattr(T, "akis_mesajlari"): return T
@@ -376,14 +376,14 @@ _URETIM_T = _uretim_scalp_takip()
 class UretimReferansButunlugu(unittest.TestCase):
     def test_referans_varsa_hash_sabit(self):
         """Hash uyuşmazlığı (değiştirilmiş referans) 'kaynak yok' atlamasına karışmasın: dosya varsa hash tutmak ZORUNDA."""
-        if not os.path.exists(URETIM_SCALP_TAKIP): self.skipTest("BLOCKED (V28): uretim_referans/scalp_takip.py yok")
+        if not os.path.exists(URETIM_SCALP_TAKIP): self.skipTest("BLOCKED: scalp_takip.py yok")
         import hashlib
         with open(URETIM_SCALP_TAKIP, "rb") as f: self.assertEqual(hashlib.sha256(f.read()).hexdigest(), URETIM_SCALP_TAKIP_SHA256)
 
 
 @unittest.skipUnless(_URETIM_T is not None,
                      "BLOCKED (V28): üretim scalp_takip akış modu kaynağı (akis_adimi/akis_mesajlari) yok ya da "
-                     "uretim_referans/scalp_takip.py SHA256 eşleşmiyor; kaynak gelmeden bu sınıf koşturulamaz")
+                     "scalp_takip.py SHA256 eşleşmiyor; kaynak gelmeden bu sınıf koşturulamaz")
 class ScalpTakipEntegrasyon(unittest.TestCase):
     """scalp_takip akış modu: kesinti coin başına, iki akış da düşerse WAIT, bayat BBO fiyat olarak kullanılmaz, geçersiz mod başlamaz."""
 

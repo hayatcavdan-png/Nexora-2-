@@ -10,11 +10,11 @@ Karar = namedtuple("Karar", "coin tf t g oylar b x rejim tam av", defaults=(None
 
 
 class CoinMotor:
-    def __init__(self, coin, modeller=None, kombolar=None, havuz=None):
+    def __init__(self, coin, modeller=None, kombolar=None, havuz=None, *, canli=False):
         self.coin = coin
         self.havuz = havuz or {}                # {tf: gosterge_havuzu.HavuzModeli} 8.0 İndikatör Havuzu (karnede gölge/onay)
         self.bir = {tf: Birlestirici(tf // 60) for tf in TF_SN}
-        self.gos = {tf: Gostergeler() for tf in TF_SN}
+        self.gos = {tf: Gostergeler(canli=canli) for tf in TF_SN}
         self.modeller = modeller or {}
         self.kombolar = kombolar or {}          # {tf: ["kk:...", ...]} laboratuvarda seçilmiş kombinasyonlar (gölge ölçümü)
         self.son_t = None

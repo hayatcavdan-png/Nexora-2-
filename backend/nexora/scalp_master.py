@@ -16,10 +16,11 @@ iade edilir. Vadeden sonraki rastgele güncel fiyatla sonuçlandırma yapılmaz.
 Risk Koruyucu sabitleri modül sabitidir; öğrenme motoru bunları okuyamaz ve değiştiremez. Martingale yok: tutar her zaman
 güncel varlığın %0,5'idir (kayıptan sonra varlık küçülür, tutar da küçülür); sermaye hiçbir zaman sıfırlanmaz."""
 import json, math, os, sqlite3, time
+from collections import Counter, deque
 
-from nexora import gosterge_havuzu as GH, scalp_lab
+from nexora import kripton_kapi, gosterge_havuzu as GH, scalp_karne_contract, scalp_lab, scalp_telemetry
 from nexora.scalp_gosterge import aile_teyidi, ozet_degerler, sinyal_skoru
-from nexora.scalp_strateji import HAVUZ, OZELLIKLER, STRATEJILER, TERS, TF_SN, lojistik, strateji_ad
+from nexora.scalp_strateji import HAVUZ, OZELLIKLER, STRATEJILER, TEMEL, TERS, TF_SN, lojistik, strateji_ad
 
 DB = os.getenv("SCALP_MASTER_DB", "nexora_scalp_master.db")
 BASLANGIC = 1000.0
@@ -61,6 +62,24 @@ CREATE TABLE IF NOT EXISTS sm_saat(hesap TEXT, strateji TEXT, tf INTEGER, saat I
 BITTI = ("kazandi", "kaybetti", "berabere", "gecersiz")
 
 
+def izin_kodu(neden):
+    """aktif_izin nedeni → makine okunur veto kodu (G12.1)."""
+    if not neden: return "IZINLI"
+    if "karnesinde onay yok" in neden: return "VETO_KARNE"
+    if neden == "karne dosyası değişti": return "VETO_KARNE_KIMLIK"
+    if neden == "karne skor eşiği geçilmedi": return "VETO_SKOR_MIN"
+    if "karantina" in neden: return "VETO_KARANTINA"
+    if "teyidi bekleniyor" in neden: return "VETO_CANLI_TEYIT"
+    if "başa başın altında" in neden: return "VETO_BASABAS"
+    return "VETO_DIGER"
+
+
+def veri_kodu(neden):
+    """Veri sağlığı veto nedeni → kod (sayısal ayrıntı atılır)."""
+    n = (neden or "veri yok").split("(")[0].strip().upper().replace(" ", "_")
+    return "VERI_" + "".join(ch for ch in n if ch.isalnum() or ch == "_")[:40]
+
+
 def basabas(tf):
     return 1.0 / (1.0 + ODEME[tf])
 
@@ -79,10 +98,7 @@ KARNE_YOL = os.path.join(os.path.dirname(__file__), "veri", "scalp_karne.json")
 
 
 def karne_yukle(yol=None):
-    try:
-        with open(yol or KARNE_YOL, encoding="utf-8") as f: return json.load(f)
-    except (OSError, ValueError):
-        return None
+    return scalp_karne_contract.load(yol or KARNE_YOL, "master")[0]
 
 
 def onayli_hucreler(karne):
@@ -90,13 +106,15 @@ def onayli_hucreler(karne):
     out = {}
     kr = (karne or {}).get("kripton") or {}
     for h in (karne or {}).get("hucreler", []) + (karne or {}).get("coin_hucreleri", []) + kr.get("kombo_hucreleri", []):
-        if h.get("onay"): out[(h["strateji"], h["tf"], h.get("coin"))] = h
+        if h.get("onay") and (kripton_kapi.aktif() or h["strateji"] in TEMEL): out[(h["strateji"], h["tf"], h.get("coin"))] = h
     return out
 
 
 def karne_kombolari(karne):
     """{tf: ["kk:...", ...]} — laboratuvarda eğitim + doğrulamayla seçilmiş, canlıda GÖLGEDE ölçülecek kombinasyonlar. Elenenler
     (karnede `golge` False) canlıda hiç hesaplanmaz. Aktif işlem için yine karnede onay + canlı gölge teyidi gerekir."""
+    if not kripton_kapi.aktif():
+        return {}
     out = {}
     for h in ((karne or {}).get("kripton") or {}).get("kombo_hucreleri", []):
         if h.get("golge") and str(h.get("strateji", "")).startswith("kk:"):
@@ -184,26 +202,71 @@ class CevrimiciModel:
 
 
 # ---------------------------------------------------------------- hesap ve işlemler
+# G12 (görev 84/85): eski kod coin başına YALNIZ son kesintiyi tutuyordu; vadeden sonra gelen ikinci kesinti, işlem içindeki
+# kesintiyi siliyor ve işlem yanlışlıkla geçerli sayılabiliyordu. Defter, açık bir işlemin ömrü boyunca tüm kesintileri saklar.
+KESINTI_SAKLAMA_SN = 3600              # ≥ en uzun vade (300) + giriş bekleme + vade sessizliği; geniş pay (yeniden başlatma dahil)
+
+
+class KesintiDefteri:
+    """coin → sıralı kesinti zamanları. Sınırlı (coin başına en çok coin_basina kayıt) ve saklama süresinden eskiler budanır.
+    Kayıt dolarsa en eski düşer; bu, yalnız saklama penceresi içinde coin_basina'dan fazla kesinti olursa geçerli sayıma etki
+    edebilir — o durumda en eski kesinti zaten işlem ömrü dışında kalacak kadar eskidir (coin_basina × min aralık ≥ saklama)."""
+
+    def __init__(self, saklama_sn=KESINTI_SAKLAMA_SN, coin_basina=4096):
+        from collections import deque
+        self._deque = deque; self.saklama_sn, self.coin_basina = saklama_sn, coin_basina; self.kayit = {}
+
+    def ekle(self, coin, ts):
+        d = self.kayit.get(coin)
+        if d is None: d = self.kayit[coin] = self._deque(maxlen=self.coin_basina)
+        if d and ts < d[-1]:                                   # sıra dışı: sıralı ekle (nadir)
+            x = sorted(list(d) + [ts]); d.clear(); d.extend(x[-self.coin_basina:])
+        else: d.append(ts)
+        while d and d[-1] - d[0] > self.saklama_sn: d.popleft()
+
+    def kesisir(self, coin, bas, son):
+        return any(bas <= k <= son for k in self.kayit.get(coin, ()))
+
+    def son(self, coin):
+        d = self.kayit.get(coin); return d[-1] if d else None
+
+
 class Master:
     def __init__(self, db, saat=time.time, karne=None, havuz_karne=None):
         self.db, self.saat = db, saat
         self.db.row_factory = sqlite3.Row
-        self.db.executescript(SEMA)
+        self.db.executescript(SEMA + scalp_telemetry.SCHEMA)
         if self._al("nakit") is None:
             self._yaz("nakit", BASLANGIC); self._yaz("baslangic_ts", saat())
-        self.karne = karne if karne is not None else karne_yukle()
+        self.karne_dosyalari = ((KARNE_YOL, GH.KARNE_YOLU) if karne is None and havuz_karne is None
+                                else (KARNE_YOL,) if karne is None else ())
+        self.karne_stamp = tuple(map(scalp_karne_contract.stamp, self.karne_dosyalari))
+        master = (karne, {"status": "injected", "sha256": None}) if karne is not None else (
+            scalp_karne_contract.load(KARNE_YOL, "master"))
+        self.karne, master_identity = master
+        if havuz_karne is not None:
+            pool = (havuz_karne, {"status": "injected", "sha256": None})
+        elif karne is None:
+            pool = scalp_karne_contract.load(GH.KARNE_YOLU, "havuz")
+        else:
+            pool = ({}, {"status": "disabled_for_injected_karne", "sha256": None})
+        self.havuz_karne, pool_identity = pool
+        self.karne_kimligi = dict(master=master_identity, havuz=pool_identity)
+        self.karne_degisti = self.karne_stamp != tuple(map(scalp_karne_contract.stamp, self.karne_dosyalari))
         self.onayli = onayli_hucreler(self.karne)
         self.kombolar = karne_kombolari(self.karne)
         # 8.0 İndikatör Havuzu: karnedeki gölge/onay hücrelerinin modeli; onaylı hücre aktif izin için aynı kuralla (onay + canlı teyit)
         # (karne elle verildiyse — testler — havuz karnesi de yalnızca elle verilirse kullanılır)
-        self.havuz_karne = havuz_karne if havuz_karne is not None else GH.karne_yukle() if karne is None else {}
         self.havuz = GH.modeller(self.havuz_karne, "scalping")
-        for tf, h in GH.onayli(self.havuz_karne, "scalping").items(): self.onayli[(HAVUZ, tf, None)] = h
+        for tf, h in GH.onayli(self.havuz_karne, "scalping").items():
+            if tf in self.havuz: self.onayli[(HAVUZ, tf, None)] = h
         self.risk = RiskKoruyucu()
         self.son = {}                               # coin → (ts, px) son geçerli fiyat
-        self.kesinti = {}                           # coin → son akış kesintisi zamanı
+        self.kesinti = KesintiDefteri()             # G12: coin → TÜM yakın kesintiler (son kesinti öncekini ezmez)
         self.gozlemler = {}                         # AI gözlemleri: coin → [[tf, karar_ts, x, giris_ts, giris_px, vade_ts]]
         self.bellek = {}                            # coin → bekleyen/açık işlemler (her fiyatta veritabanı sorgusu olmasın)
+        # G12.1 karar teşhisi: yalnız bellekte; nabız JSON'una eklenir (yeni tablo / ek yazma yok); yeniden başlatmada sıfırlanır
+        self.teshis = dict(karar=Counter(), sinyal_gecikme=deque(maxlen=2000), giris_gecikme=deque(maxlen=2000), bas=saat())
         for r in self.db.execute("SELECT * FROM sm_islem WHERE durum IN ('bekliyor','acik')"):
             self.bellek.setdefault(r["coin"], []).append(dict(r))
         self.modeller = self._modeller_yukle()
@@ -253,22 +316,35 @@ class Master:
 
     def golge_istat(self, strateji, tf, gun=None, now=None):
         """(kazanan, kesin sonuçlu işlem) — gölge hesap. gun verilirse son gun gün (saatlik sayaçlardan, karar saatine göre), yoksa
-        tüm zaman (özet). Ayrıntı tablosu taranmaz (yavaş sunucuda günde ~30 bin gölge satırı)."""
+        tüm zaman (özet). Yalnız sınır saati ayrıntı tablosundan okunur."""
         if gun is None:
             r = self.db.execute("SELECT kazandi, kaybetti FROM sm_ozet WHERE hesap='golge' AND strateji=? AND tf=?", (strateji, tf)).fetchone()
             return (r[0], r[0] + r[1]) if r else (0, 0)
         return self._saat_istat(strateji, tf, (now or self.saat()) - gun * 86400)
 
     def _saat_istat(self, strateji, tf, bas):
-        """bas'tan SONRA başlayan saatlerin gölge sayaçları (bas'ı içeren saat sayılmaz: ölçüm temkinli)."""
-        k, l = self.db.execute("SELECT SUM(kazandi), SUM(kaybetti) FROM sm_saat WHERE hesap='golge' AND strateji=? AND tf=? AND saat >= ?",
-                               (strateji, tf, bas)).fetchone()
+        """Tam saatleri özetten, ilk kısmi saati karar zamanı indeksinden oku."""
+        ilk_tam_saat = math.ceil(bas / 3600) * 3600
+        k, l = self.db.execute(
+            "SELECT SUM(kazandi), SUM(kaybetti) FROM sm_saat WHERE hesap='golge' AND strateji=? AND tf=? AND saat >= ?",
+            (strateji, tf, ilk_tam_saat),
+        ).fetchone()
+        if bas < ilk_tam_saat:
+            kk, kl = self.db.execute(
+                """SELECT SUM(durum='kazandi'), SUM(durum='kaybetti') FROM sm_islem
+                   WHERE hesap='golge' AND karar_ts>=? AND karar_ts<? AND strateji=? AND tf=?
+                     AND durum IN ('kazandi','kaybetti')""",
+                (bas, ilk_tam_saat, strateji, tf),
+            ).fetchone()
+            k, l = (k or 0) + (kk or 0), (l or 0) + (kl or 0)
         return (k or 0), (k or 0) + (l or 0)
 
-    def aktif_izin(self, strateji, tf, coin):
+    def aktif_izin(self, strateji, tf, coin, skor=None):
         """Aktif işlem izni: karnede onaylı + karantinada değil + canlı gölgede ≥ CANLI_TEYIT_N işlem ve oran ≥ başa baş."""
+        if self.karne_degisti: return False, "karne dosyası değişti"
         h = self.hucre(strateji, tf, coin)
         if h is None: return False, "backtest karnesinde onay yok"
+        if not scalp_karne_contract.score_allowed(h, skor): return False, "karne skor eşiği geçilmedi"
         d, _ = self.strateji_durumu(strateji, tf)
         if d == "karantina": return False, "karantinada"
         k, n = self.golge_istat(strateji, tf)
@@ -283,20 +359,33 @@ class Master:
         Dönüş: (fırsat listesi, açılan aktif işlem id'leri)."""
         now = now or self.saat()
         firsat = []
+        counts = Counter()
+        if not self.karne_degisti:
+            self.karne_degisti = self.karne_stamp != tuple(map(scalp_karne_contract.stamp, self.karne_dosyalari))
         for k in kararlar:
             v = veri.get(k.coin) or {}
             if not k.tam: v = dict(v, ok=False, neden="eksik mum")
-            for s in list(STRATEJILER) + [x for x in k.oylar if x.startswith("kk:") or x == HAVUZ]:
+            counts["mum_karari"] += 1
+            self.teshis["sinyal_gecikme"].append(now - k.t)
+            stratejiler = list(STRATEJILER if kripton_kapi.aktif() else TEMEL)
+            stratejiler += self.kombolar.get(k.tf, [])
+            if k.tf in self.havuz: stratejiler.append(HAVUZ)
+            if not any(k.oylar.get(s) for s in stratejiler):
+                counts["SINYAL_YOK"] += 1
+                counts["HOLD" if v.get("ok") else "SINYALSIZ_VERI_UYGUN_DEGIL"] += 1
+            ozet = None
+            for s in stratejiler:
                 sg = k.oylar.get(s)
-                if not sg: continue
+                if not sg or type(sg.yon) is not int or sg.yon not in (-1, 1): continue
+                if ozet is None: ozet = ozet_degerler(k.g)
                 skor = sinyal_skoru(k.b, sg.yon)
                 h = self.hucre(s, k.tf, k.coin)
-                p = h["test"]["ci_alt"] / 100 if h else None
-                izin, izin_neden = self.aktif_izin(s, k.tf, k.coin) if v.get("ok") else (False, v.get("neden") or "veri yok")
+                p = h["test"]["ci_alt"] / 100 if h and scalp_karne_contract.score_allowed(h, skor) else None
+                izin, izin_neden = self.aktif_izin(s, k.tf, k.coin, skor) if v.get("ok") else (False, v.get("neden") or "veri yok")
                 firsat.append(dict(coin=k.coin, tf=k.tf, strateji=s, yon=sg.yon, guc=sg.guc, skor=skor, aile=aile_teyidi(k.b, sg.yon),
                                    neden=sg.neden, kullanilan=list(sg.gostergeler), rejim=k.rejim, olasilik=p,
                                    ev=None if p is None else round(ev(p, k.tf), 4), izin=izin, izin_neden=izin_neden,
-                                   veri_ok=bool(v.get("ok")), _g=ozet_degerler(k.g), _b=k.b))
+                                   veri_ok=bool(v.get("ok")), _g=ozet, _b=k.b))
             if v.get("ok"):
                 self.gozlemler.setdefault(k.coin, []).append([k.tf, now, list(k.x), None, None, None])
         # gölge: her sinyal (veri sağlamsa) birim tutarla
@@ -308,18 +397,32 @@ class Master:
                 self._islem_yaz("golge", dict(f, strateji=f["strateji"] + "_ters", yon=y, skor=sinyal_skoru(f["_b"], y),
                                               aile=aile_teyidi(f["_b"], y), neden="ters yön hipotezi: " + f["neden"]), 1.0, now)
         # aktif: en yüksek beklenen değer
+        for f in firsat:
+            f["_kod"] = veri_kodu(f["izin_neden"]) if not f["veri_ok"] else izin_kodu(f["izin_neden"])
         acilan = []
-        if not self.durduruldu():
+        durdu = self.durduruldu()
+        if durdu:
+            for f in firsat:
+                if f["_kod"] == "IZINLI": f["_kod"] = "VETO_MANUEL_DURDURMA"
+        if not durdu:
             adaylar = sorted((f for f in firsat if f["izin"] and f["ev"] is not None and f["ev"] > 0), key=lambda f: (-f["ev"], -(f["skor"] or 0)))
             for f in adaylar:
                 d = self._risk_durumu(now, veri)
                 ok, tutar, neden = self.risk.kontrol(f["coin"], f["yon"], d, now)
                 if not ok:
-                    f["risk_neden"] = neden; continue
+                    f["risk_neden"] = neden; f["_kod"] = "VETO_RISK"; continue
+                f["_kod"] = "AKTIF_ACILDI"
                 acilan.append(self._islem_yaz("aktif", f, tutar, now))
                 self._yaz("nakit", self._al("nakit") - tutar)
+        for f in firsat:
+            kod = f.pop("_kod")
+            if kod == "IZINLI": kod = "VETO_EV" if not (f["ev"] is not None and f["ev"] > 0) else "IZINLI_SECILMEDI"
+            counts[kod] += 1
+            counts["LONG" if f["yon"] > 0 else "SHORT"] += 1
+        scalp_telemetry.kaydet(self.db, now, counts)
         self._radar_yaz(firsat, now)
         self.db.commit()
+        self.teshis["karar"].update(counts)
         return firsat, acilan
 
     def _risk_durumu(self, now, veri):
@@ -347,19 +450,39 @@ class Master:
                                       separators=(",", ":")))
 
     # -- fiyat akışı: giriş ve kesin vade
-    def fiyat(self, coin, ts, px):
-        """Zaman damgalı fiyat (en iyi alış/satış ortası). Coin başına zaman sırasıyla verilmelidir. Dönüş: sonuçlanan işlem sayısı."""
-        if not px or px <= 0: return 0
+    def fiyat(self, coin, ts, px, *, alinma=None):
+        """İlk giriş ve vade hesabı yalnız kabul edilen zaman damgalı BBO kullanır."""
+        alinma = ts if alinma is None else alinma
+        if not all(map(math.isfinite, (ts, px, alinma))) or px <= 0:
+            return 0
         son = self.son.get(coin)
-        if son is not None and ts < son[0]: return 0
-        n = 0; yaz = False; L = self.bellek.get(coin)
+        if son is not None and ts <= son[0]:
+            return 0
+        if son is not None and ts - son[0] > BAYAT_SN:
+            self.akis_kesildi(coin, son[0] + BAYAT_SN)
+        n = 0
+        yaz = False
+        L = self.bellek.get(coin)
         if L:
             for r in L:
-                if r["durum"] == "acik" and r["vade_ts"] < ts: n += self._vade(r, son, ts)
-            for r in L:
-                if r["durum"] == "bekliyor" and r["karar_ts"] <= ts:
+                if r["durum"] == "acik" and r["vade_ts"] < ts:
+                    n += self._vade(r, son, alinma)
+                elif r["durum"] == "bekliyor" and r["karar_ts"] <= ts:
+                    gecikme = max(ts, alinma) - r["karar_ts"]
+                    if gecikme > GIRIS_BEKLE_SN:
+                        n += self._gecersiz(r, "giriş fiyatı alınamadı: iade", alinma)
+                        continue
+                    if alinma < r["karar_ts"]:
+                        continue
+                    c = self.db.execute(
+                        "UPDATE sm_islem SET durum='acik', giris_ts=?, giris_px=?, vade_ts=? WHERE id=? AND durum='bekliyor'",
+                        (ts, px, ts + r["tf"], r["id"]),
+                    )
+                    if c.rowcount != 1:
+                        r["durum"] = "baska_ornek"
+                        continue
                     r.update(durum="acik", giris_ts=ts, giris_px=px, vade_ts=ts + r["tf"])
-                    self.db.execute("UPDATE sm_islem SET durum='acik', giris_ts=?, giris_px=?, vade_ts=? WHERE id=?", (ts, px, ts + r["tf"], r["id"]))
+                    self.teshis["giris_gecikme"].append(gecikme)
                     yaz = True
             L[:] = [r for r in L if r["durum"] in ("bekliyor", "acik")]
             if n or yaz: self.db.commit()
@@ -367,7 +490,11 @@ class Master:
         if G:
             kalan = []
             for g in G:
-                if g[3] is None and g[1] <= ts: g[3], g[4], g[5] = ts, px, ts + g[0]
+                if g[3] is None and g[1] <= ts:
+                    if max(ts, alinma) - g[1] > GIRIS_BEKLE_SN:
+                        continue
+                    if alinma >= g[1]:
+                        g[3], g[4], g[5] = ts, px, ts + g[0]
                 if g[5] is not None and g[5] < ts:
                     vpx, _ = self._gecerli_vade_fiyati(coin, son, g[5], g[3])
                     if vpx is not None and vpx != g[4]: self._yz_ogren(g[0], g[2], 1 if vpx > g[4] else 0)
@@ -378,27 +505,34 @@ class Master:
         return n
 
     def _gecerli_vade_fiyati(self, coin, son, vade_ts, giris_ts):
-        if son is None or son[0] > vade_ts: return None, "vade fiyatı yok"
+        if son is None or not giris_ts <= son[0] <= vade_ts: return None, "vade fiyatı yok"
         if vade_ts - son[0] > BAYAT_SN: return None, f"vade fiyatı bayat ({vade_ts - son[0]:.0f} sn)"
-        k = self.kesinti.get(coin)
-        if k is not None and giris_ts <= k <= vade_ts: return None, "işlem süresince fiyat akışı kesildi"
+        if self.kesinti.kesisir(coin, giris_ts, vade_ts): return None, "işlem süresince fiyat akışı kesildi"
         return son[1], None
 
     def _vade(self, r, son, now):
         px, neden = self._gecerli_vade_fiyati(r["coin"], son, r["vade_ts"], r["giris_ts"])
         if px is None: return self._gecersiz(r, f"vade fiyatı doğrulanamadı ({neden}): iade", now)
+        if r["yon"] not in (-1, 1):
+            return self._gecersiz(r, "işlem yönü geçersiz: iade", now)
         tf = r["tf"]; tutar = r["tutar"]
         if px == r["giris_px"]: d, kz, iade = "berabere", 0.0, tutar
         elif (px > r["giris_px"]) == (r["yon"] > 0): d, kz, iade = "kazandi", round(tutar * ODEME[tf], 6), round(tutar * (1 + ODEME[tf]), 6)
         else: d, kz, iade = "kaybetti", -tutar, 0.0
-        self.db.execute("UPDATE sm_islem SET durum=?, cikis_ts=?, cikis_px=?, kz=? WHERE id=?", (d, son[0], px, kz, r["id"]))
-        r["durum"] = d; self._ozet(r, d, kz)
+        c = self.db.execute("UPDATE sm_islem SET durum=?, cikis_ts=?, cikis_px=?, kz=? WHERE id=? AND durum='acik'",
+                            (d, son[0], px, kz, r["id"]))
+        r["durum"] = d
+        if c.rowcount != 1: return 0                 # G12: başka örnek zaten sonuçlandırdı → özet/nakit ikinci kez değişmez
+        self._ozet(r, d, kz)
         if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + iade)
         return 1
 
     def _gecersiz(self, r, neden, now):
-        self.db.execute("UPDATE sm_islem SET durum='gecersiz', cikis_ts=?, kz=0, sonuc_neden=? WHERE id=?", (now, neden, r["id"]))
-        r["durum"] = "gecersiz"; self._ozet(r, "gecersiz", 0.0)
+        c = self.db.execute("UPDATE sm_islem SET durum='gecersiz', cikis_ts=?, kz=0, sonuc_neden=? WHERE id=? AND durum IN ('bekliyor','acik')",
+                            (now, neden, r["id"]))
+        r["durum"] = "gecersiz"
+        if c.rowcount != 1: return 0                 # G12: çift sonuçlandırma yok
+        self._ozet(r, "gecersiz", 0.0)
         if r["hesap"] == "aktif": self._yaz("nakit", self._al("nakit") + r["tutar"])
         return 1
 
@@ -413,7 +547,7 @@ class Master:
                         (kz, r["hesap"], r["strateji"], r["tf"], saat))
 
     def akis_kesildi(self, coin, now=None):
-        self.kesinti[coin] = now or self.saat()
+        self.kesinti.ekle(coin, now or self.saat())
 
     def kontrol(self, now=None, saglikli=None):
         """Zamanlayıcı: girişi gelmeyen işlemler geçersiz; vadesi geçip yeni fiyat gelmeyenler son geçerli fiyatla (akış sağlıklıysa)
@@ -499,6 +633,7 @@ class Master:
         self.db.execute("DELETE FROM sm_islem WHERE hesap='golge' AND durum IN ('kazandi','kaybetti','berabere','gecersiz') AND karar_ts < ?",
                         (now - GOLGE_SAKLA_GUN * 86400,))
         self.db.execute("DELETE FROM sm_saat WHERE saat < ?", (now - SAAT_SAKLA_GUN * 86400,))
+        scalp_telemetry.buda(self.db, now - SAAT_SAKLA_GUN * 86400)
         self.db.execute("DELETE FROM sm_olay WHERE ts < ?", (now - 30 * 86400,))
         self._yaz("son_saatlik", now)
         self.db.commit()
@@ -510,9 +645,19 @@ class Master:
 
     def tum_stratejiler(self):
         """Temel + Kripton stratejileri + karnedeki gölge kombinasyonları (karantina / izleme bunların hepsine uygulanır)."""
-        return list(STRATEJILER) + sorted({k for L in self.kombolar.values() for k in L}) + ([HAVUZ] if self.havuz else [])
+        return list(STRATEJILER if kripton_kapi.aktif() else TEMEL) + sorted({k for L in self.kombolar.values() for k in L}) + ([HAVUZ] if self.havuz else [])
+
+    def teshis_ozet(self):
+        """Sinyal yok / veri vetosu / karne / karantina / canlı teyit / başa baş / risk / manuel durdurma / EV ayrımı; sinyal gecikmesi
+        (mum bitişi → karar) ile giriş gecikmesi (karar → ilk BBO) AYRI (ms, p50/p95)."""
+        def yuzde(d):
+            g = sorted(d)
+            return dict(n=len(g), p50=round(1000 * g[len(g) // 2]) if g else None, p95=round(1000 * g[min(len(g) - 1, int(0.95 * len(g)))]) if g else None)
+        return dict(bas=self.teshis["bas"], karar=dict(self.teshis["karar"]), sinyal_gecikme_ms=yuzde(self.teshis["sinyal_gecikme"]),
+                    giris_gecikme_ms=yuzde(self.teshis["giris_gecikme"]))
 
     def nabiz(self, now=None, ek=None):
+        if ek is not None: ek = dict(ek, karar_teshis=self.teshis_ozet(), karne_kimligi=self.karne_kimligi, karne_degisti=self.karne_degisti)
         self._yaz("nabiz", now or self.saat())
         if ek is not None: self._yaz("saglik", json.dumps(ek, separators=(",", ":")))
         self.db.commit()

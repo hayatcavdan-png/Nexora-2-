@@ -113,7 +113,7 @@ def _wma(d):
 class Gostergeler:
     """Tek bir seri (coin × zaman dilimi) için artımlı gösterge durumu."""
 
-    def __init__(self):
+    def __init__(self, *, canli=False):
         self.say = 0
         self.e = {n: _EMA(n) for n in (5, 8, 9, 13, 21, 50, 200)}
         self.kapanis = deque(maxlen=60)
@@ -154,12 +154,15 @@ class Gostergeler:
         # hacim profili
         self.vp = deque(maxlen=VP_N)
         # CVD
-        self.cvd = 0.0; self.cvd_ok = 0; self.delta3 = deque(maxlen=3); self.hacim3 = deque(maxlen=3)
+        self.delta3 = deque(maxlen=3); self.hacim3 = deque(maxlen=3)
         # pivotlar (uyumsuzluk): son 5 mum (dusuk, yuksek, rsi)
         self.piv = deque(maxlen=5); self.piv_dip = deque(maxlen=2); self.piv_tepe = deque(maxlen=2)
         self.once = None
         self.g = None
-        self.kr = KriptonGostergeleri()
+        kripton_kapali = kripton_kapi.hesap_kapali() or (canli and not kripton_kapi.aktif())
+        self.kr = None if kripton_kapali else KriptonGostergeleri()
+        if kripton_kapali:
+            self.hma_ham = None
         self.ek = EkGostergeler()
 
     # ------------------------------------------------------------------ ana güncelleme
@@ -174,11 +177,11 @@ class Gostergeler:
         g["ema9_21"] = None if e[21] is None else (e[9] - e[21])
         self.kapanis.append(c)
         # HMA (21): WMA(2·WMA(10) − WMA(21), 4)
-        if len(self.kapanis) >= 21:
+        if self.kr is not None and len(self.kapanis) >= 21:
             k = list(self.kapanis)
             self.hma_ham.append(2 * _wma(k[-10:]) - _wma(k[-21:]))
             g["hma"] = _wma(self.hma_ham) if len(self.hma_ham) == 4 else None
-        else:
+        elif self.kr is not None:
             g["hma"] = None
         # gerçek aralık
         tr = h - l if self.onceki_c is None else max(h - l, abs(h - self.onceki_c), abs(l - self.onceki_c))
@@ -344,9 +347,9 @@ class Gostergeler:
                     g["vp_alan"] = 1 if c > va_ust else -1 if c < va_alt else 0
         # CVD (gerçek taker alış/satış hacmi gerekir)
         if vb is None:
-            self.cvd_ok = 0; self.delta3.clear(); self.hacim3.clear()
+            self.delta3.clear(); self.hacim3.clear()
         else:
-            dlt = 2 * vb - v; self.cvd += dlt; self.cvd_ok += 1; self.delta3.append(dlt); self.hacim3.append(v)
+            dlt = 2 * vb - v; self.delta3.append(dlt); self.hacim3.append(v)
         g["cvd_oran"] = (sum(self.delta3) / sum(self.hacim3) if sum(self.hacim3) > 0 else 0.0) if len(self.delta3) == 3 else None
         g["cvd_bar"] = (self.delta3[-1] / v if v > 0 else 0.0) if vb is not None else None
         g["obi"] = obi                     # yalnızca canlı (emir defteri); backtestte None
@@ -360,7 +363,7 @@ class Gostergeler:
             if orta[1] > max(x[1] for i, x in enumerate(self.piv) if i != 2):
                 self.piv_tepe.append(orta); g["yeni_tepe"] = True
         g["piv_dip"] = tuple(self.piv_dip); g["piv_tepe"] = tuple(self.piv_tepe)
-        if not kripton_kapi.hesap_kapali(): self.kr.ekle(mum, g)   # 7.4 Kripton göstergeleri (pasifte de hesaplanır, karara girmez)
+        if self.kr is not None: self.kr.ekle(mum, g)   # 7.4 Kripton göstergeleri (pasifte de hesaplanır, karara girmez)
         else: kripton_kapi.ortak_ekle(self, mum, g)               # NATIVE V2 izole aday: yalnız ortak EMA 100 / RSI 7; Kripton alanı yazılmaz
         self.ek.ekle(mum, g)                                   # 8.0.1 havuz ek göstergeleri (77; x_ önekli; aynı kural)
         self.onceki_c, self.onceki_h, self.onceki_l = c, h, l
@@ -474,10 +477,15 @@ def ozet_degerler(g):
                "psar_yon", "serit", "bb_pctb", "bb_gen", "atr_pct", "vwap_z", "obv_egim", "mfi", "cmf", "rvol", "vp_konum",
                "cvd_oran", "obi", "sikisma") + KRIPTON_OZET
     out = {}
+    aktif = kripton_kapi.aktif()
     for k in anahtar:
+        if not aktif and k in kripton_kapi.OZGU_ALANLAR:
+            continue
         x = g.get(k)
         if x is None: continue
         out[k] = round(x, 4) if isinstance(x, float) else x
-    for k in ("ema9", "ema21", "ema50", "ema100", "ema200", "vwap", "hma"):
+    fiyat_alanlari = ("ema9", "ema21", "ema50", "ema100", "ema200", "vwap")
+    if aktif: fiyat_alanlari += ("hma",)
+    for k in fiyat_alanlari:
         if g.get(k) is not None: out[k] = round(g[k], 6)
     return out

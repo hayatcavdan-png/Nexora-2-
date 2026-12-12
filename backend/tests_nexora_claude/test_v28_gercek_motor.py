@@ -157,7 +157,7 @@ def test_uretim_coin_motor_canli_kurulur():
 
 def test_uretim_scalp_takip_canli_motor_istedigi_kanitlanir():
     """Engelin kanıtı: üretim scalp_takip CoinMotor(..., canli=True) çağırır; depodaki Gostergeler bunu desteklemez."""
-    yol = os.path.join(os.path.dirname(__file__), "..", "uretim_referans", "scalp_takip.py")
+    yol = os.path.join(os.path.dirname(__file__), "..", "scalp_takip.py")
     kaynak = open(yol, encoding="utf-8").read()
     assert kaynak.count("canli=True") == 2
     if not _gostergeler_canli_var():

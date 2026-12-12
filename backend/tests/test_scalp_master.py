@@ -191,7 +191,7 @@ class MasterTest(unittest.TestCase):
         self.assertEqual(self.satir()["durum"], "bekliyor")
         m.fiyat("BTC", NOW + 0.25, 100.0)
         r = self.satir(); self.assertEqual((r["durum"], r["giris_px"], r["giris_ts"], r["vade_ts"]), ("acik", 100.0, NOW + 0.25, NOW + 60.25))
-        m.fiyat("BTC", NOW + 30, 99.0); m.fiyat("BTC", NOW + 60.25, 100.2)               # vadedeki son fiyat
+        m.fiyat("BTC", NOW + 30, 99.0); m.fiyat("BTC", NOW + 45, 99.5); m.fiyat("BTC", NOW + 60.25, 100.2)   # vadedeki son fiyat (V29: akış ≤ BAYAT_SN aralıklı)
         self.assertEqual(self.satir()["durum"], "acik")
         self.assertEqual(m.fiyat("BTC", NOW + 61, 90.0), 1)                              # vade sonrası fiyat sonucu DEĞİŞTİRMEZ
         r = self.satir(); self.assertEqual((r["durum"], r["cikis_px"], r["cikis_ts"]), ("kazandi", 100.2, NOW + 60.25))
@@ -199,13 +199,20 @@ class MasterTest(unittest.TestCase):
         oz = self.db.execute("SELECT kazandi, kz FROM sm_ozet WHERE hesap='golge' AND strateji='donus' AND tf=60").fetchone()
         self.assertEqual(oz[0], 1)
 
+    def test_v29_akis_boslugu_bayat_sn_ustu_islemi_gecersiz_kilar(self):
+        """V29 (üretim scalp_master): ardışık iki fiyat arasında BAYAT_SN'den uzun boşluk akış kesintisidir; açık işlem kazanç
+        sayılmaz (sentetik fiyat; emir yok)."""
+        m = self.mm(); m.karar([karar()], {"BTC": dict(ok=True)}, NOW)
+        m.fiyat("BTC", NOW + 0.25, 100.0); m.fiyat("BTC", NOW + 0.25 + M.BAYAT_SN + 1, 101.0); m.fiyat("BTC", NOW + 62, 101.0)
+        r = self.satir(); self.assertEqual(r["durum"], "gecersiz"); self.assertFalse(r["kz"])   # kazanç/kayıp yazılmaz (0 / boş)
+
     def test_berabere_ve_kayip(self):
         m = self.mm()
         m.karar([karar(oylar={"donus": Sinyal(1, 0.5, "a", ("bb",)), "akis": Sinyal(-1, 0.5, "b", ("cvd",))})], {"BTC": dict(ok=True)}, NOW)
-        m.fiyat("BTC", NOW + 1, 100.0); m.fiyat("BTC", NOW + 61, 100.0); m.fiyat("BTC", NOW + 62, 100.0)
+        m.fiyat("BTC", NOW + 1, 100.0); m.fiyat("BTC", NOW + 31, 100.0); m.fiyat("BTC", NOW + 61, 100.0); m.fiyat("BTC", NOW + 62, 100.0)
         self.assertEqual(self.satir()["durum"], "berabere"); self.assertEqual(self.satir(strateji="akis")["durum"], "berabere")
         m.karar([karar(t=NOW + 100, oylar={"donus": Sinyal(1, 0.5, "a", ("bb",))})], {"BTC": dict(ok=True)}, NOW + 100)
-        m.fiyat("BTC", NOW + 101, 100.0); m.fiyat("BTC", NOW + 150, 99.0); m.fiyat("BTC", NOW + 162, 99.0)
+        m.fiyat("BTC", NOW + 101, 100.0); m.fiyat("BTC", NOW + 125, 99.5); m.fiyat("BTC", NOW + 150, 99.0); m.fiyat("BTC", NOW + 162, 99.0)
         r = self.db.execute("SELECT durum, kz FROM sm_islem ORDER BY id DESC").fetchone()
         self.assertEqual((r[0], r[1]), ("kaybetti", -1.0))
 
@@ -226,8 +233,8 @@ class MasterTest(unittest.TestCase):
     def test_sessiz_vade_saglikliysa_son_fiyat_degilse_iade(self):
         m = self.mm()
         m.karar([karar(), karar(coin="ETH")], {"BTC": dict(ok=True), "ETH": dict(ok=True)}, NOW)
-        m.fiyat("BTC", NOW + 1, 100.0); m.fiyat("BTC", NOW + 50, 101.0)
-        m.fiyat("ETH", NOW + 1, 10.0); m.fiyat("ETH", NOW + 50, 11.0)
+        m.fiyat("BTC", NOW + 1, 100.0); m.fiyat("BTC", NOW + 25, 100.5); m.fiyat("BTC", NOW + 50, 101.0)
+        m.fiyat("ETH", NOW + 1, 10.0); m.fiyat("ETH", NOW + 25, 10.5); m.fiyat("ETH", NOW + 50, 11.0)
         m.kontrol(NOW + 61 + M.VADE_SESSIZ_SN + 1, {"BTC": True, "ETH": False})
         self.assertEqual(self.satir()["durum"], "kazandi")                               # son fiyat vadeden 11 sn önce, akış sağlıklı
         self.assertEqual(self.db.execute("SELECT durum FROM sm_islem WHERE coin='ETH'").fetchone()[0], "gecersiz")
@@ -256,7 +263,7 @@ class MasterTest(unittest.TestCase):
         r = self.satir("aktif"); self.assertEqual(r["tutar"], 5.0); self.assertAlmostEqual(m._al("nakit"), 995.0)
         self.assertAlmostEqual(r["olasilik"], 0.56); self.assertAlmostEqual(r["ev"], round(0.56 * 0.85 - 0.44, 4))
         self.assertIsNotNone(json.loads(r["gostergeler"])); self.assertEqual(r["kullanilan"], "bb,rsi")
-        m.fiyat("BTC", NOW + 121, 100.0); m.fiyat("BTC", NOW + 181, 99.0); m.fiyat("BTC", NOW + 182, 99.0)
+        m.fiyat("BTC", NOW + 121, 100.0); m.fiyat("BTC", NOW + 151, 99.5); m.fiyat("BTC", NOW + 181, 99.0); m.fiyat("BTC", NOW + 182, 99.0)
         self.assertAlmostEqual(m._al("nakit"), 995.0)                                    # kayıp: tutar geri gelmez
         self.assertEqual(self.satir("aktif")["durum"], "kaybetti")
 
@@ -503,7 +510,7 @@ class EkranTest(unittest.TestCase):
         db = sqlite3.connect(self.yol); m = M.Master(db, saat=lambda: NOW, karne=onayli_karne())
         db.execute("INSERT INTO sm_ozet(hesap, strateji, tf, kazandi, kaybetti) VALUES('golge','donus',60,60,40)"); db.commit()
         m.karar([karar(t=NOW - 200)], {"BTC": dict(ok=True)}, NOW - 200)
-        m.fiyat("BTC", NOW - 199, 100.0); m.fiyat("BTC", NOW - 139, 101.0); m.fiyat("BTC", NOW - 138, 101.0)
+        m.fiyat("BTC", NOW - 199, 100.0); m.fiyat("BTC", NOW - 169, 100.5); m.fiyat("BTC", NOW - 139, 101.0); m.fiyat("BTC", NOW - 138, 101.0)
         m.karar([karar(t=NOW - 30)], {"BTC": dict(ok=True)}, NOW - 30); m.fiyat("BTC", NOW - 29, 101.0)
         m.nabiz(NOW - 5, dict(ws_ok=True, saat_ok=True)); db.close()
 
@@ -534,7 +541,7 @@ class EkranTest(unittest.TestCase):
             for x in kr["kombolar"]:
                 self.assertTrue(x["ad"].startswith("Kombinasyon: ")); self.assertIn(x["durum"], ("onayli", "golgede", "elendi"))
         else:                                                                            # NATIVE V2 pasif: karar ekranı Kripton'suz
-            self.assertEqual(len(sc["gostergeler"]["kutuphane"]), len(GOSTERGELER) - len(KK.OZGU_GOSTERGELER))
+            self.assertEqual(len(sc["gostergeler"]["kutuphane"]), len(GOSTERGELER) - len(KK.BAGIMLI_KARTLAR & {g[0] for g in GOSTERGELER}))  # V29 üretim: hma da bağımlı
             self.assertEqual(len(sc["stratejiler"]), (len(STRATEJILER) - len(KRIPTON) + len(TERS)) * len(TF_SN))
             self.assertEqual({x["kaynak"] for x in sc["stratejiler"]}, {"temel"})
             kr = sc["kripton"]; json.dumps(kr)

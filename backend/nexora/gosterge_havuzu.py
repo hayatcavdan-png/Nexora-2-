@@ -158,11 +158,15 @@ def kartlar(karne=None):
     return out
 
 
-def oylar(g):
+def oylar(g, *, arsiv=False, secili=None):
     """{kod: −1 / 0 / +1 ya da None (veri yok)} — yalnızca yön oyu veren göstergeler (canlı-yalnız OBI dahil)."""
     out = {}
+    bagimsiz = not arsiv and not kripton_kapi.aktif()
     for k, (rol, _, f) in OY.items():
-        if rol == "kalite": continue
+        if rol == "kalite" or (secili is not None and k not in secili): continue
+        if bagimsiz and k in kripton_kapi.BAGIMLI_KARTLAR:
+            out[k] = None
+            continue
         try: out[k] = f(g)
         except (KeyError, TypeError): out[k] = None
     return out
@@ -170,7 +174,7 @@ def oylar(g):
 
 def oy_dizisi(g):
     """Laboratuvar için YON_SIRA sırasıyla oylar; verisi olmayan 0 (dizide 'veri yok' ayrıca sayılmaz)."""
-    v = oylar(g)
+    v = oylar(g, arsiv=True)
     return [v[k] or 0 for k in YON_SIRA]
 
 
@@ -237,7 +241,9 @@ def modeller(karne, grup, hepsi=False):
     out = {}
     for h in ((karne or {}).get("gruplar", {}).get(grup) or {}).get("hucreler", []):
         if (hepsi or h.get("durum") in ("golge", "onay")) and h.get("model"):
-            out[int(h["tf"])] = HavuzModeli(h["model"])
+            model = HavuzModeli(h["model"])
+            if kripton_kapi.aktif() or not kripton_kapi.havuz_bagimli(model):
+                out[int(h["tf"])] = model
     return out
 
 

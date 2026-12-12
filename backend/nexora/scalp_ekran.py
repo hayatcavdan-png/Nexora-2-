@@ -10,21 +10,25 @@ from nexora import scalp_master as M
 from nexora.scalp_gosterge import AILELER, GOSTERGELER, REJIM_AD
 from nexora import kripton_kapi
 from nexora import scalp_kripton as KR
-from nexora.scalp_strateji import KRIPTON, STRATEJI_ACIKLAMA, STRATEJILER, TERS, TF_SN, strateji_ad
+from nexora.scalp_strateji import KRIPTON, STRATEJI_ACIKLAMA, STRATEJILER, TEMEL, TERS, TF_SN, strateji_ad
 
 KATALOG_YOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "veri", "kripton_katalog.json")
 _katalog = dict(mtime=None, v=None)
 _GOSTERGE_AD = {k: a for k, a, *_ in GOSTERGELER}
 
 SESSIZ_SN = 120
-_karne = dict(mtime=None, v=None)
+_karne = dict(stamp=None, v=None, identity={})
 
 
 def karne():
-    """Karne dosyası (değişince yeniden okunur)."""
-    try: mt = os.path.getmtime(M.KARNE_YOL)
-    except OSError: return None
-    if _karne["mtime"] != mt: _karne.update(mtime=mt, v=M.karne_yukle())
+    """Karne ve kimlik aynı baytlardan okunur."""
+    stamp = M.scalp_karne_contract.stamp(M.KARNE_YOL)
+    if stamp is None:
+        _karne.update(stamp=None, v=None, identity={})
+        return None
+    if _karne["stamp"] != stamp:
+        value, identity = M.scalp_karne_contract.load(M.KARNE_YOL, "master")
+        _karne.update(stamp=stamp, v=value, identity=identity)
     return _karne["v"]
 
 
@@ -114,6 +118,54 @@ def _hucre_istat(c, hesap):
     return out
 
 
+def _islem_engelleri(dur, karne_verisi, model_rows):
+    saglik = _json(dur.get("saglik")) or {}
+    teshis = saglik.get("karar_teshis") or {}
+    sayaclar = teshis.get("karar") or {}
+    roller = {(r["tf"], r["tur"]) for r in model_rows}
+    modeller = (karne_verisi or {}).get("modeller") or {}
+    kimlik = saglik.get("karne_kimligi") or {}
+    motor_sha = (kimlik.get("master") or {}).get("sha256")
+    panel_sha = _karne["identity"].get("sha256")
+    global_cells = {(h["strateji"], h["tf"]) for h in (karne_verisi or {}).get("hucreler", [])}
+    combination = {(h["strateji"], h["tf"]) for h in
+                   ((karne_verisi or {}).get("kripton") or {}).get("kombo_hucreleri", []) if h.get("golge")}
+    approved = M.onayli_hucreler(karne_verisi)
+    labels = {
+        "VETO_KARNE": "Karne finansal onayı yok",
+        "VETO_KARNE_KIMLIK": "Karne dosyası değişti, motor yeniden yüklemeli",
+        "VETO_SKOR_MIN": "Minimum skor karşılanmadı",
+        "VETO_KARANTINA": "Hücre karantinada",
+        "VETO_CANLI_TEYIT": "Canlı gölge örneklemi yetersiz",
+        "VETO_BASABAS": "Canlı sonuç başa baş altında",
+        "VETO_RISK": "Risk limiti",
+        "VETO_MANUEL_DURDURMA": "Manuel durdurma",
+        "VETO_EV": "Beklenen getiri şartı karşılanmadı",
+    }
+    return dict(
+        odeme_modeli="fixed_expiry",
+        kapsama=dict(global_hucre=len(global_cells), arsiv_kombinasyon=len(combination),
+                     tarihsel_gorunum=len(global_cells | combination),
+                     global_onayli=sum((s, tf, None) in approved for s, tf in global_cells)),
+        veto_nedenleri=[dict(kod=k, ad=label, n=sayaclar.get(k, 0) if teshis.get("bas") is not None else None)
+                        for k, label in labels.items()],
+        manuel_durdurma=bool(dur["durduruldu"]) if "durduruldu" in dur else None,
+        manuel_durdurma_ts=dur.get("durdur_ts"),
+        karne_vetosu=sayaclar.get("VETO_KARNE", 0) if teshis.get("bas") is not None else None,
+        sayac_bas=teshis.get("bas"),
+        sayac_nabiz=dur.get("nabiz"),
+        karne_kimligi=saglik.get("karne_kimligi"),
+        panel_karne_sha256=panel_sha,
+        motor_karne_yenileme_gerekli=saglik.get("karne_degisti"),
+        karne_kimligi_eslesiyor=(panel_sha == motor_sha) if panel_sha and motor_sha else None,
+        model_vadeleri=[
+            dict(tf=tf, karne=bool(modeller.get(str(tf))) if karne_verisi else None,
+                 aktif_kayit=(tf, "aktif") in roller, golge_kayit=(tf, "golge") in roller)
+            for tf in TF_SN
+        ],
+    )
+
+
 def detay(g, now, kripton_tam=False):
     """Scalping detay sekmeleri. g: grup() çıktısı (iç alanlarıyla).
     NATIVE V2: Kripton pasifken ana yanıtta Kripton yalnız kısa durum kaydıdır; Kripton/kombinasyon strateji satırları ve Kripton'a özgü
@@ -144,6 +196,10 @@ def detay(g, now, kripton_tam=False):
     kombo_kodlar = sorted({h["strateji"] for h in krl.get("kombo_hucreleri", []) if h.get("golge")})
     ters = {(h["strateji"], h["tf"]): h for h in kr.get("ters_hipotez", [])}
     radar = _json(dur.get("radar")) or {}
+    tam = kripton_tam or kripton_kapi.aktif()
+    if not tam:
+        radar["firsat"] = [f for f in radar.get("firsat") or []
+                           if f.get("strateji") in TEMEL or f.get("strateji") == M.HAVUZ]
     for f in radar.get("firsat") or []:
         f["strateji_ad"] = strateji_ad(f["strateji"]); f["rejim_ad"] = REJIM_AD.get(f.get("rejim"))
     saglik = _json(dur.get("saglik")) or {}
@@ -172,7 +228,6 @@ def detay(g, now, kripton_tam=False):
                                                           sinyal_n=m.get("sinyal_n"), sinyal_oran_pct=round(100 * m["sinyal_kaz"] / m["sinyal_n"], 2) if m.get("sinyal_n") else None)
     for tf, m in (kr.get("modeller") or {}).items():
         mod.setdefault(tf, {})["karne"] = dict(esik=m.get("esik"), egitim_n=m.get("egitim_n"))
-    tam = kripton_tam or kripton_kapi.aktif()
     ana = strat if tam else [x for x in strat if x["kaynak"] == "temel"]          # NATIVE V2: karar ekranı Kripton'suz
     gunluk = g.get("gunluk") or {}
     gun_kz = gunluk.get("kz") or 0.0
@@ -185,10 +240,11 @@ def detay(g, now, kripton_tam=False):
                        onayli_hucre=sum(1 for h in kr.get("hucreler", []) if h.get("onay")), hucre=len(kr.get("hucreler", [])),
                        golge_acik=golge_acik, golge_toplam=sum(v["n"] for v in golge.values()), saglik=saglik,
                        likidite=_json(dur.get("likidite")), son_saatlik=dur.get("son_saatlik"),
+                       islem_engelleri=_islem_engelleri(dur, kr, modeller),
                        basabas={str(tf): round(100 * M.basabas(tf), 2) for tf in TF_SN}, odeme={str(tf): M.ODEME[tf] for tf in TF_SN}),
             radar=radar, acik=g["_acik"], gecmis=[_islem_satiri(x) for x in gecmis], golge_gecmis=[_islem_satiri(x) for x in golge_gecmis],
             gostergeler=dict(kutuphane=[dict(kod=k, ad=a, aile=f, aile_ad=AILELER[f], veri=v, canli_yalniz=cy) for k, a, f, v, cy in GOSTERGELER
-                                        if tam or k not in kripton_kapi.OZGU_GOSTERGELER],
+                                        if tam or k not in kripton_kapi.BAGIMLI_KARTLAR],
                              canli=_json(dur.get("gostergeler"))),
             stratejiler=ana, ogrenme=dict(modeller=mod, olaylar=olaylar,
                                           karantina=[x for x in ana if x["durum"] == "karantina"],
@@ -291,6 +347,7 @@ def turbo_ozet_detay(g, now):
         golge_acik = c.execute("SELECT COUNT(*) FROM sm_islem WHERE hesap='golge' AND durum IN ('bekliyor','acik')").fetchone()[0]
         golge = _hucre_istat(c, 'golge')
         durumlar = {(r['strateji'], r['tf']): r for r in K._q(c, 'SELECT * FROM sm_strateji')}
+        modeller = K._q(c, 'SELECT tf, tur FROM sm_model')
     finally:
         c.close()
     aktif = {}
@@ -314,4 +371,4 @@ def turbo_ozet_detay(g, now):
     gunluk = g.get('gunluk') or {}
     gun_kz = gunluk.get('kz') or 0.0
     portfoy = kr.get('portfoy')
-    return dict(scalp=dict(surum='7.4', paper=True, uyari="PAPER ölçüm · Hyperliquid fiyatı · Pocket Option'daki gerçek sonuç değildir · kâr garantisi yoktur", durum_metni=_durum_metni(kr, strat), genel=dict(aktif_izinli=sum((1 for x in strat if x['backtest'] and x['backtest']['onay'] and (x['durum'] != 'karantina'))), onayli_hucre=sum((1 for h in kr.get('hucreler', []) if h.get('onay'))), hucre=len(kr.get('hucreler', [])), golge_acik=golge_acik, golge_toplam=sum((v['n'] for v in golge.values())), saglik=saglik, likidite=_json(dur.get('likidite')), son_saatlik=dur.get('son_saatlik'), basabas={str(tf): round(100 * M.basabas(tf), 2) for tf in TF_SN}, odeme={str(tf): M.ODEME[tf] for tf in TF_SN}), risk=dict(kurallar=M.RISK, gun_kz=gun_kz, acik_risk=g.get('kullanilan'), gun_sinir=round(M.RISK['gunluk_zarar_pct'] * ((g.get('deger') or 0) - gun_kz), 2), portfoy=portfoy, kalibrasyon=kr.get('kalibrasyon'), karne=dict(donem=kr.get('donem'), kaynak=kr.get('kaynak'), toplam_simule=kr.get('toplam_simule'), coin_hucre=len(kr.get('coin_hucreleri', [])), coin_onayli=sum((1 for h in kr.get('coin_hucreleri', []) if h.get('onay')))))))
+    return dict(scalp=dict(surum='7.4', paper=True, uyari="PAPER ölçüm · Hyperliquid fiyatı · Pocket Option'daki gerçek sonuç değildir · kâr garantisi yoktur", durum_metni=_durum_metni(kr, strat), genel=dict(aktif_izinli=sum((1 for x in strat if x['backtest'] and x['backtest']['onay'] and (x['durum'] != 'karantina'))), onayli_hucre=sum((1 for h in kr.get('hucreler', []) if h.get('onay'))), hucre=len(kr.get('hucreler', [])), golge_acik=golge_acik, golge_toplam=sum((v['n'] for v in golge.values())), saglik=saglik, likidite=_json(dur.get('likidite')), son_saatlik=dur.get('son_saatlik'), islem_engelleri=_islem_engelleri(dur, kr, modeller), basabas={str(tf): round(100 * M.basabas(tf), 2) for tf in TF_SN}, odeme={str(tf): M.ODEME[tf] for tf in TF_SN}), risk=dict(kurallar=M.RISK, gun_kz=gun_kz, acik_risk=g.get('kullanilan'), gun_sinir=round(M.RISK['gunluk_zarar_pct'] * ((g.get('deger') or 0) - gun_kz), 2), portfoy=portfoy, kalibrasyon=kr.get('kalibrasyon'), karne=dict(donem=kr.get('donem'), kaynak=kr.get('kaynak'), toplam_simule=kr.get('toplam_simule'), coin_hucre=len(kr.get('coin_hucreleri', [])), coin_onayli=sum((1 for h in kr.get('coin_hucreleri', []) if h.get('onay')))))))

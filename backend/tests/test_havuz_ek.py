@@ -238,8 +238,10 @@ class Kurallar(unittest.TestCase):
         """V28 (üretim kripton_kapi): havuz listesinde Kripton'a bağımlı kart (hma) olan model pasifte HOLD (None) verir."""
         g = hesapla(seri(400))[-1]
         md = dict(kumeler=[dict(ad="SMA", uyeler=["sma20"])], agirlik=[1.0], sabit=0.0, esik=0.0)
-        on = [k for k in GH.YON_SIRA if GH.oylar(g)[k] is not None][:10]
+        with unittest.mock.patch.dict("os.environ", {"NEXORA_KRIPTON": "aktif"}):   # V29 üretim: pasifte hma oyu None
+            on = [k for k in GH.YON_SIRA if GH.oylar(g)[k] is not None][:10]
         self.assertIn("hma", on)
+        self.assertIsNone(GH.oylar(g)["hma"])                                       # pasif: bağımlı kart oylamaz
         with unittest.mock.patch.dict("os.environ", {"NEXORA_KRIPTON": "pasif"}):
             self.assertIsNone(GH.HavuzModeli(dict(md, havuz=on)).karar(g))
 

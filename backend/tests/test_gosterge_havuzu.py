@@ -3,7 +3,7 @@ BTC / Hyperliquid gölge ölçümü (HL veritabanına yazmaz, girişten sonraki 
 import hashlib, json, os, random, shutil, sqlite3, sys, tempfile, threading, unittest, urllib.error, urllib.request
 from unittest import mock
 
-from nexora import gosterge_havuzu as GH, havuz_ekran, havuz_golge as HG
+from nexora import gosterge_havuzu as GH, havuz_ekran, havuz_golge as HG, kripton_kapi
 from nexora.scalp_gosterge import GOSTERGELER, Gostergeler
 
 try:
@@ -291,7 +291,8 @@ class GercekKarne(unittest.TestCase):
 
     def test_yalniz_gecen_hucreler_canli_model_olur(self):
         for grup, G in self.k["gruplar"].items():
-            gecen = {h["tf"] for h in G["hucreler"] if h["durum"] in ("onay", "golge")}
+            gecen = {h["tf"] for h in G["hucreler"] if h["durum"] in ("onay", "golge")          # V29 üretim: pasifte Kripton'a
+                     and (kripton_kapi.aktif() or not kripton_kapi.havuz_bagimli(GH.HavuzModeli(h["model"])))}   # bağımlı model yüklenmez
             self.assertEqual(set(GH.modeller(self.k, grup)), gecen)
             self.assertEqual(set(GH.onayli(self.k, grup)), {h["tf"] for h in G["hucreler"] if h["durum"] == "onay"})
 

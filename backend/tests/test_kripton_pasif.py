@@ -57,7 +57,7 @@ class PasifTest(unittest.TestCase):
 
     def test_55_alan_eksik_sifir_gosterilmez(self):
         oz = ozet_degerler(_son_g())
-        self.assertEqual([k for k in ALAN_34 if k not in oz and k != "obi"], [])      # OBI yalnız canlı emir defteriyle
+        self.assertEqual([k for k in ALAN_34 if k not in oz and k != "obi"], ["hma"])  # OBI yalnız canlı; V29 üretim: hma bağımlı
         self.assertEqual(len(ALAN_34) + len(KRIPTON_OZET), 55)
         self.assertEqual(sorted(k for k in KRIPTON_OZET if k in oz), ["rsi7"])        # ema100 seviye alanlarında, rsi7 özette
         self.assertNotIn(0, [oz.get(k, "yok") for k in kripton_kapi.OZGU_ALANLAR])
@@ -81,7 +81,10 @@ class PasifTest(unittest.TestCase):
         self.assertEqual(hashlib.sha256(open(yol, "rb").read()).hexdigest(), HAVUZ_KARNE_SHA256)
         karne = GH.karne_yukle(); g = _son_g(); bagimli = 0
         for grup, d in karne["gruplar"].items():
-            for tf, md in GH.modeller(karne, grup, hepsi=True).items():
+            self.assertFalse(any(kripton_kapi.havuz_bagimli(x) for x in GH.modeller(karne, grup, hepsi=True).values()))  # V29: yüklenmez
+            for h in d["hucreler"]:
+                if not h.get("model"): continue
+                md = GH.HavuzModeli(h["model"])                                          # arşivdeki model doğrudan kurulsa bile HOLD
                 if not kripton_kapi.havuz_bagimli(md): continue
                 bagimli += 1; w0, k0 = list(md.w), [list(k) for k in md.kumeler]
                 self.assertIsNone(md.karar(g)); self.assertIsNone(havuz_sinyali(md, g))
@@ -164,9 +167,11 @@ class PasifVarsayilanTest(unittest.TestCase):
 
     def test_havuz_bagimli_modeller_hold(self):
         karne = GH.karne_yukle(); g = _son_g(); n = 0
-        for grup in karne["gruplar"]:
-            for tf, md in GH.modeller(karne, grup, hepsi=True).items():
-                if kripton_kapi.havuz_bagimli(md): n += 1; self.assertIsNone(md.karar(g))
+        for grup, d in karne["gruplar"].items():
+            self.assertFalse(any(kripton_kapi.havuz_bagimli(x) for x in GH.modeller(karne, grup, hepsi=True).values()))  # V29: yüklenmez
+            for h in d["hucreler"]:
+                md = GH.HavuzModeli(h["model"]) if h.get("model") else None
+                if md is not None and kripton_kapi.havuz_bagimli(md): n += 1; self.assertIsNone(md.karar(g))
         self.assertEqual(n, 6)
 
 
