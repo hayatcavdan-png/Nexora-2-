@@ -546,7 +546,7 @@ fun AnaUstBaslik(git: (String) -> Unit, kurucu: Boolean = true) {
 /** Bağlantı yokken Ana Sayfa'da yalnızca bu kart görünür (sıfır bakiye gibi yanıltıcı değerler gösterilmez). */
 @Composable
 fun BaglanKarti(url: String, key: String, hata: String, kaydet: (String, String) -> Unit) {
-    var u by remember(url) { mutableStateOf(if (url.contains("127.0.0.1")) "http://100.105.213.95:8000" else url) }
+    var u by remember(url) { mutableStateOf(baglantiOnerisi(url)) }      // V31: sabit özel IP yok (BuildConfig)
     var k by remember(key) { mutableStateOf(key) }
     Column {
     NexoKonusuyor(if (hata.isEmpty()) "Merhaba! Ben Nexo, NEXORA'nın yapay zekâ robotu. Sunucuya bağlanınca işe koyuluyorum."

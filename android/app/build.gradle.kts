@@ -6,12 +6,25 @@ require(releaseCode >= versionCodeFloor) {
     "NEXORA versionCode $releaseCode is below the distribution floor $versionCodeFloor."
 }
 
+// V31: APK'ya sabit özel IP gömülmez. Varsayılan sunucu adresi yalnız derleme anında -PnexoraDefaultServer=... ile
+// verilebilir (boş = kullanıcı adresi uygulamada girer). Biçim doğrulanır; tırnak/boşluk enjeksiyonu reddedilir.
+val defaultServer = (providers.gradleProperty("nexoraDefaultServer").orNull ?: "").trim()
+require(defaultServer.isEmpty() || Regex("^https?://[A-Za-z0-9.\\-]+(:[0-9]{1,5})?$").matches(defaultServer)) {
+    "nexoraDefaultServer geçersiz: yalnız http(s)://ana-bilgisayar[:port] kabul edilir."
+}
+defaultServer.substringAfterLast(':').toIntOrNull()?.let { port ->
+    require(port in 1..65535) { "nexoraDefaultServer geçersiz port: $port" }
+}
+
 val relStore = (providers.gradleProperty("nexoraReleaseStoreFile").orNull ?: System.getenv("NEXORA_RELEASE_STORE_FILE"))?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.nexora.app"
     compileSdk = 34
-    defaultConfig { applicationId = "com.nexora.app"; minSdk = 26; targetSdk = 34; versionCode = releaseCode; versionName = releaseName }
+    defaultConfig {
+        applicationId = "com.nexora.app"; minSdk = 26; targetSdk = 34; versionCode = releaseCode; versionName = releaseName
+        buildConfigField("String", "NEXORA_VARSAYILAN_SUNUCU", "\"$defaultServer\"")
+    }
     // V23-12: gerçek dağıtım anahtarı yalnız ortamdan/gradle özelliğinden (depoya YAZILMAZ). Verilmezse release, depodaki
     // herkese açık debug anahtarıyla imzalanır = TEST imzası; dağıtım öncesi `nexoraReleaseGate` bunu reddeder.
     signingConfigs {

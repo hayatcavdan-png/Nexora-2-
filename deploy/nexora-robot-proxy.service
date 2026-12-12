@@ -1,0 +1,22 @@
+# V31: Üretim birimi DEĞİL, kullanıcının doğruladığı üretim yapılandırmasından (salt okunur kanıt) yeniden kurulmuştur.
+# Depo referansıdır; sunucuya kurulmadı. Sözleşme testleri: backend/tests_nexora_claude/test_v31_proxy_isci.py
+[Unit]
+Description=NEXORA robot proxy (sanal; journal gözleminden robot DB'si; ağ yok)
+
+[Service]
+Type=oneshot
+User=997
+Group=988
+SupplementaryGroups=systemd-journal
+UMask=0077
+WorkingDirectory=/opt/nexora/backend
+ExecStart=/usr/bin/python3 -B /opt/nexora/backend/nexora_robot_worker.py
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateNetwork=true
+ReadWritePaths=/var/lib/nexora-robot
+TimeoutStartSec=25
+MemoryMax=96M
+Nice=10

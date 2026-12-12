@@ -1,0 +1,12 @@
+# V31: kullanıcının doğruladığı üretim zamanlayıcısından yeniden kurulmuştur (depo referansı; kurulmadı).
+[Unit]
+Description=NEXORA robot proxy zamanlayıcısı
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=15s
+AccuracySec=1s
+Unit=nexora-robot-proxy.service
+
+[Install]
+WantedBy=timers.target
