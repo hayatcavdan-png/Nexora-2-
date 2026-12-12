@@ -66,6 +66,8 @@ def motor_sec():
         raise MotorYapilandirmaHatasi("ENGINE_CONTRACT_INVALID", f"'{modul}' yüklenemedi: eksik bağımlılık {e.name}")
     except gercek_motor.MotorSozlesmeHatasi as e:
         raise MotorYapilandirmaHatasi("ENGINE_CONTRACT_INVALID", str(e))
+    except ImportError as e:                    # 'from paket import ad' başarısız: eksik bağımlılığın adı söylenir
+        raise MotorYapilandirmaHatasi("ENGINE_CONTRACT_INVALID", f"'{modul}' yüklenemedi: eksik bağımlılık ({str(e).split(' (')[0][:120]})")
     except Exception as e:                      # modül/fabrika hatası: fail-closed, kodlu (iç ayrıntı yalnız tür adı)
         raise MotorYapilandirmaHatasi("ENGINE_CONTRACT_INVALID", f"'{modul}' motoru kurulamadı: {type(e).__name__}")
 
@@ -149,12 +151,21 @@ class Baglama:
         self.motor = motor
         self.yasam = RobotYasam(self.motor, kilit_sorgu=self._risk_kilitleri)     # işçi düzeyinde de kilit denetimi
         self.zincir = kontrol.KontrolZinciri(self.c, self.yasam, self.motor.gozlem, sahip=SAHIP)
+        bag = getattr(self.motor, "yapilandirma_bagla", None)          # V25: uygulama ayarları gerçek motora ulaşır
+        if callable(bag):
+            bag(self._yapilandirma)
         self.hiz = hiz or api.Hiz()
+
+    def _yapilandirma(self, g: str) -> dict:
+        with self.zincir._db:
+            return json.loads(depo.robot(self.c, SAHIP, g)["config_json"])
 
     def _risk_kilitleri(self, g: str) -> list:
         with self.zincir._db:
             latches = json.loads(depo.robot(self.c, SAHIP, g)["latches"])
-        return [x for x in latches if x in kontrol.RISK_KILITLERI]
+        risk = [x for x in latches if x in kontrol.RISK_KILITLERI]
+        motor_kilit = getattr(self.motor, "kilitler", None)            # V25: motorun kendi kilitleri de başlatmayı keser
+        return risk + (motor_kilit(g) if callable(motor_kilit) else [])
 
     def isle(self, method: str, yol: str, sorgu: str, govde: bytes, yetki: Optional[str]) -> tuple:
         """server.py kimliği belirler (yetki: 'kurucu'/'uye'/None); rol beyanı istemciden alınmaz."""

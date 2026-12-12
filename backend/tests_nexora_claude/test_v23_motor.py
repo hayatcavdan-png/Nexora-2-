@@ -27,6 +27,7 @@ def temiz(monkeypatch):
     ("gelistirme", "gelistirme", "0.0.0.0"), (None, "gelistirme", None), ("GELISTIRME", "gelistirme", None),
 ])
 def test_sentetik_motor_kosullar_tam_degilse_reddedilir(monkeypatch, motor, ortam, host):
+    monkeypatch.setenv("NEXORA_GERCEK_MOTOR_MODUL", "olmayan_motor_v23")
     for k, v in (("NEXORA_ROBOT_MOTOR", motor), ("NEXORA_ORTAM", ortam), ("NEXORA_HOST", host)):
         if v is not None:
             monkeypatch.setenv(k, v)
@@ -43,7 +44,8 @@ def test_sentetik_motor_yalniz_acik_gelistirme_ve_loopback(monkeypatch, host):
     assert isinstance(SB.motor_sec(), SB.GelistirmeMotoru)
 
 
-def test_gercek_motor_kaynagi_yoksa_fail_closed_ve_dosyalar_adlandirilir(tmp_path):
+def test_gercek_motor_kaynagi_yoksa_fail_closed_ve_dosyalar_adlandirilir(tmp_path, monkeypatch):
+    monkeypatch.setenv("NEXORA_GERCEK_MOTOR_MODUL", "olmayan_motor_v23")         # V25: varsayılan modül artık depoda
     with pytest.raises(SB.MotorYapilandirmaHatasi) as e:
         SB.motor_sec()
     assert e.value.kod == "ENGINE_SOURCE_MISSING"
@@ -66,6 +68,7 @@ def test_sunucu_baslangici_yanlis_yapilandirmada_durur(monkeypatch, tmp_path):
             SB.baslangic_dogrula("100.64.1.2")                                     # Tailscale adresinde sentetik YOK
         SB.sifirla(); SB.baslangic_dogrula("127.0.0.1")                            # yerel geliştirme: serbest
         monkeypatch.delenv("NEXORA_ROBOT_MOTOR")
+        monkeypatch.setenv("NEXORA_GERCEK_MOTOR_MODUL", "olmayan_motor_v23")
         SB.sifirla()                                                               # her süreç başlangıcı temiz
         with pytest.raises(SystemExit):
             SB.baslangic_dogrula("127.0.0.1")                                      # gerçek motor seçili, kaynak yok
@@ -153,7 +156,7 @@ def test_adaptor_uyum_zinciri_uretim_bicimli_test_ikizi(tmp_path):
 
 
 @pytest.mark.skipif(not os.environ.get("NEXORA_GERCEK_MOTOR_MODUL_UYUM"),
-                    reason="BLOCKED_ACCESS: gerçek nexora_robot kaynakları yok (NEXORA_GERCEK_MOTOR_MODUL_UYUM=<modül> ile koşar)")
+                    reason="BLOCKED_ACCESS: üretim robot_bridge.py yok; gerçek motor V25 testlerinde arabirim ikiziyle sınanır (test_v25_gercek_motor*.py). Kaynak gelince NEXORA_GERCEK_MOTOR_MODUL_UYUM=nexora_robot_motor ile koşar")
 def test_adaptor_uyum_zinciri_gercek_modul(tmp_path):
     _uyum(tmp_path, os.environ["NEXORA_GERCEK_MOTOR_MODUL_UYUM"])
 

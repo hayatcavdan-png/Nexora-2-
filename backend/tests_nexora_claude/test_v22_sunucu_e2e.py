@@ -96,11 +96,11 @@ def test_bozuk_json_ve_yanlis_grup(sunucu):
 
 
 def test_sentetik_izni_yoksa_gercek_server_503_verir(sunucu, monkeypatch):
-    """V23-04: aynı gerçek server.py, sentetik izin kaldırılınca motoru başlatmaz (gerçek motor kaynağı yok → 503)."""
+    """V23-04/V25: sentetik izin kaldırılınca gerçek motor adaptörü yüklenir; üretim bağımlılığı robot_bridge yok → kodlu 503."""
     from nexora_claude import sunucu_baglama
     monkeypatch.delenv("NEXORA_ROBOT_MOTOR"); sunucu_baglama.sifirla()
     s, r = _cagir(sunucu, "/nexora-robot/control", {"group": "hl", "action": "start"})
-    assert s == 503 and r["error"]["code"] == "ENGINE_SOURCE_MISSING"
+    assert s == 503 and r["error"]["code"] == "ENGINE_CONTRACT_INVALID" and "robot_bridge" in r["error"]["message"], (s, r)
     monkeypatch.setenv("NEXORA_ROBOT_MOTOR", "gelistirme"); monkeypatch.setenv("NEXORA_HOST", "100.64.0.9"); sunucu_baglama.sifirla()
     s, r = _cagir(sunucu, "/nexora-robot/control", {"group": "hl", "action": "start"})
     assert s == 503 and r["error"]["code"] == "SYNTHETIC_ENGINE_FORBIDDEN"

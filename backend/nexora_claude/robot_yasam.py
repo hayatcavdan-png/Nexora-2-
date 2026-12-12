@@ -35,6 +35,13 @@ class RobotYasam:
         self._d[g].update(state=st, code=code, since=self.saat())
         return self.durum(g, _kilitli=True)
 
+    def _kilitler(self, g: str) -> list:
+        """Kilit sorgusu okunamazsa (DB kilitli/yok) fail-closed: bilinmeyen kilit (istisna dışarı sızmaz)."""
+        try:
+            return list(self.kilit_sorgu(g))
+        except Exception:
+            return ["ENGINE_LATCH_UNKNOWN"]
+
     def durum(self, g: str, _kilitli: bool = False) -> dict:
         if g not in GRUPLAR:
             return {"ok": False, "error": {"code": "BAD_GROUP", "message": "grup scalp/hl olmalı"}}
@@ -69,7 +76,7 @@ class RobotYasam:
                 k = yetki.karar("SANAL_EMIR", b)
                 self._set(g, "BLOCKED", k.kod)
                 return {"ok": False, "group": g, "state": "BLOCKED", "error": k.json() | {"code": k.kod}}
-            kil = self.kilit_sorgu(g)
+            kil = self._kilitler(g)
             if kil:
                 self._set(g, "BLOCKED", "LATCHED")
                 return {"ok": False, "group": g, "state": "BLOCKED",
@@ -105,6 +112,14 @@ class RobotYasam:
         with self._k:
             onceki = self._d[g]["state"]
             if onceki == "STOPPED":
+                # V25: kalıcı motor süreç yeniden başlatmasından sonra hâlâ çalışıyor olabilir (bellek durumu STOPPED).
+                # Motor durdurması idempotenttir: STOP her zaman motora iletilir (STOP önceliği).
+                try:
+                    self.motor.durdur(g)
+                except Exception as e:
+                    self._set(g, "ERROR", "ENGINE_STOP_FAILED:" + type(e).__name__)
+                    return {"ok": False, "group": g, "state": "ERROR",
+                            "error": {"code": "ENGINE_STOP_FAILED", "message": "ENGINE_STOP_FAILED:" + type(e).__name__}}
                 return self.durum(g, _kilitli=True) | {"duplicate": True}
             self._set(g, "STOPPING")
         try:
@@ -143,8 +158,9 @@ class RobotYasam:
             if self._d[g]["state"] != "PAUSED":
                 return {"ok": False, "group": g, "state": self._d[g]["state"],
                         "error": {"code": "NOT_PAUSED", "message": "yalnız duraklatılmış robot devam eder"}}
-            if self.kilit_sorgu(g) or b.rol != "kurucu":
-                self._set(g, "BLOCKED", "LATCHED" if self.kilit_sorgu(g) else "FORBIDDEN_ROLE")
+            kil = self._kilitler(g)
+            if kil or b.rol != "kurucu":
+                self._set(g, "BLOCKED", "LATCHED" if kil else "FORBIDDEN_ROLE")
                 return {"ok": False, "group": g, "state": "BLOCKED", "error": {"code": self._d[g]["code"], "message": "devam engellendi"}}
         try:
             self.motor.devam(g)

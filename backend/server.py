@@ -632,6 +632,17 @@ class H(BaseHTTPRequestHandler):
         except PermissionError as e: self._send(429, {"hata": str(e)})
         except ValueError: self._send(500, {"hata": "sunucu kasası okunamadı"})        # ayrıntı (anahtar vb.) yanıta yazılmaz
 
+    def _genesis(self):
+        kimlik = {"mode": "RESEARCH_ONLY", "activation": False, "financial_approval": False}
+        try:
+            from nexora import genesis_api
+            o = genesis_api.genesis_ozet(os.getenv("NEXORA_GENESIS_ROOT") or "/opt/nexora-genesis")
+            self._send(o.pop("http_durumu"), o)
+        except FileNotFoundError:
+            self._send(503, dict(kimlik, hata="GENESIS verisi yok", error_code="GENESIS_SOURCE_MISSING"))
+        except (ValueError, KeyError, TypeError, OSError) as e:    # boyut/etkinleştirme/biçim: fail-closed, ayrıntısız
+            self._send(503, dict(kimlik, hata="GENESIS verisi doğrulanamadı", error_code="GENESIS_INVALID:" + type(e).__name__))
+
     def do_GET(self):
         self._t0 = time.time()
         parts = urlsplit(self.path)
@@ -642,6 +653,8 @@ class H(BaseHTTPRequestHandler):
         if parts.path.startswith("/nexora-robot") and os.getenv("NEXORA_KONTROL_ZINCIRI") == "1":
             from nexora_claude import sunucu_baglama        # V22-11: geliştirme kontrol zinciri (varsayılan KAPALI)
             self._send(*sunucu_baglama.baglama().isle("GET", parts.path, parts.query, b"", yetki)); return
+        if parts.path == "/genesis":                        # V25: GENESIS araştırma özeti (salt okunur; yalnız kurucu: _izin)
+            self._genesis(); return
         self._onb = None
         sure = ONBELLEK_SN.get(parts.path)
         if sure and yetki == "kurucu" and not parts.query:   # 22.11: ağır raporlar kısa süre önbellekte (yenileme hızı)

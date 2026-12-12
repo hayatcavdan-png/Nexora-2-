@@ -8,8 +8,11 @@ Uyum testi: NEXORA_GERCEK_MOTOR_MODUL_UYUM=<modül> pytest tests_nexora_claude/t
 import importlib
 from typing import Any
 
-GEREKLI_KAYNAKLAR = ("nexora_robot*.py (Scalping ve Hyperliquid robot motorları)", "indicator_observer.py (gözlemci/telemetri)",
-                     "üretimde /nexora-robot yolunu sunan süreç/servis tanımı (systemd birimi veya giriş betiği)")
+GEREKLI_KAYNAKLAR = (            # V25: nexora_robot*.py ve indicator_observer.py V24 ile alındı; hâlâ eksik olanlar:
+    "nexora_claude/robot_bridge.py (motorun risk/çıkış kararları: opened, exit_reason, scalp_risk)",
+    "nexora/indicator_bbo.py + nexora/indicator_pool_research.py + nexora/research_models/models_bbo.json (gözlemci bağımlılıkları)",
+    "üretim scalp_takip.py (NEXORA_OBSERVATION yayan sürüm) ve server.py /nexora-robot yolu (üretim sürümü)",
+)
 YONTEMLER = ("baslat", "durdur", "duraklat", "devam", "saglikli", "gozlem")
 SENTETIK_KAYNAKLAR = {"DEVELOPMENT_SYNTHETIC"}
 
@@ -20,6 +23,7 @@ class MotorSozlesmeHatasi(RuntimeError):
 
 class GercekMotorAdaptoru:
     """Gerçek motoru doğrulayıp sarar. Sözleşme dışı motor kurulamaz; gözlem hatası boş telemetri (taze sayılmaz) olur."""
+    orders_enabled = False
 
     def __init__(self, motor: Any):
         eksik = [y for y in YONTEMLER if not callable(getattr(motor, y, None))]
@@ -28,6 +32,24 @@ class GercekMotorAdaptoru:
         if getattr(motor, "orders_enabled", None) is not False:     # bilinmeyen değer 'kapalı' değildir
             raise MotorSozlesmeHatasi("motor orders_enabled=False beyan etmiyor; sanal kapsam doğrulanamadı")
         self._m = motor
+        # Duraklatma yeteneği: beyan yoksa VAR sayılır (eski sözleşme); False ise zincir PAUSE/RESUME'u reddeder.
+        self.duraklatma_destekli = getattr(motor, "duraklatma_destekli", True) is not False
+
+    def yapilandirma_bagla(self, f) -> None:
+        bag = getattr(self._m, "yapilandirma_bagla", None)
+        if callable(bag):
+            bag(f)
+
+    def kilitler(self, g: str) -> list:
+        """Motorun kendi güvenlik kilitleri (V25). Yöntem yoksa []; okunamazsa fail-closed bilinmeyen kilit."""
+        f = getattr(self._m, "kilitler", None)
+        if not callable(f):
+            return []
+        try:
+            v = f(g)
+            return [str(x) for x in v] if isinstance(v, (list, tuple)) else ["ENGINE_LATCH_UNKNOWN"]
+        except Exception:
+            return ["ENGINE_LATCH_UNKNOWN"]
 
     def baslat(self, g: str) -> None:
         self._m.baslat(g)

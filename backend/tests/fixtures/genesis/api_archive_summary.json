@@ -1,0 +1,17 @@
+{
+  "model_files": 528,
+  "unique_model_sha256": 528,
+  "model_versions": {
+    "V4": 15,
+    "V5": 60,
+    "V7": 159,
+    "V8": 240,
+    "V9": 42,
+    "V10": 12
+  },
+  "indexed_archive_members": 2583,
+  "scope": "ARCHIVE_ONLY",
+  "activation": false,
+  "financial_approval": false,
+  "v6": "START_ONLY"
+}

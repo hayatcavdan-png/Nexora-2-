@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NEXORA V23 — eksik motor kaynaklarını GÜVENLİ şekilde paketleme (kullanıcı sunucuda çalıştırır).
+# NEXORA V23/V25 — eksik motor kaynaklarını GÜVENLİ şekilde paketleme (kullanıcı sunucuda çalıştırır).
 #   sudo bash deploy/v23_kaynak_aktar.sh [ARAMA_KOKU=/opt/nexora]
 # Yaptığı: aşağıdaki kaynakları bulur, gizli bilgi taraması yapar, yalnız .py/.service/.timer/.sh/.md kopyalar,
 #          ~/nexora_v23_kaynak_<zaman>.tar.gz + .sha256 üretir. Servislere, veritabanlarına, ayarlara DOKUNMAZ.
@@ -15,7 +15,8 @@ CIKIS="${HOME}/nexora_v23_kaynak_${ZAMAN}"
 LISTE="$(mktemp)"; trap 'rm -f "$LISTE"' EXIT
 
 # 1) Gerekli kaynaklar (backend/nexora_claude/gercek_motor.py GEREKLI_KAYNAKLAR ile aynı)
-find "$KOK" -xdev -type f \( -name 'nexora_robot*.py' -o -name 'indicator_observer.py' \) \
+find "$KOK" -xdev -type f \( -name 'nexora_robot*.py' -o -name 'indicator_observer.py' -o -name 'robot_bridge.py' \
+     -o -name 'indicator_bbo.py' -o -name 'indicator_pool_research.py' -o -name 'models_bbo.json' -o -name 'scalp_takip.py' \) \
      -not -path '*/.git/*' -not -path '*/venv/*' -not -path '*/site-packages/*' 2>/dev/null >> "$LISTE" || true
 # 2) /nexora-robot yolunu sunan süreç tanımı / giriş betiği
 grep -rlE 'nexora-robot|nexora_robot|indicator_observer' /etc/systemd/system "$KOK" \
@@ -30,7 +31,7 @@ GIZLI='(BEGIN [A-Z ]*PRIVATE KEY|PRIVATE_KEY|(api[_-]?key|secret|token|passw(or)
 SORUN=0
 while IFS= read -r f; do
   if echo "$f" | grep -Eq "$YASAK"; then echo "ATLANDI (yasak tür): $f"; continue; fi
-  case "$f" in *.py|*.service|*.timer|*.sh|*.md) ;; *) echo "ATLANDI (tür): $f"; continue;; esac
+  case "$f" in *.py|*.service|*.timer|*.sh|*.md|*/models_bbo.json) ;; *) echo "ATLANDI (tür): $f"; continue;; esac
   if grep -EqiI "$GIZLI" "$f"; then
     echo "GİZLİ BİLGİ ŞÜPHESİ — KOPYALANMADI: $f (satırlar: $(grep -EniI "$GIZLI" "$f" | cut -d: -f1 | tr '\n' ' '))"; SORUN=1; continue
   fi

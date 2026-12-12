@@ -218,6 +218,18 @@ class KontrolZinciri:
         if self.sahip is not None and owner != self.sahip:
             return self._red(403, g, cid, eylem, "FOREIGN_OWNER", "robot başka sahibe bağlı")
         self._olay("REQUEST", g, cid, action=eylem, legacy=legacy, idempotent=idem)
+        if eylem in ("PAUSE", "RESUME") and getattr(self.yasam.motor, "duraklatma_destekli", True) is False:
+            # V25: motor duraklatmayı desteklemiyorsa niyet DEĞİŞTİRİLMEZ (motor çalışırken 'duraklatıldı' gösterilmez)
+            return self._red(409, g, cid, eylem, "PAUSE_UNSUPPORTED", "motor duraklat/devam desteklemiyor; STOP kullanın",
+                             robot=self.kayit(owner, g))
+        if eylem in ("START", "RESUME"):
+            try:
+                kil = list(self.yasam.kilit_sorgu(g))
+            except Exception:
+                kil = ["ENGINE_LATCH_UNKNOWN"]
+            if kil:                               # V25: motor/risk kilidi niyet yazılmadan reddedilir
+                return self._red(409, g, cid, eylem, "LATCHED", "Güvenlik kilidi: " + ",".join(sorted(kil)),
+                                 robot=self.kayit(owner, g))
         if eylem in ("START", "RESUME") and not self._gz(g).get("model_hash"):
             return self._red(409, g, cid, eylem, "MODEL_MISSING", "yüklü ve doğrulanmış model yok; başlatılmadı",
                              robot=self.kayit(owner, g))
