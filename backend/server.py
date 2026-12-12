@@ -643,6 +643,14 @@ class H(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, OSError) as e:    # boyut/etkinleştirme/biçim: fail-closed, ayrıntısız
             self._send(503, dict(kimlik, hata="GENESIS verisi doğrulanamadı", error_code="GENESIS_INVALID:" + type(e).__name__))
 
+    def _report_snapshot(self, route, compute):
+        """V27 (üretim server.py): ağır kurucu raporları sınırlı anlık görüntüden (report_snapshot, TTL; TTL*3 sonrası 503).
+        Yalnız RAPOR gösterimi içindir; robot kontrol/tazelik kararlarında KULLANILMAZ."""
+        from nexora_claude.report_snapshot import read
+        self._onb = None
+        status, payload = read(route, compute)
+        self._send(status, payload)
+
     def _robot_uretim(self, method, parts, raw):
         """V26: üretim server.py'deki robot yolları (kontrol zinciri KAPALIYKEN). Yalnız kurucu (_izin), sorgu
         parametresi reddedilir, gövde boyutu üretimdeki sınırlarla aynı. True dönerse yanıt gönderilmiştir."""
@@ -689,9 +697,15 @@ class H(BaseHTTPRequestHandler):
         if parts.path.startswith("/nexora-robot") and self._robot_uretim("GET", parts, b""): return
         if parts.path == "/genesis":                        # V25: GENESIS araştırma özeti (salt okunur; yalnız kurucu: _izin)
             self._genesis(); return
+        if parts.path == "/nexora-gozlem":                  # V27 (üretim): gözlem özeti, salt okunur dosya; yalnız kurucu (_izin)
+            self._onb = None
+            if parts.query:
+                self._send(400, {"hata": "parametre desteklenmiyor"}); return
+            from nexora_observation_api import snapshot
+            self._send(*snapshot()); return
         self._onb = None
         sure = ONBELLEK_SN.get(parts.path)
-        if sure and yetki == "kurucu" and not parts.query:   # 22.11: ağır raporlar kısa süre önbellekte (yenileme hızı)
+        if sure and yetki == "kurucu" and not parts.query and parts.path not in ("/rapor", "/hazirlik", "/defter", "/gecmis"):   # 22.11 (+V27: report_snapshot yolları hariç)
             k = (parts.path, yetki)
             with _ONB_KILIT: v = _ONB.get(k)
             if v and time.time() - v[0] < sure:
@@ -788,7 +802,7 @@ class H(BaseHTTPRequestHandler):
         if parts.path == "/hazirlik":
             from nexora import hazirlik as _hz
             from nexora.etiket import ozet as _et
-            self._send(200, _hz.hazirlik(os.getenv("NEXORA_DB", "nexora_paper.db"), _et(os.getenv("ETIKET_DB", "nexora_etiket.db")))); return
+            self._report_snapshot("/hazirlik", lambda: _hz.hazirlik(os.getenv("NEXORA_DB", "nexora_paper.db"), _et(os.getenv("ETIKET_DB", "nexora_etiket.db")))); return
         if parts.path == "/uye/ben":
             u = self._uye()
             if u: self._send(200, uyelik.profil(u))
@@ -889,24 +903,26 @@ class H(BaseHTTPRequestHandler):
         elif self.path == "/portfoy": self._send(200, _sembollu_portfoy())
         elif self.path == "/islemler": self._send(200, _sembollu_islemler())
         elif self.path == "/takip": self._send(200, takip_ozeti())
-        elif self.path == "/gecmis": self._send(200, panel.gecmis(os.getenv("NEXORA_DB", "nexora_paper.db")))
+        elif self.path == "/gecmis": self._report_snapshot("/gecmis", lambda: panel.gecmis(os.getenv("NEXORA_DB", "nexora_paper.db")))
         elif self.path == "/cuzdanlar":                    # 6.0: arka plan önbelleği (ilk hesap uzunsa 'hazirlaniyor')
             self._send(200, _onbellekli("cuzdanlar", 60, _cuzdanlar_hesap))
         elif self.path == "/asamalar": self._send(200, panel.asamalar())
         elif self.path == "/defter":
             import portfoy_denetim
-            d = portfoy_denetim.denetle(os.getenv("NEXORA_DB", "nexora_paper.db"))
-            self._send(200, {k: d.get(k) for k in ("hazir", "nakit", "nakit_beklenen", "nakit_farki", "pozisyon_degeri", "toplam",
-                                                   "toplam_farki", "gerceklesen", "alim_ucreti", "gerceklesmemis", "en_buyuk",
-                                                   "supheli", "supheli_kz")})
+            def compute():
+                d = portfoy_denetim.denetle(os.getenv("NEXORA_DB", "nexora_paper.db"))
+                return {k: d.get(k) for k in ("hazir", "nakit", "nakit_beklenen", "nakit_farki", "pozisyon_degeri", "toplam",
+                                              "toplam_farki", "gerceklesen", "alim_ucreti", "gerceklesmemis", "en_buyuk",
+                                              "supheli", "supheli_kz")}
+            self._report_snapshot("/defter", compute)
         elif self.path == "/saglik":
-            self._send(200, panel.saglik(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("TRACKER_DB", "nexora_tracker.db")))
+            self._report_snapshot("/saglik", lambda: panel.saglik(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("TRACKER_DB", "nexora_tracker.db")))
         elif self.path == "/ayarlar": self._send(200, paper.ayarlar())
         elif self.path == "/model-filtre":
             self._send(200, dict(model_kapisi.ModelKapisi().durum(),
                                  golge=model_kapisi.golge_rapor(os.getenv("ETIKET_DB", "nexora_etiket.db"))))
         elif self.path == "/rapor":
-            self._send(200, build_report(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("TRACKER_DB", "nexora_tracker.db")))
+            self._report_snapshot("/rapor", lambda: build_report(os.getenv("NEXORA_DB", "nexora_paper.db"), os.getenv("TRACKER_DB", "nexora_tracker.db")))
         else: self._send(404, {"hata": "yok"})
     def do_POST(self):
         self._t0 = time.time()

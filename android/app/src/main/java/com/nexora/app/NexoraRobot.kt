@@ -18,10 +18,10 @@ private fun robotLabel(r: JSONObject?, error: Boolean): String = when {
     r.opt("running") !is Boolean -> "Durum doğrulanmadı"
     r.optString("reason") == "USER_PAUSE" -> "Kullanıcı duraklattı"
     r.optString("reason") == "USER_STOP" -> "Kullanıcı durdurdu"
-    r.optString("reason") == "PAUSED_DATA" -> "Veri bekleniyor · " + robVal(r, "pause_cause")
+    r.optString("reason") == "PAUSED_DATA" -> "Veri bekleniyor · " + veriNedeniMetni(r)
     r.optString("reason") == "LOSS_LIMIT" || r.optString("reason") == "LOSS_BUDGET" -> "Zarar sınırında durdu"
     !r.optBoolean("running") -> "Durduruldu · " + robVal(r, "reason")
-    !r.optBoolean("worker_fresh") -> "Veri güncelliği doğrulanmadı"
+    !r.optBoolean("worker_fresh") -> "Veri güncelliği doğrulanmadı · " + veriNedeniMetni(r)
     r.optString("reason") == "ENTRY_LIQUIDITY" -> "Son girişte likidite yetersiz · yeni sinyal bekleniyor"
     r.optJSONObject("pending") != null -> "Sanal pozisyon · " + robVal(r.optJSONObject("pending"), "status")
     else -> when (r.optString("model_state")) {

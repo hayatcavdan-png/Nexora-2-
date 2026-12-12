@@ -213,6 +213,24 @@ private fun komutBagi(cevap: JSONObject, r: JSONObject, komutKimligi: String?): 
  * once: komuttan önceki kayıt, komutKimligi: gönderilen command_id (V23-07 bağ doğrulaması),
  * sentetikKabul: yalnız izole testler (V23-04).
  */
+/** V27-3: veri/tazelik nedeni okunur metin + ham kod. Öncelik pause_cause (motor), sonra data_reason (zincir).
+ *  Eşikler sunucudadır (nabız 60 sn, besleme 90 sn); burada yalnız gösterilir. Bilinmeyen kod gizlenmez. */
+private val VERI_NEDENLERI = mapOf(
+    "WORKER_STALE" to "işçi nabzı bayat",
+    "FEED_STALE" to "piyasa verisi bayat",
+    "FUTURE_TIMESTAMP" to "zaman damgası gelecekte (saat kayması)",
+    "CONTINUITY_LOST" to "veri sürekliliği koptu",
+    "QUOTE_GAP" to "fiyat akışında boşluk",
+    "SOURCE_UNAVAILABLE" to "veri kaynağına ulaşılamıyor",
+    "MODEL_MISSING" to "model doğrulanamadı",
+    "WARMUP" to "model ısınıyor",
+)
+
+fun veriNedeniMetni(r: JSONObject): String {
+    val kod = r.metin("pause_cause") ?: r.metin("data_reason") ?: return "neden bilinmiyor"
+    return "${VERI_NEDENLERI[kod] ?: "bilinmeyen neden"} [$kod]"
+}
+
 fun komutSonucu(eylem: String, cevap: JSONObject?, hata: Throwable?, sonra: JSONObject?, once: JSONObject? = null,
                 komutKimligi: String? = null, sentetikKabul: Boolean = false): KomutSonuc {
     if (cevap == null) return KomutSonuc(false, hataKodu(hata), "Komut sunucuya ulaşmadı ya da yanıt süresi doldu (sonuç bilinmiyor; durumu yenileyin): " +
@@ -247,8 +265,7 @@ fun komutSonucu(eylem: String, cevap: JSONObject?, hata: Throwable?, sonra: JSON
             !kanit -> KomutSonuc(false, "TRANSITION_UNVERIFIED", "Çalışma durumu bu komutun geçişi olarak doğrulanamadı")
             r.bool("worker_fresh") == null -> KomutSonuc(false, "HEALTH_UNVERIFIED", "Robot çalışıyor görünüyor; motor/veri sağlığı doğrulanmadı")
             r.bool("worker_fresh") == false || r.optString("reason") == "PAUSED_DATA" ->
-                KomutSonuc(false, "RUNNING_NOT_READY", "Robot başladı ama işlem yapmaya hazır değil; veri: " +
-                    r.optString("pause_cause").ifEmpty { r.optString("data_reason").ifEmpty { "bilinmiyor" } })
+                KomutSonuc(false, "RUNNING_NOT_READY", "Robot başladı ama işlem yapmaya hazır değil; veri: " + veriNedeniMetni(r))
             r.optString("reason") == "WARMUP" || r.optString("model_state") == "WARMUP" ->
                 KomutSonuc(true, "RUNNING_WARMUP", "Sunucu onayladı: robot çalışıyor, model ısınıyor")
             else -> KomutSonuc(true, "RUNNING", if (eylem == "resume") "Sunucu onayladı: robot devam ediyor" else "Sunucu onayladı: robot çalışıyor")
