@@ -66,8 +66,10 @@ class RobotE2ETest {
         val diger = if (g == "scalp") "hl" else "scalp"
         val ilk = kayit(g)
         assertNotNull("sözleşmeye uygun durum (mode+scope, emir kapalı)", ilk)
-        assertEquals(RobotDurum.STOPPED, robotDurumu(ilk))
-        assertTrue(robotButonlari(ilk, null, false, true).baslat)
+        assertEquals(RobotDurum.STOPPED, robotDurumu(ilk, sentetikKabul = true))
+        assertEquals("uygulama sentetik motoru doğrulanmış saymaz", RobotDurum.NOT_VERIFIED, robotDurumu(ilk))
+        assertFalse(robotButonlari(ilk, null, false, true).baslat)
+        assertTrue(robotButonlari(ilk, null, false, true, sentetikKabul = true).baslat)
 
         val adimlar = listOf(
             Triple(baslat(g), "RUNNING", RobotDurum.RUNNING),
@@ -76,23 +78,31 @@ class RobotE2ETest {
             Triple(JSONObject().put("group", g).put("action", "stop"), "STOPPED", RobotDurum.STOPPED))
         for ((govde, kod, durum) in adimlar) {
             val girdi = govde.toString()
-            val s = robotKomutCalistir(url, anahtar, govde, sinirMs = 10_000)
+            val s = robotKomutCalistir(url, anahtar, govde, sinirMs = 10_000, sentetikKabul = true)
             assertTrue("$g ${govde.getString("action")}: ${s.kod} ${s.mesaj}", s.basarili)
             assertEquals(kod, s.kod)
             assertEquals("girdi değişmemeli", girdi, govde.toString())
             val r = kayit(g)
-            assertEquals(durum, robotDurumu(r))
-            assertEquals("DEVELOPMENT_SYNTHETIC", r!!.getString("telemetry_source"))
+            assertEquals(durum, robotDurumu(r, sentetikKabul = true))
+            assertEquals(r!!.getInt("intent_revision"), r.getInt("worker_revision"))         // V23-07: motor bu komutu uyguladı
+            assertEquals("DEVELOPMENT_SYNTHETIC", r.getString("telemetry_source"))
             assertFalse("diğer robot etkilenmez", kayit(diger)!!.getBoolean("running"))
         }
         val son = kayit(g)!!
-        assertEquals(4, son.getInt("intent_revision"))
+        assertEquals(ilk!!.getInt("intent_revision") + 4, son.getInt("intent_revision"))   // 4 komut = 4 niyet sürümü
         assertEquals("USER_STOP", son.getString("reason"))
     }
 
     @Test fun scalpingUctanUca() = yasamDongusu("scalp")
 
     @Test fun hyperliquidUctanUca() = yasamDongusu("hl")
+
+    @Test fun uygulamaVarsayilaniSentetikMotoruBasariSaymaz() {     // V23-04: üretim APK yolu (sentetikKabul=false)
+        hazir()
+        val s = robotKomutCalistir(url, anahtar, baslat("hl"), sinirMs = 5_000)
+        assertFalse(s.basarili); assertEquals("SYNTHETIC_ENGINE", s.kod)
+        assertTrue(robotKomutCalistir(url, anahtar, JSONObject().put("group", "hl").put("action", "stop"), sinirMs = 5_000, sentetikKabul = true).basarili)
+    }
 
     @Test fun yanlisAnahtarVeCalismayanRobotuDuraklatma() {
         hazir()

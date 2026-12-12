@@ -60,8 +60,10 @@
    "trading_ready": false,
    "warmup_left": 0,
    "worker_code": null,
+   "worker_correlation": "MASKED",
    "worker_fresh": true,
    "worker_heartbeat_utc": "2026-12-11T14:39:58.000Z",
+   "worker_revision": 2,
    "worker_state": "STOPPED"
   },
   "schema": "nexora.robot.proxy.v1",
@@ -120,8 +122,10 @@
     "trading_ready": false,
     "warmup_left": 0,
     "worker_code": null,
+    "worker_correlation": "MASKED",
     "worker_fresh": true,
     "worker_heartbeat_utc": "2026-12-11T14:39:58.000Z",
+    "worker_revision": 2,
     "worker_state": "STOPPED"
    },
    "scalp": {
@@ -166,8 +170,10 @@
     "trading_ready": false,
     "warmup_left": 0,
     "worker_code": null,
+    "worker_correlation": null,
     "worker_fresh": true,
     "worker_heartbeat_utc": "2026-12-11T14:39:58.000Z",
+    "worker_revision": null,
     "worker_state": "STOPPED"
    }
   },

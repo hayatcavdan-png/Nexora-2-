@@ -281,6 +281,13 @@ def test_zincirsiz_eski_davranis_degismedi(o):
 
 
 # ---------------- Android sözleşme fixture'ları ----------------
+def _maskele(j):
+    """Eski APK komutlarında command_id rastgele üretilir: işçi korelasyonu deterministik olsun diye maskelenir (varlığı korunur)."""
+    if isinstance(j, dict):
+        return {k: ("MASKED" if k == "worker_correlation" and v is not None else _maskele(v)) for k, v in j.items()}
+    return j
+
+
 def _senaryolar(tmp_path):
     out = {}
 
@@ -288,8 +295,8 @@ def _senaryolar(tmp_path):
         if hazirla:
             hazirla(o)
         s, r = o.post(body)
-        r = dict(r, correlation="MASKED")
-        out[ad] = {"action": eylem, "http": s, "control": r, "state": o.get()[1]}
+        r = _maskele(dict(r, correlation="MASKED"))
+        out[ad] = {"action": eylem, "http": s, "control": r, "state": _maskele(o.get()[1])}
 
     def yeni(i):
         p = tmp_path / f"s{i}"

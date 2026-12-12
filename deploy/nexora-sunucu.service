@@ -1,7 +1,8 @@
 [Unit]
 Description=NEXORA sunucu (PAPER, gercek islem kapali)
-After=network-online.target
-Wants=network-online.target
+# V23-01: NEXORA_HOST Tailscale IP'sidir; tailscaled adres atamadan bağlanma EADDRNOTAVAIL verir.
+After=network-online.target tailscaled.service
+Wants=network-online.target tailscaled.service
 
 [Service]
 User=nexora

@@ -1,4 +1,11 @@
-"""V22-11: KontrolZinciri'nin server.py'ye GELİŞTİRME bağlaması.
+"""V22-11 / V23: KontrolZinciri'nin server.py'ye bağlanması.
+
+V23-04 motor seçimi (fail-closed):
+- Varsayılan GERÇEK motordur: NEXORA_GERCEK_MOTOR_MODUL (varsayılan nexora_robot_motor) gercek_motor sözleşmesiyle yüklenir;
+  yoksa ENGINE_SOURCE_MISSING (503) — sentetik motora ASLA kendiliğinden düşülmez.
+- Sentetik GelistirmeMotoru yalnız üç koşul BİRLİKTE sağlanırsa: NEXORA_ROBOT_MOTOR=gelistirme, NEXORA_ORTAM=gelistirme ve
+  NEXORA_HOST loopback (127.0.0.1/localhost/::1). Tailscale/dış adreste sunucu açılışı durdurulur (baslangic_dogrula).
+
 
 Varsayılan KAPALI: yalnız NEXORA_KONTROL_ZINCIRI=1 iken /nexora-robot* yolları bu zincire gider; kapalıyken server.py
 davranışı birebir aynıdır. Üretimde açmak kullanıcı onayı ve gerçek motor bağlaması gerektirir (V20 güvenlik kapısı).
@@ -14,7 +21,7 @@ import time
 from typing import Callable, Optional
 from urllib.parse import parse_qs
 
-from . import api, depo, kontrol
+from . import api, depo, gercek_motor, kontrol
 from .robot_yasam import RobotYasam
 
 ETKIN_ENV = "NEXORA_KONTROL_ZINCIRI"
@@ -23,6 +30,53 @@ MODEL_ENV = "NEXORA_GELISTIRME_MODEL_HASH"
 SAHIP = "kurucu"
 KAYNAK = "DEVELOPMENT_SYNTHETIC"
 YOL_ONEKI = "/nexora-robot"
+MOTOR_ENV = "NEXORA_ROBOT_MOTOR"
+ORTAM_ENV = "NEXORA_ORTAM"
+GERCEK_MODUL_ENV = "NEXORA_GERCEK_MOTOR_MODUL"
+GERCEK_MODUL_VARSAYILAN = "nexora_robot_motor"
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+class MotorYapilandirmaHatasi(RuntimeError):
+    def __init__(self, kod: str, mesaj: str):
+        super().__init__(mesaj)
+        self.kod, self.mesaj = kod, mesaj
+
+
+def _sentetik_izinli() -> bool:
+    return (os.getenv(MOTOR_ENV) == "gelistirme" and os.getenv(ORTAM_ENV) == "gelistirme"
+            and (os.getenv("NEXORA_HOST") or "127.0.0.1") in LOOPBACK)
+
+
+def motor_sec():
+    """Gerçek motor (varsayılan) ya da yalnız açıkça izinli yerel geliştirmede sentetik motor. Aksi: MotorYapilandirmaHatasi."""
+    istenen = os.getenv(MOTOR_ENV)
+    if istenen is not None and istenen != "gercek":
+        if _sentetik_izinli():
+            return GelistirmeMotoru()
+        raise MotorYapilandirmaHatasi("SYNTHETIC_ENGINE_FORBIDDEN",
+                                      "sentetik motor yalnız NEXORA_ROBOT_MOTOR=gelistirme + NEXORA_ORTAM=gelistirme + loopback adreste")
+    modul = os.getenv(GERCEK_MODUL_ENV) or GERCEK_MODUL_VARSAYILAN
+    try:
+        return gercek_motor.yukle(modul)
+    except ModuleNotFoundError as e:
+        if e.name and (modul == e.name or modul.startswith(e.name + ".")):
+            raise MotorYapilandirmaHatasi("ENGINE_SOURCE_MISSING", f"gerçek motor modülü '{modul}' yok; gerekli kaynaklar: "
+                                          + "; ".join(gercek_motor.GEREKLI_KAYNAKLAR))
+        raise MotorYapilandirmaHatasi("ENGINE_CONTRACT_INVALID", f"'{modul}' yüklenemedi: eksik bağımlılık {e.name}")
+    except gercek_motor.MotorSozlesmeHatasi as e:
+        raise MotorYapilandirmaHatasi("ENGINE_CONTRACT_INVALID", str(e))
+    except Exception as e:                      # modül/fabrika hatası: fail-closed, kodlu (iç ayrıntı yalnız tür adı)
+        raise MotorYapilandirmaHatasi("ENGINE_CONTRACT_INVALID", f"'{modul}' motoru kurulamadı: {type(e).__name__}")
+
+
+def baslangic_dogrula(host: str) -> None:
+    """server.py açılışında (zincir bayrağı açıkken): motor seçilemiyorsa ya da sentetik motor loopback dışındaysa DUR."""
+    if os.getenv(MOTOR_ENV) not in (None, "gercek") and host not in LOOPBACK:
+        raise SystemExit(f"Sentetik robot motoru {host} adresinde açılamaz (yalnız yerel geliştirme).")
+    b = baglama()                               # motor YALNIZ bir kez kurulur; istekler aynı örneği kullanır
+    if b.motor_hatasi is not None:
+        raise SystemExit(f"Robot kontrol zinciri açılamadı: {b.motor_hatasi.kod}: {b.motor_hatasi.mesaj}")
 
 
 def etkin() -> bool:
@@ -70,13 +124,29 @@ class GelistirmeMotoru:
                 "decision_ms": None, "first_missing_seq": None, "warmup_left": 0}
 
 
+class _MotorYok:
+    """Motor yapılandırılamadığında yer tutucu: hiçbir şey başlatmaz, hiçbir şey sağlıklı değildir."""
+    def baslat(self, g): raise RuntimeError("motor yapılandırılmadı")
+    def durdur(self, g): pass
+    def duraklat(self, g): raise RuntimeError("motor yapılandırılmadı")
+    def devam(self, g): raise RuntimeError("motor yapılandırılmadı")
+    def saglikli(self, g): return False
+    def gozlem(self, g): return {}
+
+
 class Baglama:
     """Tek bağlantı + tek zincir. Tüm depo erişimi zincirin RLock'u altında (ThreadingHTTPServer)."""
 
-    def __init__(self, db_yol: str, motor: Optional[GelistirmeMotoru] = None, hiz: Optional[api.Hiz] = None):
+    def __init__(self, db_yol: str, motor=None, hiz: Optional[api.Hiz] = None):
         self.c = depo.ac(db_yol)
         depo.migrate(self.c)
-        self.motor = motor or GelistirmeMotoru()
+        self.motor_hatasi: Optional[MotorYapilandirmaHatasi] = None
+        if motor is None:
+            try:
+                motor = motor_sec()
+            except MotorYapilandirmaHatasi as e:   # fail-closed: zincir kurulur, her istek 503 alır
+                self.motor_hatasi, motor = e, _MotorYok()
+        self.motor = motor
         self.yasam = RobotYasam(self.motor, kilit_sorgu=self._risk_kilitleri)     # işçi düzeyinde de kilit denetimi
         self.zincir = kontrol.KontrolZinciri(self.c, self.yasam, self.motor.gozlem, sahip=SAHIP)
         self.hiz = hiz or api.Hiz()
@@ -91,6 +161,8 @@ class Baglama:
         owner = SAHIP if yetki == "kurucu" else None
         if yetki == "uye":
             return api.hata(403, "FORBIDDEN_ROLE", "robotu yalnız kurucu yönetir")
+        if self.motor_hatasi is not None and owner:
+            return api.hata(503, self.motor_hatasi.kod, self.motor_hatasi.mesaj)
         try:
             body = json.loads(govde or b"{}") if method == "POST" else None
         except ValueError:

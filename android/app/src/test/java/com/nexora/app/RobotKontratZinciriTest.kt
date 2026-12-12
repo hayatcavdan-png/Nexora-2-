@@ -117,7 +117,7 @@ class RobotKontratZinciriTest {
 
     @Test fun eskiDurumGecisKanitiSayilmaz() {
         val f = fx("start_ok_hl")
-        val eski = robotKaydi(f.getJSONObject("state"), "hl")!!.put("intent_revision", 0)
+        val eski = robotKaydi(f.getJSONObject("state"), "hl")!!.put("intent_revision", 0).put("worker_revision", 0)
         val s = komutSonucu("start", f.getJSONObject("control"), null, eski)
         assertFalse(s.basarili); assertEquals("STATE_UNVERIFIED", s.kod)
     }

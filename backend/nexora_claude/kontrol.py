@@ -109,6 +109,8 @@ class KontrolZinciri:
         # Tek sqlite bağlantısı iş parçacıkları arasında paylaşılır (ThreadingHTTPServer): eşzamanlı BEGIN
         # IMMEDIATE aynı bağlantıda çakışır. DB erişimi serileştirilir; işçi başlatma kilit DIŞINDA kalır.
         self._db = threading.RLock()
+        # V23-07: işçinin en son UYGULADIĞI komut (niyet revizyonu + maskeli kimlik). Bilinmiyorsa None (0 değil).
+        self._isci_komut = {g: (None, None) for g in GRUPLAR}
 
     # ---------- olay zinciri (maskeli, UTC) ----------
     def _olay(self, tur: str, g: str, cid: str, **k) -> None:
@@ -154,7 +156,15 @@ class KontrolZinciri:
                 "reason": reason, "pause_cause": pause,
                 "intent": r["intent"], "intent_revision": r["intent_rev"], "config_revision": r["config_rev"],
                 "config": json.loads(r["config_json"]), "latches": latches,
-                "worker_state": y.get("state"), "worker_code": y.get("code"), **oz}
+                "worker_state": y.get("state"), "worker_code": y.get("code"),
+                "worker_revision": self._isci_komut[g][0], "worker_correlation": self._isci_komut[g][1], **oz}
+
+    def _isci_kaydet(self, g: str, rev, m: str) -> None:
+        """Motorun uyguladığı son komut. Eşzamanlı komutlar sırasız biterse eski revizyon yenisini EZMEZ."""
+        with self._k:
+            onceki = self._isci_komut[g][0]
+            if rev is not None and (onceki is None or rev >= onceki):
+                self._isci_komut[g] = (rev, m)
 
     def durum(self, owner: str) -> dict:
         if self.sahip is not None and owner != self.sahip:      # başka sahibin işçi telemetrisi sızmaz
@@ -243,7 +253,15 @@ class KontrolZinciri:
             isci = self.yasam.duraklat(g)
         elif eylem == "RESUME":
             isci = self.yasam.devam(g, yetki.Baglam(rol="kurucu", robot_niyeti="RUNNING"))
+        if isci is not None and isci.get("ok", True):
+            self._isci_kaydet(g, ack.get("intent_revision"), maske(cid))
         sonra = self.kayit(owner, g)
+        if ack.get("duplicate") and sonra["worker_revision"] is None and sonra["intent_revision"] == ack.get("intent_revision") \
+                and sonra["worker_state"] == {"START": "RUNNING", "RESUME": "RUNNING", "STOP": "STOPPED", "PAUSE": "PAUSED"}.get(eylem):
+            # Süreç yeniden başladıktan sonra aynı komutun tekrarı: niyet bu komutun revizyonunda ve motor istenen durumda
+            # → motorun bu komutu uyguladığının kanıtı (bellekteki iz kaybolmuştu). Motor istenen durumda değilse kanıt YOK.
+            self._isci_kaydet(g, ack.get("intent_revision"), maske(cid))
+            sonra = self.kayit(owner, g)
         self._olay("WORKER", g, cid, worker_state=sonra["worker_state"], worker_code=sonra["worker_code"],
                    running=sonra["running"], reason=sonra["reason"], pause_cause=sonra["pause_cause"])
         if isci is not None and not isci.get("ok", True):

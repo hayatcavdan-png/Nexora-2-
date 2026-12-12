@@ -12,7 +12,7 @@ import org.junit.Test
 class RobotSozlesmeTest {
     private fun durum(grup: String, kayit: String, orders: Boolean = false) = JSONObject(
         """{"schema":"nexora.robot.proxy.v1","mode":"VIRTUAL_PROXY_ONLY","orders_enabled":$orders,"robots":{"$grup":$kayit}}""")
-    private val ok = JSONObject("""{"schema":"nexora.robot.proxy.v1","mode":"VIRTUAL_PROXY_ONLY","scope":"VIRTUAL_PROXY_ONLY","orders_enabled":false,"ack":{"intent_revision":2}}""")
+    private val ok = JSONObject("""{"schema":"nexora.robot.proxy.v1","mode":"VIRTUAL_PROXY_ONLY","scope":"VIRTUAL_PROXY_ONLY","orders_enabled":false,"ack":{"intent_revision":2,"worker_revision":2}}""")
     private fun k(s: String) = JSONObject(s)
 
     @Test fun sozlesmeDisiYanitFailClosed() {
@@ -66,36 +66,36 @@ class RobotSozlesmeTest {
     }
 
     @Test fun runningTekBasinaBasariDegil() {               // V22-04
-        val hazir = """"running":true,"worker_state":"RUNNING","worker_fresh":true,"intent_revision":2"""
+        val hazir = """"running":true,"worker_state":"RUNNING","worker_fresh":true,"intent_revision":2,"worker_revision":2"""
         assertTrue(komutSonucu("start", ok, null, k("{$hazir}")).basarili)
-        assertEquals("HEALTH_UNVERIFIED", komutSonucu("start", ok, null, k("""{"running":true,"intent_revision":2}""")).kod)
-        val bayat = komutSonucu("start", ok, null, k("""{"running":true,"worker_fresh":false,"reason":"PAUSED_DATA","pause_cause":"FEED_STALE","intent_revision":2}"""))
+        assertEquals("HEALTH_UNVERIFIED", komutSonucu("start", ok, null, k("""{"running":true,"intent_revision":2,"worker_revision":2}""")).kod)
+        val bayat = komutSonucu("start", ok, null, k("""{"running":true,"worker_fresh":false,"reason":"PAUSED_DATA","pause_cause":"FEED_STALE","intent_revision":2,"worker_revision":2}"""))
         assertFalse(bayat.basarili); assertEquals("RUNNING_NOT_READY", bayat.kod); assertTrue("FEED_STALE" in bayat.mesaj)
-        assertEquals("NOT_STARTED", komutSonucu("start", ok, null, k("""{"running":true,"worker_state":"STARTING","worker_fresh":true,"intent_revision":2}""")).kod)
+        assertEquals("STATE_CONTRADICTION", komutSonucu("start", ok, null, k("""{"running":true,"worker_state":"STARTING","worker_fresh":true,"intent_revision":2,"worker_revision":2}""")).kod)
         // geçiş kanıtı yok (ACK revizyonu yok, önceki durum yok) → çalışıyor görünse de bu komutun sonucu değil
         val ackYok = k("""{"schema":"nexora.robot.proxy.v1","mode":"VIRTUAL_PROXY_ONLY","orders_enabled":false}""")
-        assertEquals("TRANSITION_UNVERIFIED", komutSonucu("start", ackYok, null, k("{$hazir}")).kod)
-        assertTrue(komutSonucu("start", ackYok, null, k("{$hazir}"), once = k("""{"running":false}""")).basarili)
-        assertEquals("TRANSITION_UNVERIFIED", komutSonucu("start", ackYok, null, k("{$hazir}"), once = k("""{"running":true}""")).kod)
+        // V23-07: ACK (niyet revizyonu) yoksa komut–durum–motor bağı kurulamaz; önceki durumdan fark artık YETMEZ
+        assertEquals("ACK_MISSING", komutSonucu("start", ackYok, null, k("{$hazir}")).kod)
+        assertEquals("ACK_MISSING", komutSonucu("start", ackYok, null, k("{$hazir}"), once = k("""{"running":false}""")).kod)
         assertEquals("RUNNING_WARMUP", komutSonucu("start", ok, null, k("""{$hazir,"reason":"WARMUP","model_state":"WARMUP"}""")).kod)
     }
 
     @Test fun sahteBasariYok() {
-        val calismiyor = k("""{"running":false,"reason":"PAUSED_DATA","intent_revision":2}""")
+        val calismiyor = k("""{"running":false,"reason":"PAUSED_DATA","intent_revision":2,"worker_revision":2}""")
         val s = komutSonucu("start", ok, null, calismiyor)
         assertFalse(s.basarili); assertEquals("NOT_STARTED", s.kod)
         assertEquals("STATE_UNVERIFIED", komutSonucu("start", ok, null, null).kod)
-        assertTrue(komutSonucu("stop", ok, null, k("""{"running":false,"worker_state":"STOPPED","intent_revision":2}""")).basarili)
-        assertEquals("NOT_STOPPED", komutSonucu("stop", ok, null, k("""{"running":false,"worker_state":"STOPPING","intent_revision":2}""")).kod)
+        assertTrue(komutSonucu("stop", ok, null, k("""{"running":false,"worker_state":"STOPPED","intent_revision":2,"worker_revision":2}""")).basarili)
+        assertEquals("NOT_STOPPED", komutSonucu("stop", ok, null, k("""{"running":false,"worker_state":"STOPPING","intent_revision":2,"worker_revision":2}""")).kod)
     }
 
     @Test fun duraklatDevamSozlesmesi() {                    // V22-10
-        val dur = k("""{"running":false,"intent":"PAUSED","worker_state":"PAUSED","intent_revision":2}""")
+        val dur = k("""{"running":false,"intent":"PAUSED","worker_state":"PAUSED","intent_revision":2,"worker_revision":2}""")
         assertEquals("PAUSED", komutSonucu("pause", ok, null, dur).kod)
-        assertEquals("PAUSE_PENDING", komutSonucu("pause", ok, null, k("""{"running":true,"worker_fresh":true,"intent_revision":2}""")).kod)
-        assertEquals("NOT_PAUSED", komutSonucu("pause", ok, null, k("""{"running":false,"intent":"STOPPED","worker_state":"STOPPED","intent_revision":2}""")).kod)
-        val devam = k("""{"running":true,"worker_state":"RUNNING","worker_fresh":true,"intent_revision":3}""")
-        assertTrue(komutSonucu("resume", ok.put("ack", k("""{"intent_revision":3}""")), null, devam).basarili)
+        assertEquals("PAUSE_PENDING", komutSonucu("pause", ok, null, k("""{"running":true,"worker_fresh":true,"intent_revision":2,"worker_revision":2}""")).kod)
+        assertEquals("NOT_PAUSED", komutSonucu("pause", ok, null, k("""{"running":false,"intent":"STOPPED","worker_state":"STOPPED","intent_revision":2,"worker_revision":2}""")).kod)
+        val devam = k("""{"running":true,"worker_state":"RUNNING","worker_fresh":true,"intent_revision":3,"worker_revision":3}""")
+        assertTrue(komutSonucu("resume", ok.put("ack", k("""{"intent_revision":3,"worker_revision":3}""")), null, devam).basarili)
     }
 
     @Test fun kapsamSozlesmesiTek() {                         // V22-03
@@ -138,15 +138,90 @@ class RobotSozlesmeTest {
         assertFalse(robotButonlari(k("""{"running":false,"intent":"PAUSED","worker_state":"PAUSED"}"""), null, true, true).durdur)
     }
 
+    @Test fun komutRevizyonMotorBagi() {                       // V23-07
+        val cid = "apk-test-1"
+        val cevap = { rev: Int -> k("""{"schema":"nexora.robot.proxy.v1","mode":"VIRTUAL_PROXY_ONLY","scope":"VIRTUAL_PROXY_ONLY","orders_enabled":false,
+            "ok":true,"command_id":"$cid","correlation":"${komutMaskesi(cid)}","ack":{"intent_revision":$rev}}""") }
+        val hazir = { irev: Int, wrev: String, wk: String -> k("""{"running":true,"worker_state":"RUNNING","worker_fresh":true,
+            "intent_revision":$irev,"worker_revision":$wrev,"worker_correlation":$wk}""") }
+        val dogru = "\"${komutMaskesi(cid)}\""
+        assertTrue(komutSonucu("start", cevap(3), null, hazir(3, "3", dogru), komutKimligi = cid).basarili)
+        assertEquals("ENGINE_PENDING", komutSonucu("start", cevap(3), null, hazir(3, "2", dogru), komutKimligi = cid).kod)
+        assertEquals("ENGINE_PENDING", komutSonucu("start", cevap(3), null, hazir(3, "null", "null"), komutKimligi = cid).kod)
+        assertEquals("COMMAND_SUPERSEDED", komutSonucu("start", cevap(3), null, hazir(4, "4", "\"baska\""), komutKimligi = cid).kod)
+        assertEquals("COMMAND_MISMATCH", komutSonucu("start", cevap(3), null, hazir(3, "3", "\"baskakomut01\""), komutKimligi = cid).kod)
+        assertEquals("COMMAND_MISMATCH", komutSonucu("start", cevap(3), null, hazir(3, "3", dogru), komutKimligi = "apk-baska").kod)
+        val eskiSunucu = k("""{"running":true,"worker_state":"RUNNING","worker_fresh":true,"intent_revision":3}""")
+        assertEquals("ENGINE_REVISION_UNVERIFIED", komutSonucu("start", cevap(3), null, eskiSunucu, komutKimligi = cid).kod)
+        assertTrue("ENGINE_PENDING" in GECICI_KODLAR); assertFalse("COMMAND_MISMATCH" in GECICI_KODLAR)
+        assertEquals("6fde27d933d0", komutMaskesi("gizli-cmd-77"))   // backend kontrol.maske() ile aynı
+        assertTrue(Regex("^[0-9a-f]{12}$").matches(komutMaskesi("apk-test-1")))
+    }
+
+    @Test fun celiskilerFailClosed() {                          // V23-08
+        val celiskili = listOf(
+            """{"running":true,"worker_state":"PAUSED","worker_fresh":true}""",
+            """{"running":true,"intent":"STOPPED","worker_state":"RUNNING","worker_fresh":true}""",
+            """{"running":false,"intent":"RUNNING","worker_state":"RUNNING"}""",
+            """{"running":false,"trading_ready":true,"worker_fresh":true}""",
+            """{"running":true,"worker_state":"RUNNING","worker_fresh":true,"first_missing_seq":4182}""",
+            """{"running":true,"worker_state":"RUNNING","worker_fresh":true,"heartbeat_age_s":null}""",
+            """{"running":true,"worker_state":"RUNNING","worker_fresh":true,"future_timestamp_fields":["feed_recv_ms"]}""",
+            """{"running":true,"worker_state":"RUNNING","worker_fresh":true,"reason":"PAUSED_DATA"}""",
+            """{"running":false,"intent_revision":2,"worker_revision":3}""")
+        for (j in celiskili) {
+            val r = k(j)
+            assertNotNull(j, durumCeliskisi(r))
+            assertEquals(j, RobotDurum.NOT_VERIFIED, robotDurumu(r))
+            assertEquals(j, "STATE_CONTRADICTION", komutSonucu("stop", ok, null, r).kod)
+            assertFalse(j, robotButonlari(r, null, false, true).baslat)
+        }
+        // çelişkili ama durdurulmamış robot yine DURDURULABİLİR
+        assertTrue(robotButonlari(k(celiskili[0]), null, false, true).durdur)
+        assertNull(durumCeliskisi(k("""{"running":true,"worker_state":"RUNNING","intent":"RUNNING","worker_fresh":true,"trading_ready":true,
+            "first_missing_seq":null,"heartbeat_age_s":1.5,"future_timestamp_fields":[],"intent_revision":2,"worker_revision":2}""")))
+    }
+
+    @Test fun sentetikMotorUygulamadaDogrulanmaz() {           // V23-04 (istemci savunması)
+        val r = k("""{"running":true,"worker_state":"RUNNING","worker_fresh":true,"telemetry_source":"DEVELOPMENT_SYNTHETIC","intent_revision":2,"worker_revision":2}""")
+        assertEquals(RobotDurum.NOT_VERIFIED, robotDurumu(r))
+        assertEquals(RobotDurum.RUNNING, robotDurumu(r, sentetikKabul = true))
+        assertEquals("SYNTHETIC_ENGINE", komutSonucu("start", ok, null, r).kod)
+        val durmus = k("""{"running":false,"telemetry_source":"DEVELOPMENT_SYNTHETIC"}""")
+        robotButonlari(durmus, null, false, true).let { assertFalse(it.baslat || it.duzenle); assertTrue(it.engel!!.startsWith("Sentetik")) }
+        assertTrue(robotButonlari(durmus, null, false, true, sentetikKabul = true).baslat)
+    }
+
+    @Test fun toplamSureTumIstekleriKapsarMonotonik() {        // V23-06
+        var t = 0L
+        val saat = { t }
+        // her istek 4 sn sürüyor ve durum hiç doğrulanmıyor: toplam 15 sn'yi AŞMAMALI (eskiden 3×20 sn + beklemeler)
+        val yavas: (String, Boolean, String, Int) -> String = { yol, post, _, za ->
+            assertTrue("istek zaman aşımı kalan süreyi aşmamalı: $za", za <= 15_000)
+            t += 4_000
+            if (post) """{"schema":"nexora.robot.proxy.v1","mode":"VIRTUAL_PROXY_ONLY","orders_enabled":false,"ok":true,"ack":{"intent_revision":1}}"""
+            else """{"schema":"nexora.robot.proxy.v1","mode":"VIRTUAL_PROXY_ONLY","orders_enabled":false,"robots":{"hl":{"running":false,"worker_state":"STARTING","intent_revision":1,"worker_revision":null}}}"""
+        }
+        val s = robotKomutCalistir("http://x", "k", k("""{"group":"hl","action":"start"}"""), bekle = { t += it }, simdi = saat, istek = yavas)
+        assertEquals("TRANSITION_TIMEOUT", s.kod)
+        assertTrue("toplam süre $t ms", t <= 15_000 + 4_000)          // son istek en çok kalan süre kadar (sureliCalistir keser)
+        // gerçek zaman: asılı istek toplam sınırla kesilir
+        val bas = System.nanoTime()
+        val asili = robotKomutCalistir("http://x", "k", k("""{"group":"hl","action":"stop"}"""), sinirMs = 1_500,
+            istek = { _, _, _, _ -> Thread.sleep(10_000); "{}" })
+        val gecen = (System.nanoTime() - bas) / 1_000_000
+        assertFalse(asili.basarili); assertTrue("asılı istek ${gecen} ms sürdü", gecen < 3_000)
+    }
+
     @Test fun gecisZamanSinirli() {                           // V22-06
         var t = 0L; val beklemeler = mutableListOf<Long>()
         val bekle: (Long) -> Unit = { beklemeler += it; t += it }
-        val hazir = k("""{"running":true,"worker_state":"RUNNING","worker_fresh":true,"intent_revision":2}""")
-        val okumalar = ArrayDeque(listOf(k("""{"running":false,"worker_state":"STARTING","intent_revision":2}"""), null, hazir))
+        val hazir = k("""{"running":true,"worker_state":"RUNNING","worker_fresh":true,"intent_revision":2,"worker_revision":2}""")
+        val okumalar = ArrayDeque(listOf(k("""{"running":false,"worker_state":"STARTING","intent_revision":2,"worker_revision":2}"""), null, hazir))
         val s = gecisiBekle("start", ok, null, null, { okumalar.removeFirst() }, bekle, { t })
         assertTrue(s.kod, s.basarili); assertEquals(listOf(1_000L, 2_000L), beklemeler)
         t = 0; beklemeler.clear()
-        val asili = gecisiBekle("start", ok, null, null, { k("""{"running":false,"worker_state":"STARTING","intent_revision":2}""") }, bekle, { t })
+        val asili = gecisiBekle("start", ok, null, null, { k("""{"running":false,"worker_state":"STARTING","intent_revision":2,"worker_revision":2}""") }, bekle, { t })
         assertEquals("TRANSITION_TIMEOUT", asili.kod); assertFalse(asili.basarili)
         assertTrue(t <= 15_000); assertTrue("NOT_STARTED" in asili.mesaj)
         t = 0

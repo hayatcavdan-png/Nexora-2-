@@ -945,6 +945,18 @@ class H(BaseHTTPRequestHandler):
         else: self._send(404, {"hata": "yok"})
     def log_message(self, *a): pass
 
+def _bind_hatasi(e: OSError, host: str, port: int) -> str:
+    """V23-01: bağlanma hatasının GERÇEK nedeni. Eskiden her OSError 'port kullanımda' deniyordu; Tailscale IP'si
+    henüz/artık bu makinede yokken (EADDRNOTAVAIL) bu mesaj kök nedeni gizliyordu."""
+    import errno as _errno
+    if e.errno == _errno.EADDRINUSE:
+        return f"{port} portu kullanımda: sunucu zaten başka bir oturumda çalışıyor olabilir."
+    if e.errno == _errno.EADDRNOTAVAIL:
+        return (f"NEXORA_HOST={host} bu makinede atanmış bir adres değil: Tailscale bağlı değil, henüz adres almadı "
+                f"ya da IP değişti (tailscale ip -4 ile karşılaştırın).")
+    return f"{host}:{port} dinlenemedi (errno {e.errno}: {e.strerror})"
+
+
 class Sunucu(ThreadingHTTPServer):
     """Bekleme kuyruğu 5 → 64: telefon aynı anda birkaç istek açınca bağlantılar reddedilmesin."""
     request_queue_size = 64
@@ -960,9 +972,12 @@ if __name__ == "__main__":
     from nexora import arka_onbellek                         # 6.0: cüzdan ekranları ilk istekte beklemesin
     arka_onbellek.isit("kopya_ozet", _kopya_ozet_hesap); arka_onbellek.isit("cuzdanlar", _cuzdanlar_hesap)
     arka_onbellek.isit(("durum_agir", os.getenv("ETIKET_DB", "")), _durum_agir)   # 7.0.2: ilk /durum beklemesin
+    if os.getenv("NEXORA_KONTROL_ZINCIRI") == "1":            # V23-04: sentetik motor üretimde açılamaz
+        from nexora_claude import sunucu_baglama
+        sunucu_baglama.baslangic_dogrula(HOST)
     try:
         srv = Sunucu((HOST, PORT), H)
-    except OSError:
-        raise SystemExit(f"{PORT} portu kullanımda: sunucu zaten başka bir oturumda çalışıyor olabilir.")
+    except OSError as e:
+        raise SystemExit(_bind_hatasi(e, HOST, PORT))
     print(f"NEXORA çalışıyor: http://{HOST}:{PORT}  (PAPER modu)")
     srv.serve_forever()

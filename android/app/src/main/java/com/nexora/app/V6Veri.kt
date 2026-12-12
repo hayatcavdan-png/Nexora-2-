@@ -27,6 +27,7 @@ class UcDurum(baslangic: JSONObject? = null, ts: Double? = null) {
 fun kisaHata(e: Exception): String {
     val m = e.message ?: e.javaClass.simpleName
     return when {
+        e is GuvensizBaglanti -> "güvensiz bağlantı: HTTPS veya Tailscale adresi kullanın"
         "404" in m -> "sunucu güncel değil (guncelle.sh)"
         "403" in m -> "yetki yok"
         "401" in m -> "oturum yok"

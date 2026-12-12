@@ -17,11 +17,35 @@ object Etag { val m = java.util.concurrent.ConcurrentHashMap<String, Pair<String
 
 internal class ApiHttpHatasi(val status: Int, message: String) : IllegalStateException(message)
 
+/** V23-12: kimlik bilgisi taşıyan istek bu adrese gönderilemez (şifresiz genel ağ). Mesaj anahtar içermez. */
+class GuvensizBaglanti(host: String) : IllegalStateException(
+    "GUVENSIZ_BAGLANTI: kimlik bilgisi şifresiz HTTP ile $host adresine gönderilmez (HTTPS, Tailscale 100.64.0.0/10, *.ts.net veya yerel ağ kullanın)")
+
+/**
+ * API anahtarı/oturum/borsa anahtarı gönderilebilir mi? HTTPS her zaman; düz HTTP yalnız Tailscale (100.64.0.0/10, *.ts.net —
+ * WireGuard ile şifreli), loopback ve RFC1918 yerel ağ. Genel IP/alan adına düz HTTP ile gizli bilgi gönderilmez.
+ */
+fun gizliBilgiGonderilebilir(base: String): Boolean {
+    val u = try { URL(base.trim()) } catch (e: Exception) { return false }
+    if (u.protocol == "https") return true
+    if (u.protocol != "http") return false
+    val h = u.host.lowercase().trim('[', ']')
+    if (h == "localhost" || h == "::1" || h.endsWith(".ts.net")) return true
+    val p = h.split(".")
+    if (p.size != 4) return false
+    val n = p.map { it.toIntOrNull()?.takeIf { v -> v in 0..255 } ?: return false }
+    return n[0] == 127 || n[0] == 10 || (n[0] == 172 && n[1] in 16..31) || (n[0] == 192 && n[1] == 168) || (n[0] == 100 && n[1] in 64..127)
+}
+
 fun api(base: String, key: String, path: String, post: Boolean = false, govde: String = "{}", zamanAsimi: Int = 8000, oturum: String = ""): String {
+    val o = oturum.ifEmpty { if (key.isBlank()) Oturum.deger else "" }
+    // POST gövdesi de gizli bilgi taşır (giriş/kayıt parolası, TOTP, sıfırlama kodu): anahtar/oturum olmasa da korunur.
+    if ((key.isNotBlank() || o.isNotEmpty() || post) && !gizliBilgiGonderilebilir(base))
+        throw GuvensizBaglanti(try { URL(base.trim()).host } catch (e: Exception) { "?" })
     val c = URL(base.trim().trimEnd('/') + path).openConnection() as HttpURLConnection
+    c.instanceFollowRedirects = false   // yönlendirme, başlıkları denetlenmemiş bir hosta taşıyamaz
     c.connectTimeout = minOf(8000, zamanAsimi); c.readTimeout = zamanAsimi
     if (key.isNotBlank()) c.setRequestProperty("X-API-Key", key.trim())
-    val o = oturum.ifEmpty { if (key.isBlank()) Oturum.deger else "" }
     if (o.isNotEmpty()) c.setRequestProperty("X-Oturum", o)
     val etAnahtar = base.trim() + path + "|" + key.hashCode() + "|" + o.hashCode()
     if (!post) Etag.m[etAnahtar]?.let { c.setRequestProperty("If-None-Match", it.first) }

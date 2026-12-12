@@ -30,7 +30,8 @@ def _cagir(base, yol, govde=None, anahtar=ANAHTAR):
 @pytest.fixture
 def sunucu(monkeypatch):
     eski = os.getcwd()
-    for k in ("NEXORA_API_KEY", "NEXORA_DB", "NEXORA_KONTROL_ZINCIRI", "NEXORA_CLAUDE_DB", "NEXORA_GELISTIRME_MODEL_HASH"):
+    for k in ("NEXORA_API_KEY", "NEXORA_DB", "NEXORA_KONTROL_ZINCIRI", "NEXORA_CLAUDE_DB", "NEXORA_GELISTIRME_MODEL_HASH",
+              "NEXORA_HOST", "NEXORA_ROBOT_MOTOR", "NEXORA_ORTAM"):
         monkeypatch.delenv(k, raising=False)
     import robot_e2e_sunucu
     from nexora_claude import sunucu_baglama
@@ -39,7 +40,8 @@ def sunucu(monkeypatch):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown(); srv.server_close(); sunucu_baglama.sifirla(); os.chdir(eski)
-    for k in ("NEXORA_KONTROL_ZINCIRI", "NEXORA_CLAUDE_DB", "NEXORA_GELISTIRME_MODEL_HASH"):
+    for k in ("NEXORA_KONTROL_ZINCIRI", "NEXORA_CLAUDE_DB", "NEXORA_GELISTIRME_MODEL_HASH", "NEXORA_HOST",
+              "NEXORA_ROBOT_MOTOR", "NEXORA_ORTAM"):
         os.environ.pop(k, None)
 
 
@@ -91,6 +93,18 @@ def test_bozuk_json_ve_yanlis_grup(sunucu):
         urllib.request.urlopen(req, timeout=10)
     assert e.value.code == 400
     assert _cagir(sunucu, "/nexora-robot/control", {"group": "btc", "action": "start"})[0] == 400
+
+
+def test_sentetik_izni_yoksa_gercek_server_503_verir(sunucu, monkeypatch):
+    """V23-04: aynı gerçek server.py, sentetik izin kaldırılınca motoru başlatmaz (gerçek motor kaynağı yok → 503)."""
+    from nexora_claude import sunucu_baglama
+    monkeypatch.delenv("NEXORA_ROBOT_MOTOR"); sunucu_baglama.sifirla()
+    s, r = _cagir(sunucu, "/nexora-robot/control", {"group": "hl", "action": "start"})
+    assert s == 503 and r["error"]["code"] == "ENGINE_SOURCE_MISSING"
+    monkeypatch.setenv("NEXORA_ROBOT_MOTOR", "gelistirme"); monkeypatch.setenv("NEXORA_HOST", "100.64.0.9"); sunucu_baglama.sifirla()
+    s, r = _cagir(sunucu, "/nexora-robot/control", {"group": "hl", "action": "start"})
+    assert s == 503 and r["error"]["code"] == "SYNTHETIC_ENGINE_FORBIDDEN"
+    sunucu_baglama.sifirla()
 
 
 def test_bayrak_kapaliyken_sunucu_davranisi_degismez(sunucu, monkeypatch):

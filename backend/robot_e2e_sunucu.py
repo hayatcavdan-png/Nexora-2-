@@ -16,7 +16,8 @@ BURASI = os.path.dirname(os.path.abspath(__file__))
 def kur(anahtar: str, kok: str, model_hash: str = "dev-synthetic-model"):
     os.environ.update({"NEXORA_API_KEY": anahtar, "NEXORA_DB": os.path.join(kok, "paper.db"),
                        "NEXORA_KONTROL_ZINCIRI": "1", "NEXORA_CLAUDE_DB": os.path.join(kok, "claude.sqlite3"),
-                       "NEXORA_GELISTIRME_MODEL_HASH": model_hash})
+                       "NEXORA_GELISTIRME_MODEL_HASH": model_hash, "NEXORA_HOST": "127.0.0.1",
+                       "NEXORA_ROBOT_MOTOR": "gelistirme", "NEXORA_ORTAM": "gelistirme"})   # V23: sentetik motor açık izinle
     os.environ.pop("API_ANAHTARI_KAPALI", None)
     if BURASI not in sys.path:
         sys.path.insert(0, BURASI)

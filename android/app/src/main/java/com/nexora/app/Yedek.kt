@@ -16,10 +16,12 @@ object Yedek {
     private const val SAKLA = 7
 
     fun indir(base: String, key: String, oturum: String = ""): Pair<String, ByteArray> {
-        val c = URL(base.trim().trimEnd('/') + "/yedek/son").openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000; c.readTimeout = 60_000
-        if (key.isNotBlank()) c.setRequestProperty("X-API-Key", key.trim())
         val o = oturum.ifEmpty { if (key.isBlank()) Oturum.deger else "" }
+        if ((key.isNotBlank() || o.isNotEmpty()) && !gizliBilgiGonderilebilir(base))     // V23-12
+            throw GuvensizBaglanti(try { URL(base.trim()).host } catch (e: Exception) { "?" })
+        val c = URL(base.trim().trimEnd('/') + "/yedek/son").openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000; c.readTimeout = 60_000; c.instanceFollowRedirects = false
+        if (key.isNotBlank()) c.setRequestProperty("X-API-Key", key.trim())
         if (o.isNotEmpty()) c.setRequestProperty("X-Oturum", o)
         if (c.responseCode != 200) error(if (c.responseCode == 404) "sunucuda henüz yedek yok" else "HTTP ${c.responseCode}")
         val ad = c.getHeaderField("X-Yedek-Ad")?.takeIf { Regex("nexora_\\d{8}_\\d{6}\\.tar\\.gz").matches(it) }
