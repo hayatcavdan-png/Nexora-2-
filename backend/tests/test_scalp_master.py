@@ -521,16 +521,25 @@ class EkranTest(unittest.TestCase):
         json.dumps(O.disa(g))
         d = E.detay(g, NOW); sc = d["scalp"]; json.dumps(d)
         self.assertTrue(sc["paper"]); self.assertIn("Pocket Option", sc["uyari"])
-        self.assertEqual(len(sc["gostergeler"]["kutuphane"]), len(GOSTERGELER))
-        kombo = [h for h in ((E.karne() or {}).get("kripton") or {}).get("kombo_hucreleri", []) if h.get("golge")]
-        self.assertEqual(len(sc["stratejiler"]), (len(STRATEJILER) + len(TERS)) * len(TF_SN) + len(kombo))   # 7.4: gölgedeki kombinasyonlar
-        self.assertEqual(sum(1 for x in sc["stratejiler"] if x["kaynak"] == "kombinasyon"), len(kombo))
-        kr = sc["kripton"]; json.dumps(kr)
-        self.assertEqual(len(kr["stratejiler"]), len(KRIPTON)); self.assertEqual(len(kr["gostergeler"]), 17)
-        for x in kr["stratejiler"]:
-            self.assertEqual([v["tf"] for v in x["vadeler"]], list(TF_SN)); self.assertTrue(x["gostergeler"]); self.assertTrue(x["videolar"])
-        for x in kr["kombolar"]:
-            self.assertTrue(x["ad"].startswith("Kombinasyon: ")); self.assertIn(x["durum"], ("onayli", "golgede", "elendi"))
+        from nexora import kripton_kapi as KK
+        if KK.aktif():                                                                   # arşiv / geri alma: 7.4 tam sözleşme
+            self.assertEqual(len(sc["gostergeler"]["kutuphane"]), len(GOSTERGELER))
+            kombo = [h for h in ((E.karne() or {}).get("kripton") or {}).get("kombo_hucreleri", []) if h.get("golge")]
+            self.assertEqual(len(sc["stratejiler"]), (len(STRATEJILER) + len(TERS)) * len(TF_SN) + len(kombo))   # 7.4: gölgedeki kombinasyonlar
+            self.assertEqual(sum(1 for x in sc["stratejiler"] if x["kaynak"] == "kombinasyon"), len(kombo))
+            kr = sc["kripton"]; json.dumps(kr)
+            self.assertEqual(len(kr["stratejiler"]), len(KRIPTON)); self.assertEqual(len(kr["gostergeler"]), 17)
+            for x in kr["stratejiler"]:
+                self.assertEqual([v["tf"] for v in x["vadeler"]], list(TF_SN)); self.assertTrue(x["gostergeler"]); self.assertTrue(x["videolar"])
+            for x in kr["kombolar"]:
+                self.assertTrue(x["ad"].startswith("Kombinasyon: ")); self.assertIn(x["durum"], ("onayli", "golgede", "elendi"))
+        else:                                                                            # NATIVE V2 pasif: karar ekranı Kripton'suz
+            self.assertEqual(len(sc["gostergeler"]["kutuphane"]), len(GOSTERGELER) - len(KK.OZGU_GOSTERGELER))
+            self.assertEqual(len(sc["stratejiler"]), (len(STRATEJILER) - len(KRIPTON) + len(TERS)) * len(TF_SN))
+            self.assertEqual({x["kaynak"] for x in sc["stratejiler"]}, {"temel"})
+            kr = sc["kripton"]; json.dumps(kr)
+            self.assertEqual((kr["durum"], kr["finansal_etki"], kr["arsiv_yolu"]), ("PASIF_ARSIV", "ÖLÇÜLMEDİ", "/kripton-arsiv"))
+            self.assertNotIn("stratejiler", kr)
         st = {(x["strateji"], x["tf"]): x for x in sc["stratejiler"]}
         self.assertEqual(st[("donus", 60)]["golge"]["n"], 101)                           # 100 tohum + 1 sonuçlanan (açık olan sayılmaz)
         self.assertEqual(sc["risk"]["kurallar"], M.RISK); self.assertEqual(len(sc["acik"]), 1); self.assertEqual(len(sc["gecmis"]), 1)

@@ -345,29 +345,60 @@ class Entegrasyon(unittest.TestCase):
         self.assertEqual(y.karar("BTC"), "WAIT")
 
 
-def _uretim_scalp_takip_var():
+URETIM_SCALP_TAKIP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uretim_referans", "scalp_takip.py")
+URETIM_SCALP_TAKIP_SHA256 = "2ac44050773a977f9e1f988dd11ee82fad7a8a57deb68866e288c26e8aec1ca9"   # V26 kurtarılan üretim kaynağı
+
+
+def _uretim_scalp_takip():
+    """V28: akış modu olan GERÇEK üretim scalp_takip. Önce depo modülü (akış fonksiyonları varsa), yoksa bayt-özdeş üretim referansı
+    (uretim_referans/scalp_takip.py, SHA256 sabit). Hiçbiri yoksa None → sınıf görünür biçimde BLOCKED atlanır."""
     try:
         import scalp_takip as T
+        if hasattr(T, "akis_adimi") and hasattr(T, "akis_mesajlari"): return T
     except Exception:
-        return False
-    return hasattr(T, "akis_adimi") and hasattr(T, "akis_mesajlari")
+        pass
+    if not os.path.exists(URETIM_SCALP_TAKIP): return None
+    import hashlib, importlib.util
+    with open(URETIM_SCALP_TAKIP, "rb") as f:
+        if hashlib.sha256(f.read()).hexdigest() != URETIM_SCALP_TAKIP_SHA256: return None
+    spec = importlib.util.spec_from_file_location("uretim_scalp_takip", URETIM_SCALP_TAKIP)
+    T = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(T)
+    except Exception:
+        return None
+    return T
 
 
-@unittest.skipUnless(_uretim_scalp_takip_var(),
-                     "BLOCKED (V27): üretim scalp_takip akış modu (akis_adimi/akis_mesajlari) ve onun istediği "
-                     "nexora/scalp_motor.py CoinMotor(canli=...) depoda yok; kaynak gelmeden bu sınıf koşturulamaz")
+_URETIM_T = _uretim_scalp_takip()
+
+
+class UretimReferansButunlugu(unittest.TestCase):
+    def test_referans_varsa_hash_sabit(self):
+        """Hash uyuşmazlığı (değiştirilmiş referans) 'kaynak yok' atlamasına karışmasın: dosya varsa hash tutmak ZORUNDA."""
+        if not os.path.exists(URETIM_SCALP_TAKIP): self.skipTest("BLOCKED (V28): uretim_referans/scalp_takip.py yok")
+        import hashlib
+        with open(URETIM_SCALP_TAKIP, "rb") as f: self.assertEqual(hashlib.sha256(f.read()).hexdigest(), URETIM_SCALP_TAKIP_SHA256)
+
+
+@unittest.skipUnless(_URETIM_T is not None,
+                     "BLOCKED (V28): üretim scalp_takip akış modu kaynağı (akis_adimi/akis_mesajlari) yok ya da "
+                     "uretim_referans/scalp_takip.py SHA256 eşleşmiyor; kaynak gelmeden bu sınıf koşturulamaz")
 class ScalpTakipEntegrasyon(unittest.TestCase):
     """scalp_takip akış modu: kesinti coin başına, iki akış da düşerse WAIT, bayat BBO fiyat olarak kullanılmaz, geçersiz mod başlamaz."""
 
     class SahteServis:
+        """V28: üretim scalp_takip.Servis arayüzü (saat, saat_ok, coin, mesaj(isleme=)); motor/DB yok, emir yok."""
         def __init__(self):
-            self.uygun = ["BTC", "ETH"]; self.kesilen = []; self.baglandi_n = 0; self.mesajlar = []
+            self.uygun = ["BTC", "ETH"]; self.kesilen = []; self.baglandi_n = 0; self.mesajlar = []; self.coin = {}
             self.m = type("M", (), {"akis_kesildi": lambda _s, c, now=None: self.kesilen.append(c)})()
+        def saat(self): return time.time()
+        def saat_ok(self): return True
         def baglandi(self, now): self.baglandi_n += 1
-        def mesaj(self, m, t): self.mesajlar.append(m)
+        def mesaj(self, m, t, *, isleme=None): self.mesajlar.append(m)
 
     def setUp(self):
-        import scalp_takip as T; self.T = T
+        self.T = T = _URETIM_T
         self.s = SahteHL(); self.sv = self.SahteServis()
         self.y = ab.AkisYoneticisi(self.s.url, ["BTC", "ETH"], kaynak=KAYNAK_OK, baglanti_ayar=dict(KISA, zaman_asimi=5, pong_sn=5),
                                    geri=lambda: ab.GeriCekilme(taban=30, tavan=30, rng=random.Random(0)), bbo_taze_sn=1.0)

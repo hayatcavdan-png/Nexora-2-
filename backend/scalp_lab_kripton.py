@@ -20,6 +20,7 @@ import json, math, os, sys, time
 
 import numpy as np
 
+from nexora import kripton_kapi
 from nexora import scalp_kripton as KR
 from nexora import scalp_lab as L
 from nexora.scalp_gosterge import Gostergeler
@@ -477,6 +478,7 @@ def rapor(karne, klasor):
 
 
 if __name__ == "__main__":
+    sys.argv = kripton_kapi.lab_kapisi(sys.argv)          # NATIVE V2: Kripton yalnız --kripton-arastirma ile (açık araştırma modu)
     calistir(*sys.argv[1:5])
     if len(sys.argv) > 5:
         with open(sys.argv[3], encoding="utf-8") as f: rapor(json.load(f), sys.argv[5])

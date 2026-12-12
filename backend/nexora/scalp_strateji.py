@@ -12,6 +12,7 @@ kazanma oranları doğru kabul edilmez.
 import math
 from collections import namedtuple
 
+from nexora import kripton_kapi
 from nexora import scalp_kripton as KR
 
 Sinyal = namedtuple("Sinyal", "yon guc neden gostergeler")
@@ -277,9 +278,12 @@ def degerlendir(g, o, model=None, kombolar=(), av=None, havuz=None):
     almadan aktif işlem açmaz (Master.aktif_izin)."""
     from nexora.scalp_gosterge import bilesenler
     b = bilesenler(g)
-    av = KR.atomlar(g, o) if av is None else av
     oylar = {k: f(g, o) for k, f in TEMEL_UZMANLAR.items()}
-    for k, f in KRIPTON_UZMANLAR.items(): oylar[k] = f(g, o, av)
+    if kripton_kapi.aktif():                       # NATIVE V1: pasifte Kripton uzmanı / kombinasyonu yok (av None)
+        av = KR.atomlar(g, o) if av is None else av
+        for k, f in KRIPTON_UZMANLAR.items(): oylar[k] = f(g, o, av)
+    else:
+        kombolar = ()
     x = ozellikler(g, b, oylar)
     oylar["yz"] = yz(model, x)
     for kod in kombolar:

@@ -22,6 +22,7 @@ Karne: nexora/veri/havuz_karne.json (havuz_lab.py üretir). Karnede model yoksa 
 """
 import json, math, os
 
+from nexora import kripton_kapi
 from nexora.havuz_ek import EK_AILELER, EK_GOSTERGELER
 from nexora.scalp_gosterge import AILELER as _AILELER_73, GOSTERGELER
 
@@ -208,7 +209,8 @@ class HavuzModeli:
 
     def karar(self, g):
         """Dönüş: None (havuzdaki göstergelerden 10'dan azı okunduysa) ya da dict(yon, p, okunan, kumeler, kullanilan).
-        yon 0 = eşik geçilmedi."""
+        yon 0 = eşik geçilmedi. NATIVE V1: Kripton pasifken Kripton'a özgü üyeli model None (HOLD) döner."""
+        if not kripton_kapi.aktif() and kripton_kapi.havuz_bagimli(self): return None   # NATIVE V1: üyesiz hâli doğrulanmadı
         v = oylar(g)
         okunan = [k for k, x in v.items() if x is not None and (self.havuz is None or k in self.havuz)]
         if len(okunan) < EN_AZ_GOSTERGE: return None

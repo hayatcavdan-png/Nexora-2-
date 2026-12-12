@@ -202,6 +202,19 @@ class KapaliDakikaAdaptoru:
                                   pencere_ms=[t, t + DAKIKA_MS + TOLERANS_MS]))
 
 
+def gozlem_reddi(row):
+    """V28: gözlem / geçici örnek (NEXORA_OBSERVATION biçimi) mum DEĞİLDİR. provisional=true, canonical_ohlcv=false ya da
+    girişte true onay/paper/emir bayrağı taşıyan satır reddedilir (ResearchFeed bu alanlara bakmaz). Alanı olmayan V27 adaptör
+    satırı etkilenmez. Dönüş: None (engel yok) ya da neden kodu."""
+    if not isinstance(row, dict):
+        return None
+    if row.get("provisional") is True or row.get("canonical_ohlcv") is False:
+        return "OBSERVATION_NOT_CANDLE"
+    if any(row.get(k) is True for k in ("financial_approval", "paper_enabled", "orders_enabled")):
+        return "OBSERVATION_NOT_CANDLE"
+    return None
+
+
 class GeceYarisiSurekliFeed(ResearchFeed):
     """ResearchFeed'in süreklilik anahtarı (t-60000, gün, nesil) UTC 00:00'da tamponu sıfırlar (BULGU-V26-BBO).
     Burada YALNIZ aynı nesilde bir önceki dakikadan gelen, gece yarısını geçen satır için gün alanı taşınır:
@@ -209,6 +222,12 @@ class GeceYarisiSurekliFeed(ResearchFeed):
     indicator_bbo ve model değiştirilmez."""
 
     def push(self, row, *, now_ms):
+        neden = gozlem_reddi(row)
+        if neden is not None:                       # V28: gözlem örneği tamponu sıfırlar; mum/onay sayılmaz
+            a = row.get("asset")
+            if a in self.buffers: self.buffers[a].clear()
+            return dict(decision="WAIT", paper_enabled=False, orders_enabled=False, financial_approval=False,
+                        features=None, profiles={}, reason=neden)
         if isinstance(row, dict):
             a, t, gen = row.get("asset"), row.get("minute_start_utc_ms"), row.get("generation")
             eski = self.last.get(a)

@@ -8,9 +8,9 @@ from nexora.rapor import build_report
 
 from nexora.core import kararlilik_hesapla
 
-def _ro(path):
+def _ro(path, timeout=5):
     if not path or not os.path.exists(path): return None
-    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=timeout)
     c.row_factory = sqlite3.Row
     return c
 
@@ -323,17 +323,17 @@ def olaylar(paper_path, tracker_path, son=0.0, limit=20, now=None, kesif_path=No
 SUNUCU_BASLANGIC = time.time()
 
 
-def saglik(paper_path, tracker_path, yedek_dizin="yedekler", now=None):
+def saglik(paper_path, tracker_path, yedek_dizin="yedekler", now=None, *, ayrinti=True):
     """Sistem sağlığı (N6): takip süreci, WebSocket, son sinyal, disk, veritabanı boyutu ve son yedek."""
     import glob, shutil
     now = now if now is not None else time.time()
     st, takip = {}, None
-    c = _ro(paper_path)
+    c = _ro(paper_path, timeout=0.25 if not ayrinti else 5)
     kararlilik = None
     if c is not None:
         try:
             st = {r["k"]: r["v"] for r in _rows(c, "SELECT k, v FROM state WHERE k IN ('takip_nabiz','takip_saglik','izleme_bas')")}
-            izn = _rows(c, "SELECT COUNT(*) n FROM karar_izi")
+            izn = _rows(c, "SELECT COUNT(*) n FROM karar_izi") if ayrinti else []
             kes = _rows(c, "SELECT bas, bit, sure_sn FROM kesinti ORDER BY bas")
             kararlilik = kararlilik_hesapla(st.get("izleme_bas"), st.get("takip_nabiz"), kes, now)
         finally:
@@ -344,7 +344,7 @@ def saglik(paper_path, tracker_path, yedek_dizin="yedekler", now=None):
     except ValueError: takip = None
     nabiz = float(st["takip_nabiz"]) if st.get("takip_nabiz") else None
     son_sinyal = None
-    tc = _ro(tracker_path)
+    tc = _ro(tracker_path) if ayrinti else None
     if tc is not None:
         try:
             r = _rows(tc, "SELECT MAX(ts) t FROM tracker_signals")
@@ -367,7 +367,7 @@ def saglik(paper_path, tracker_path, yedek_dizin="yedekler", now=None):
         ws_son_mesaj_once_sn=round(now - takip["ws_son_mesaj"]) if takip and takip.get("ws_son_mesaj") else None,
         okunamayan=(takip or {}).get("okunamayan"), cuzdan=(takip or {}).get("cuzdan"), bot=(takip or {}).get("bot"),
         son_sinyal_once_sn=round(now - son_sinyal) if son_sinyal else None,
-        karar_izi=izn[0]["n"] if izn else 0, kararlilik=kararlilik,
+        karar_izi=izn[0]["n"] if izn else (0 if ayrinti else None), kararlilik=kararlilik,
         disk=disk, paper_db_mb=boyut(paper_path), takip_db_mb=boyut(tracker_path),
         son_yedek=os.path.basename(yed[-1]) if yed else None,
         son_yedek_once_sn=round(now - os.path.getmtime(yed[-1])) if yed else None,

@@ -13,6 +13,7 @@ Kurallar:
 import bisect, math
 from collections import deque
 
+from nexora import kripton_kapi
 from nexora.havuz_ek import EkGostergeler
 from nexora.scalp_kripton import KRIPTON_GOSTERGELER, KRIPTON_OZET, KriptonGostergeleri
 
@@ -359,7 +360,8 @@ class Gostergeler:
             if orta[1] > max(x[1] for i, x in enumerate(self.piv) if i != 2):
                 self.piv_tepe.append(orta); g["yeni_tepe"] = True
         g["piv_dip"] = tuple(self.piv_dip); g["piv_tepe"] = tuple(self.piv_tepe)
-        self.kr.ekle(mum, g)                                   # 7.4 Kripton göstergeleri (aynı kapanmış mum, geleceği görmez)
+        if not kripton_kapi.hesap_kapali(): self.kr.ekle(mum, g)   # 7.4 Kripton göstergeleri (pasifte de hesaplanır, karara girmez)
+        else: kripton_kapi.ortak_ekle(self, mum, g)               # NATIVE V2 izole aday: yalnız ortak EMA 100 / RSI 7; Kripton alanı yazılmaz
         self.ek.ekle(mum, g)                                   # 8.0.1 havuz ek göstergeleri (77; x_ önekli; aynı kural)
         self.onceki_c, self.onceki_h, self.onceki_l = c, h, l
         self.once, self.g = once, g

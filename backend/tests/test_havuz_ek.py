@@ -234,6 +234,16 @@ class Kurallar(unittest.TestCase):
         for a, b in zip(eski, yeni):
             self.assertEqual(a, {k: v for k, v in b.items() if not k.startswith("x_")})
 
+    def test_en_az_on_sayimi_havuz_uzerinden_pasifte_hma_bagimli_hold(self):
+        """V28 (üretim kripton_kapi): havuz listesinde Kripton'a bağımlı kart (hma) olan model pasifte HOLD (None) verir."""
+        g = hesapla(seri(400))[-1]
+        md = dict(kumeler=[dict(ad="SMA", uyeler=["sma20"])], agirlik=[1.0], sabit=0.0, esik=0.0)
+        on = [k for k in GH.YON_SIRA if GH.oylar(g)[k] is not None][:10]
+        self.assertIn("hma", on)
+        with unittest.mock.patch.dict("os.environ", {"NEXORA_KRIPTON": "pasif"}):
+            self.assertIsNone(GH.HavuzModeli(dict(md, havuz=on)).karar(g))
+
+    @unittest.mock.patch.dict("os.environ", {"NEXORA_KRIPTON": "aktif"})  # V28: 7.x sayım kuralı arşiv (aktif) davranışıdır
     def test_en_az_on_sayimi_havuz_uzerinden(self):
         g = hesapla(seri(400))[-1]
         md = dict(kumeler=[dict(ad="SMA", uyeler=["sma20"])], agirlik=[1.0], sabit=0.0, esik=0.0)

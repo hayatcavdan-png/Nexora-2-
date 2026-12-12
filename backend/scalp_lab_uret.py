@@ -15,6 +15,7 @@ from multiprocessing import Pool
 import numpy as np
 
 from nexora.scalp_gosterge import REJIMLER, aile_teyidi, sinyal_skoru
+from nexora import kripton_kapi
 from nexora.scalp_kripton import ATOM_SIRA
 from nexora.scalp_motor import CoinMotor
 from nexora.scalp_strateji import OZELLIKLER, TF_SN, UZMANLAR
@@ -75,9 +76,10 @@ def _is(arg):
 
 
 if __name__ == "__main__":
+    sys.argv = kripton_kapi.lab_kapisi(sys.argv)          # NATIVE V2: Kripton yalnız --kripton-arastirma ile (açık araştırma modu)
     kaynak, cikti = sys.argv[1], sys.argv[2]
     os.makedirs(cikti, exist_ok=True)
     coinler = sys.argv[3:] or sorted(f[:-4].replace("USDT", "") for f in os.listdir(kaynak) if f.endswith(".npz"))
     isler = [(os.path.join(kaynak, f"{c}USDT.npz"), cikti) for c in coinler]
-    with Pool(min(4, len(isler))) as p:
+    with Pool(min(4, len(isler)), initializer=kripton_kapi.arastirma_modu_ac if kripton_kapi.arastirma_modu() else None) as p:
         for r in p.imap_unordered(_is, isler): print(r, flush=True)
