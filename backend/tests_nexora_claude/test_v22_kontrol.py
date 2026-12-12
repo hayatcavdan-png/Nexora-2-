@@ -208,8 +208,14 @@ def test_duraklatilmis_robotta_risk_kilidi_gizlenmez(o):
 def test_sunucu_baglamasi_isci_kilidini_depodan_okur(tmp_path, monkeypatch):
     from nexora_claude import sunucu_baglama
     monkeypatch.setenv("NEXORA_GELISTIRME_MODEL_HASH", "dev")
+    monkeypatch.setenv("NEXORA_ROBOT_DB", str(tmp_path / "yok" / "robot.sqlite3"))   # V26: gerçek motor; DB yok → açık kilit
+    for k in ("NEXORA_ROBOT_MOTOR", "NEXORA_ORTAM", "NEXORA_HOST", "NEXORA_GERCEK_MOTOR_MODUL"):   # sıra bağımsızlığı
+        monkeypatch.delenv(k, raising=False)
+    for m in ("nexora_robot", "nexora_robot_motor", "nexora_robot_api"):
+        monkeypatch.delitem(sys.modules, m, raising=False)
+    sunucu_baglama.sifirla()
     b = sunucu_baglama.Baglama(str(tmp_path / "b.sqlite3"))
     depo.latch_ekle(b.c, sunucu_baglama.SAHIP, "hl", "RISK_STOP")
-    assert b.yasam.kilit_sorgu("hl") == ["RISK_STOP"]
-    assert b.yasam.kilit_sorgu("scalp") == []
+    assert b.yasam.kilit_sorgu("hl") == ["RISK_STOP", "ENGINE_DB_MISSING"]
+    assert b.yasam.kilit_sorgu("scalp") == ["ENGINE_DB_MISSING"]
     b.c.close()

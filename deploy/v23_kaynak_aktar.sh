@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NEXORA V23/V25 — eksik motor kaynaklarını GÜVENLİ şekilde paketleme (kullanıcı sunucuda çalıştırır).
+# NEXORA V23/V25/V26 — eksik motor kaynaklarını GÜVENLİ şekilde paketleme (kullanıcı sunucuda çalıştırır).
 #   sudo bash deploy/v23_kaynak_aktar.sh [ARAMA_KOKU=/opt/nexora]
 # Yaptığı: aşağıdaki kaynakları bulur, gizli bilgi taraması yapar, yalnız .py/.service/.timer/.sh/.md kopyalar,
 #          ~/nexora_v23_kaynak_<zaman>.tar.gz + .sha256 üretir. Servislere, veritabanlarına, ayarlara DOKUNMAZ.
@@ -16,11 +16,15 @@ LISTE="$(mktemp)"; trap 'rm -f "$LISTE"' EXIT
 
 # 1) Gerekli kaynaklar (backend/nexora_claude/gercek_motor.py GEREKLI_KAYNAKLAR ile aynı)
 find "$KOK" -xdev -type f \( -name 'nexora_robot*.py' -o -name 'indicator_observer.py' -o -name 'robot_bridge.py' \
-     -o -name 'indicator_bbo.py' -o -name 'indicator_pool_research.py' -o -name 'models_bbo.json' -o -name 'scalp_takip.py' \) \
+     -o -name 'indicator_bbo.py' -o -name 'indicator_pool_research.py' -o -name 'models_bbo.json' -o -name 'scalp_takip.py' \
+     -o -name 'report_snapshot.py' -o -name 'nexora_observation_api.py' -o -name 'ws_scalp_safe.py' -o -name 'akis_baglanti.py' \) \
      -not -path '*/.git/*' -not -path '*/venv/*' -not -path '*/site-packages/*' 2>/dev/null >> "$LISTE" || true
 # 2) /nexora-robot yolunu sunan süreç tanımı / giriş betiği
 grep -rlE 'nexora-robot|nexora_robot|indicator_observer' /etc/systemd/system "$KOK" \
      --include='*.service' --include='*.py' --include='*.sh' 2>/dev/null | grep -v '/.git/' >> "$LISTE" || true
+# 2b) V26: birim + zamanlayıcı tanımları (60/180 sn sözleşmesi için işçi aralığı kanıtı)
+find /etc/systemd/system /lib/systemd/system -maxdepth 1 -type f \( -name 'nexora-*.service' -o -name 'nexora-*.timer' \) \
+     2>/dev/null >> "$LISTE" || true
 sort -u -o "$LISTE" "$LISTE"
 if [ ! -s "$LISTE" ]; then echo "HATA: hiçbir kaynak bulunamadı ($KOK). Farklı kök verin: sudo bash $0 /yol"; exit 2; fi
 mkdir -p "$CIKIS/kaynak"
@@ -38,7 +42,7 @@ while IFS= read -r f; do
   hedef="$CIKIS/kaynak${f}"; mkdir -p "$(dirname "$hedef")"
   case "$f" in
     *.service|*.timer)   # birim dosyası: Environment=/EnvironmentFile= ASLA kopyalanmaz; yalnız yapı satırları
-      grep -E '^\[|^(Description|After|Wants|Requires|ExecStart|ExecStartPre|WorkingDirectory|User|Group|Restart|RestartSec|Type|WantedBy|OnCalendar|Unit)=' "$f" > "$hedef";;
+      grep -E '^\[|^(Description|After|Wants|Requires|ExecStart|ExecStartPre|WorkingDirectory|User|Group|Restart|RestartSec|Type|WantedBy|OnCalendar|Unit|OnUnitActiveSec|OnUnitInactiveSec|OnBootSec|OnActiveSec|AccuracySec|RandomizedDelaySec|Persistent|TimeoutStartSec|RuntimeMaxSec)=' "$f" > "$hedef";;
     *) cp -p "$f" "$hedef";;
   esac
 done < "$LISTE"

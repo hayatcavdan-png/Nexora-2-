@@ -5,16 +5,29 @@
 - Motor duraklat/devam desteklemez: uydurulmaz (duraklatma_destekli=False → zincir PAUSE/RESUME'u niyet değiştirmeden reddeder).
 - Telemetri: bilinmeyen alan None (0 değil). Besleme zamanı = son doğrulanmış dakikanın KAPANIŞI (gerçek alım bundan
   sonra olduğundan yaş fazla tahmin edilir → fail-closed). Nabız = işçinin son başarılı çalışması (worker_ok değilse None).
-Gerekli üretim bağımlılığı: nexora_claude/robot_bridge.py (yoksa içe aktarma ENGINE_CONTRACT_INVALID ile durur)."""
+Gerekli üretim bağımlılığı: nexora_claude/robot_bridge.py (V26'da alındı; yoksa içe aktarma ENGINE_CONTRACT_INVALID ile durur).
+V26: robot_bridge.opened, motorun AÇIK işlemi içinde depo.migrate çağırır; migrate kendi 'BEGIN IMMEDIATE'ını açtığından
+taze veritabanında ilk açılış OperationalError ile geri alınır (BULGU-V26-1). Başlatmadan önce göç İŞLEM DIŞINDA uygulanır.
+Scalp risk kilidi s['scalp_risk']['latch'] içinde de tutulur: STOP 'reason'ı değiştirse bile kilit raporlanır.
+Kilit kapsamı yalnız SINIFLANDIRILIR; hiçbir kilit otomatik kaldırılmaz (gün dönümünde de)."""
 import os
 import time
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
 import nexora_robot as R
+from nexora_claude import depo
 
 KAYNAK = "NEXORA_ROBOT_PROXY_V1"
 SERBEST_DURUS = frozenset({"USER_STOP"}) | R.DATA_PAUSES
+GUNLUK_KILITLER = frozenset({"PROFIT_LOCK", "LOSS_BUDGET"})      # adı günlük; motor gün dönümünde KALDIRMAZ
+
+
+def kilit_kapsami(neden):
+    """DAILY_NO_AUTO_RESET: politika olarak günlük, ama üretim motoru gün dönümünde kilidi korur (otomatik gevşeme yok).
+    PERSISTENT: diğer tüm (bilinmeyenler dahil) kilitler."""
+    return "DAILY_NO_AUTO_RESET" if neden in GUNLUK_KILITLER else "PERSISTENT"
 
 
 SAYISAL = ("stake", "loss_pct", "tp_pct", "daily_profit_pct", "leverage")
@@ -80,16 +93,26 @@ class GercekRobotMotoru:
 
     @staticmethod
     def _kilit(s):
+        risk = (s.get("scalp_risk") or {}).get("latch")
+        if risk:                                     # STOP/gün dönümü kaldırmaz; motor bir sonraki adımda yine durdurur
+            return risk
         return None if s["running"] or s.get("reason") in SERBEST_DURUS else s.get("reason") or "UNKNOWN_HALT"
+
+    def _goc(self):
+        with closing(depo.ac(str(self.db))) as c:   # işlem DIŞINDA; tekrar çalıştırmak güvenli (eklemeli)
+            depo.migrate(c)
 
     # ---- sözleşme ----
     def kilitler(self, g):
+        if not self.db.is_file():                    # açık neden: motor veritabanı yok (yaratılmaz)
+            return ["ENGINE_DB_MISSING"]
         k = self._kilit(self._durum(g))
         return [k] if k else []
 
     def baslat(self, g):
         now = self.saat()
         self._var()
+        self._goc()
         with R.tx(self.db) as c:
             s = R.get(c, g)
             k = self._kilit(s)
@@ -123,6 +146,7 @@ class GercekRobotMotoru:
             return {"source": KAYNAK, "model_hash": None, "worker_heartbeat_ms": None, "feed_recv_ms": None,
                     "feed_exchange_ms": None, "first_missing_seq": None, "engine_reason": "ENGINE_DB_MISSING"}
         s = self._durum(g)
+        kilit = self._kilit(s)
         model = s.get("model") or {}
         dakikalar = [v["minute"] for v in model.values() if isinstance(v.get("minute"), int)]
         durumlar = {d.get("state") for v in model.values() for d in (v.get("horizons") or {}).values()}
@@ -134,7 +158,11 @@ class GercekRobotMotoru:
                 "decision_ms": None,
                 "first_missing_seq": s.get("paused_at") if s.get("reason") == "PAUSED_DATA" else None,
                 "warmup_left": 1 if ms == "WARMUP" else 0,
-                "engine_running": s["running"], "engine_reason": s.get("reason"), "engine_pause_cause": s.get("pause_cause")}
+                "engine_running": s["running"], "engine_reason": s.get("reason"), "engine_pause_cause": s.get("pause_cause"),
+                "engine_latch": kilit, "engine_latch_scope": kilit_kapsami(kilit) if kilit else None,
+                # V26 60/180 sözleşmesi: motorun KENDİ işçi tazeliği (180 sn, değiştirilmedi) ayrıca raporlanır;
+                # zincirin 60 sn nabız eşiği ondan bağımsız ve daha sıkıdır (sıkı olan kazanır → fail-closed).
+                "engine_worker_fresh": R.worker_fresh(s, self.saat()), "engine_worker_fresh_s": 180}
 
 
 def motor_olustur():

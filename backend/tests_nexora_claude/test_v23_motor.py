@@ -155,10 +155,32 @@ def test_adaptor_uyum_zinciri_uretim_bicimli_test_ikizi(tmp_path):
     _uyum(tmp_path, "sahte_uretim_motoru")
 
 
-@pytest.mark.skipif(not os.environ.get("NEXORA_GERCEK_MOTOR_MODUL_UYUM"),
-                    reason="BLOCKED_ACCESS: üretim robot_bridge.py yok; gerçek motor V25 testlerinde arabirim ikiziyle sınanır (test_v25_gercek_motor*.py). Kaynak gelince NEXORA_GERCEK_MOTOR_MODUL_UYUM=nexora_robot_motor ile koşar")
-def test_adaptor_uyum_zinciri_gercek_modul(tmp_path):
-    _uyum(tmp_path, os.environ["NEXORA_GERCEK_MOTOR_MODUL_UYUM"])
+def test_adaptor_uyum_zinciri_gercek_modul(tmp_path, monkeypatch):
+    """V26: robot_bridge geldi; GERÇEK modül her koşuda sınanır. Genel V23 uyum dizisi duraklat/devam ve hazır model
+    varsayar; gerçek motor ikisini de UYDURMAZ: işçi verisi yokken START → 409 MODEL_MISSING (niyet yazılmaz),
+    PAUSE → 409 PAUSE_UNSUPPORTED. Tam döngü gerçek bridge ile test_v26_gercek_bridge.py'de."""
+    import importlib, sys as _sys
+    for m in ("nexora_robot", "nexora_robot_motor"):
+        _sys.modules.pop(m, None)
+    monkeypatch.setenv("NEXORA_ROBOT_DB", str(tmp_path / "robot.sqlite3"))
+    modul = os.environ.get("NEXORA_GERCEK_MOTOR_MODUL_UYUM") or "nexora_robot_motor"
+    try:
+        mot = importlib.import_module(modul).motor_olustur()
+        with importlib.import_module("nexora_robot").tx(str(tmp_path / "robot.sqlite3")):
+            pass                                                  # işçi kurdu, henüz gözlem yok
+        m = gercek_motor.GercekMotorAdaptoru(mot)
+        o = Ortam(tmp_path)
+        o.yasam = RobotYasam(m, kilit_sorgu=m.kilitler)
+        o.z = kontrol.KontrolZinciri(o.c, o.yasam, m.gozlem)
+        for g, body in (("scalp", LEG_SCALP), ("hl", LEG_HL)):
+            s, r = o.post(dict(body, command_id=f"u-s-{g}"))
+            assert s == 409 and r["error"]["code"] == "MODEL_MISSING", (g, s, r.get("error"))
+            assert o.get()[1]["robots"][g]["intent"] != "RUNNING"
+            s, r = o.post({"group": g, "action": "pause", "command_id": f"u-p-{g}"})
+            assert s == 409 and r["error"]["code"] == "PAUSE_UNSUPPORTED"
+    finally:
+        for m in ("nexora_robot", "nexora_robot_motor"):
+            _sys.modules.pop(m, None)
 
 
 def test_gercek_motor_modulu_ortamdan_yuklenir(monkeypatch, tmp_path):

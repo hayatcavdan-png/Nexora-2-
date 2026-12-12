@@ -134,11 +134,22 @@ class KontrolZinciri:
             r = depo.robot(self.c, owner, g)
         latches = json.loads(r["latches"])
         y = self.yasam.durum(g)
-        oz = isci_ozeti(g, self._gz(g), self.saat())
+        gz = self._gz(g)
+        oz = isci_ozeti(g, gz, self.saat())
         isci_running = y.get("state") == "RUNNING"
         running = isci_running and r["intent"] == "RUNNING"
+        motor_calisiyor = gz.get("engine_running")    # V26: gerçek motorun kalıcı durumu (sentetik motorda None)
+        if motor_calisiyor is False and running:      # motor zincir dışında durdu/kilitlendi: çalışıyor DENMEZ
+            running = False
         risk = [x for x in RISK_KILITLERI if x in latches]
-        if r["intent"] != "RUNNING" and "USER_STOP" in latches:
+        if motor_calisiyor is True and not running and not risk and (r["intent"] != "RUNNING" or y.get("state") == "STOPPED"):
+            # V26 inceleme: risk kilidi varsa uyumsuzluk onu GİZLEMEZ (aşağıdaki sıra geçerli)
+            # yeniden başlatma (bellekteki işçi STOPPED) / zincir dışı komut: motor çalışıyor, zincir değil
+            reason, pause = "ENGINE_STATE_MISMATCH", None
+        elif motor_calisiyor is False and r["intent"] == "RUNNING" and (
+                gz.get("engine_latch") or isci_running or y.get("code") == "ENGINE_UNHEALTHY"):
+            reason, pause = (gz.get("engine_latch") or "ENGINE_STOPPED_EXTERNALLY"), None   # kesin neden öncelikli
+        elif r["intent"] != "RUNNING" and "USER_STOP" in latches:
             reason, pause = "USER_STOP", None
         elif risk:                                # risk kilidi USER_PAUSE arkasına saklanmaz (V22 inceleme)
             reason, pause = risk[0], None
@@ -157,7 +168,9 @@ class KontrolZinciri:
                 "intent": r["intent"], "intent_revision": r["intent_rev"], "config_revision": r["config_rev"],
                 "config": json.loads(r["config_json"]), "latches": latches,
                 "worker_state": y.get("state"), "worker_code": y.get("code"),
-                "worker_revision": self._isci_komut[g][0], "worker_correlation": self._isci_komut[g][1], **oz}
+                "worker_revision": self._isci_komut[g][0], "worker_correlation": self._isci_komut[g][1],
+                "engine_running": motor_calisiyor, "engine_latch": gz.get("engine_latch"),
+                "engine_latch_scope": gz.get("engine_latch_scope"), **oz}
 
     def _isci_kaydet(self, g: str, rev, m: str) -> None:
         """Motorun uyguladığı son komut. Eşzamanlı komutlar sırasız biterse eski revizyon yenisini EZMEZ."""

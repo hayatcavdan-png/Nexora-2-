@@ -15,7 +15,10 @@ enum class RobotDurum { STOPPED, STARTING, RUNNING, PAUSING, PAUSED, STOPPING, E
 const val ROBOT_SEMA = "nexora.robot.proxy.v1"
 const val SANAL_KAPSAM = "VIRTUAL_PROXY_ONLY"
 
-private val ENGEL_NEDENLERI = setOf("LOSS_LIMIT", "LOSS_BUDGET", "RISK_STOP", "PROFIT_LOCK", "POLICY_BLOCKED")
+private val ENGEL_NEDENLERI = setOf("LOSS_LIMIT", "LOSS_BUDGET", "RISK_STOP", "PROFIT_LOCK", "POLICY_BLOCKED",
+    // V26: gerçek motorun kendi kilitleri ve açık engel nedenleri (kilit otomatik kalkmaz; başlat kapalı)
+    "LOSS_STREAK", "CAPITAL_LIMIT", "LATE_INVALIDATION", "UNKNOWN_HALT", "ENGINE_DB_MISSING", "ENGINE_LATCH_UNKNOWN",
+    "ENGINE_STOPPED_EXTERNALLY")
 
 /**
  * V22-03: mode/scope sözleşmesi. Robot uç noktası `mode`, olay uç noktası `scope` yayımlar; V22 sunucusu ikisini birden.
@@ -53,7 +56,10 @@ fun durumCeliskisi(r: JSONObject): String? {
     val taze = r.bool("worker_fresh")
     val gelecek = r.optJSONArray("future_timestamp_fields")
     val wrev = if (r.has("worker_revision") && !r.isNull("worker_revision")) r.optLong("worker_revision") else null
+    val motor = r.bool("engine_running")                  // V26: gerçek motorun kalıcı durumu (yoksa null)
     return when {
+        motor == true && running == false -> "motor çalışıyor ama zincir durmuş gösteriyor (uzlaştırma gerekli)"
+        motor == false && running == true -> "running=true ama motor durmuş"
         running == true && isci != null && isci != "RUNNING" -> "running=true ama worker_state=$isci"
         running == true && niyet != null && niyet != "RUNNING" -> "running=true ama intent=$niyet"
         running == false && isci == "RUNNING" && niyet == "RUNNING" -> "işçi ve niyet RUNNING ama running=false"
@@ -108,7 +114,8 @@ fun robotButonlari(r: JSONObject?, veriHatasi: String?, mesgul: Boolean, gecerli
     // veri/kilit/model/çelişki durumundan bağımsız durdurulabilir; yalnız komut sürerken değil.
     val isci = r?.metin("worker_state")
     val niyet = r?.metin("intent")
-    val durdurulmamis = calisiyor || (isci != null && isci != "STOPPED") || niyet == "RUNNING" || niyet == "PAUSED"
+    val durdurulmamis = calisiyor || (isci != null && isci != "STOPPED") || niyet == "RUNNING" || niyet == "PAUSED" ||
+        r?.bool("engine_running") == true                  // V26: motor çalışıyorsa STOP uzlaştırma için açık
     val durdur = !mesgul && durdurulmamis
     val kilitliAyar = durdurulmamis || r?.optJSONObject("pending") != null
     val duzenle = !mesgul && r != null && veriHatasi == null && r.bool("running") != null && !kilitliAyar &&

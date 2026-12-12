@@ -96,20 +96,30 @@ def test_bozuk_json_ve_yanlis_grup(sunucu):
 
 
 def test_sentetik_izni_yoksa_gercek_server_503_verir(sunucu, monkeypatch):
-    """V23-04/V25: sentetik izin kaldırılınca gerçek motor adaptörü yüklenir; üretim bağımlılığı robot_bridge yok → kodlu 503."""
+    """V23-04/V26: sentetik izin kaldırılınca gerçek motor adaptörü (robot_bridge dahil) yüklenir; motor veritabanı yok →
+    niyet yazılmadan 409 LATCHED, açık neden ENGINE_DB_MISSING (yeni DB yaratılmaz)."""
     from nexora_claude import sunucu_baglama
     monkeypatch.delenv("NEXORA_ROBOT_MOTOR"); sunucu_baglama.sifirla()
+    monkeypatch.setenv("NEXORA_ROBOT_DB", os.path.join(tempfile.mkdtemp(prefix="nx_yok_"), "yok", "robot.sqlite3"))
     s, r = _cagir(sunucu, "/nexora-robot/control", {"group": "hl", "action": "start"})
-    assert s == 503 and r["error"]["code"] == "ENGINE_CONTRACT_INVALID" and "robot_bridge" in r["error"]["message"], (s, r)
+    assert s == 409 and r["error"]["code"] == "LATCHED" and "ENGINE_DB_MISSING" in r["error"]["message"], (s, r)
     monkeypatch.setenv("NEXORA_ROBOT_MOTOR", "gelistirme"); monkeypatch.setenv("NEXORA_HOST", "100.64.0.9"); sunucu_baglama.sifirla()
     s, r = _cagir(sunucu, "/nexora-robot/control", {"group": "hl", "action": "start"})
     assert s == 503 and r["error"]["code"] == "SYNTHETIC_ENGINE_FORBIDDEN"
     sunucu_baglama.sifirla()
 
 
-def test_bayrak_kapaliyken_sunucu_davranisi_degismez(sunucu, monkeypatch):
+def test_bayrak_kapaliyken_uretim_yolu_calisir_zincir_devrede_degil(sunucu, monkeypatch):
+    """V26: bayrak kapalıyken üretim server.py'nin robot yolu (nexora_robot_api) çalışır; zincir şeması yok.
+    Motor veritabanı yoksa kodlu 503, emir kapalı; yeni DB yaratılmaz."""
     monkeypatch.setenv("NEXORA_KONTROL_ZINCIRI", "0")
+    yok = os.path.join(tempfile.mkdtemp(prefix="nx_yok_"), "yok")
+    monkeypatch.setenv("NEXORA_ROBOT_DB", os.path.join(yok, "robot.sqlite3"))
+    for m in ("nexora_robot", "nexora_robot_api"):
+        monkeypatch.delitem(sys.modules, m, raising=False)
     s, r = _cagir(sunucu, "/nexora-robot")
-    assert s == 404 and r.get("schema") is None                            # zincir devrede değil: eski 404
-    s, _ = _cagir(sunucu, "/nexora-robot/control", {"group": "hl", "action": "start"})
-    assert s == 404
+    assert s == 503 and r.get("schema") is None and r["orders_enabled"] is False and r["error_code"]
+    s, r = _cagir(sunucu, "/nexora-robot/control", {"group": "hl", "action": "start"})
+    assert s == 503 and r["orders_enabled"] is False and not os.path.exists(yok)
+    for m in ("nexora_robot", "nexora_robot_api"):
+        sys.modules.pop(m, None)

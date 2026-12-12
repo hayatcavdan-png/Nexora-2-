@@ -8,10 +8,12 @@ Uyum testi: NEXORA_GERCEK_MOTOR_MODUL_UYUM=<modül> pytest tests_nexora_claude/t
 import importlib
 from typing import Any
 
-GEREKLI_KAYNAKLAR = (            # V25: nexora_robot*.py ve indicator_observer.py V24 ile alındı; hâlâ eksik olanlar:
-    "nexora_claude/robot_bridge.py (motorun risk/çıkış kararları: opened, exit_reason, scalp_risk)",
-    "nexora/indicator_bbo.py + nexora/indicator_pool_research.py + nexora/research_models/models_bbo.json (gözlemci bağımlılıkları)",
-    "üretim scalp_takip.py (NEXORA_OBSERVATION yayan sürüm) ve server.py /nexora-robot yolu (üretim sürümü)",
+GEREKLI_KAYNAKLAR = (            # V26: robot_bridge, indicator_bbo, pool_research, models_bbo.json alındı (SHA doğrulandı)
+    "nexora-robot-proxy.timer/.service, nexora-scalp.service, nexora-sunucu.service (işçi aralığı; 60/180 sn kanıtı)",
+    "doğrulanmış canlı dakika toplayıcısı (coverage_ok/taker_complete=true üreten; ResearchFeed girdisi) — hiçbir dalda yok",
+    "HL funding kaynağı (net PnL için; yoksa FUNDING_UNKNOWN)",
+    "üretim scalp_takip.py bağımlılıkları: nexora/ws_scalp_safe.py + nexora/akis_baglanti.py (yalnız genesis-v12 dalında)",
+    "nexora_claude/report_snapshot.py + nexora_observation_api.py (üretim server.py /nexora-gozlem ve rapor anlık görüntüleri)",
 )
 YONTEMLER = ("baslat", "durdur", "duraklat", "devam", "saglikli", "gozlem")
 SENTETIK_KAYNAKLAR = {"DEVELOPMENT_SYNTHETIC"}

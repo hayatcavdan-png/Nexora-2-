@@ -157,8 +157,12 @@ def test_motor_zaten_calisiyorsa_baslat_tekrarlanmaz(motor):
 
 
 def test_bridge_yoksa_zincir_kodlu_503(monkeypatch, tmp_path):
-    for m in ("nexora_robot", "nexora_robot_motor", "nexora_claude.robot_bridge"):
+    """V26: robot_bridge artık depoda; yokluğu sys.modules[...]=None ile canlandırılır (koruma hâlâ kodlu 503)."""
+    for m in ("nexora_robot", "nexora_robot_motor"):
         monkeypatch.delitem(sys.modules, m, raising=False)
+    monkeypatch.setitem(sys.modules, "nexora_claude.robot_bridge", None)
+    import nexora_claude
+    monkeypatch.delattr(nexora_claude, "robot_bridge", raising=False)
     monkeypatch.setenv("NEXORA_GERCEK_MOTOR_MODUL", "nexora_robot_motor")
     monkeypatch.setenv("NEXORA_ROBOT_DB", str(tmp_path / "r.sqlite3"))
     with pytest.raises(SB.MotorYapilandirmaHatasi) as e:
@@ -169,7 +173,7 @@ def test_bridge_yoksa_zincir_kodlu_503(monkeypatch, tmp_path):
 def test_gozlem_bilinmeyeni_sifir_yapmaz_db_yaratmaz(motor):
     g = motor.m.gozlem("scalp")                                     # motor veritabanı yok
     assert g["worker_heartbeat_ms"] is None and g["model_hash"] is None and g["feed_recv_ms"] is None
-    assert gercek_motor.GercekMotorAdaptoru(motor.m).kilitler("scalp") == ["ENGINE_LATCH_UNKNOWN"]
+    assert gercek_motor.GercekMotorAdaptoru(motor.m).kilitler("scalp") == ["ENGINE_DB_MISSING"]      # V26: açık neden
     with pytest.raises(FileNotFoundError):
         motor.m.baslat("scalp")
     assert not os.path.exists(motor.db)

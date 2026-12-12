@@ -643,6 +643,39 @@ class H(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, OSError) as e:    # boyut/etkinleştirme/biçim: fail-closed, ayrıntısız
             self._send(503, dict(kimlik, hata="GENESIS verisi doğrulanamadı", error_code="GENESIS_INVALID:" + type(e).__name__))
 
+    def _robot_uretim(self, method, parts, raw):
+        """V26: üretim server.py'deki robot yolları (kontrol zinciri KAPALIYKEN). Yalnız kurucu (_izin), sorgu
+        parametresi reddedilir, gövde boyutu üretimdeki sınırlarla aynı. True dönerse yanıt gönderilmiştir."""
+        from nexora_claude.robot_bridge import events, handles
+        yol = parts.path
+        if handles(method, yol):
+            self._onb = None
+            if method == "POST":
+                if parts.query: self.close_connection = True; self._send(403, {"hata": "kurucu yetkisi gerekli"}); return True
+                try:
+                    if not 0 < len(raw) <= 16384: raise ValueError("length")
+                    govde = json.loads(raw)
+                except (ValueError, TypeError):
+                    self.close_connection = True; self._send(400, {"hata": "geçersiz istek"}); return True
+                self._send(*events("POST", yol, {}, govde)); return True
+            self._send(*events("GET", yol, parse_qs(parts.query), None)); return True
+        if yol == "/nexora-robot" and method == "GET":
+            self._onb = None
+            if parts.query: self._send(403, {"hata": "kurucu yetkisi gerekli"}); return True
+            from nexora_robot_api import read
+            self._send(*read()); return True
+        if yol == "/nexora-robot/control" and method == "POST":
+            self._onb = None
+            if parts.query: self._send(403, {"hata": "kurucu yetkisi gerekli"}); return True
+            try:
+                if not 0 < len(raw) <= 4096: raise ValueError("length")
+                d = json.loads(raw)
+            except (ValueError, TypeError):
+                self.close_connection = True; self._send(400, {"hata": "geçersiz istek"}); return True
+            from nexora_robot_api import control
+            self._send(*control(d)); return True
+        return False
+
     def do_GET(self):
         self._t0 = time.time()
         parts = urlsplit(self.path)
@@ -653,6 +686,7 @@ class H(BaseHTTPRequestHandler):
         if parts.path.startswith("/nexora-robot") and os.getenv("NEXORA_KONTROL_ZINCIRI") == "1":
             from nexora_claude import sunucu_baglama        # V22-11: geliştirme kontrol zinciri (varsayılan KAPALI)
             self._send(*sunucu_baglama.baglama().isle("GET", parts.path, parts.query, b"", yetki)); return
+        if parts.path.startswith("/nexora-robot") and self._robot_uretim("GET", parts, b""): return
         if parts.path == "/genesis":                        # V25: GENESIS araştırma özeti (salt okunur; yalnız kurucu: _izin)
             self._genesis(); return
         self._onb = None
@@ -878,12 +912,18 @@ class H(BaseHTTPRequestHandler):
         self._t0 = time.time()
         izin, yetki = self._izin(urlsplit(self.path).path, True)
         if not izin: return
-        n = int(self.headers.get("Content-Length", 0) or 0)
-        raw = self.rfile.read(n) if n else b"{}"
+        try: n = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError: n = -1
         yol_ = urlsplit(self.path)
+        if yol_.path.startswith("/nexora-robot") and os.getenv("NEXORA_KONTROL_ZINCIRI") != "1" and not 0 < n <= 16384:
+            self.close_connection = True; self._send(400, {"hata": "geçersiz istek"}); return   # V26: okumadan önce boyut sınırı
+        if n < 0:
+            self.close_connection = True; self._send(400, {"hata": "geçersiz uzunluk"}); return
+        raw = self.rfile.read(n) if n else b"{}"
         if yol_.path.startswith("/nexora-robot") and os.getenv("NEXORA_KONTROL_ZINCIRI") == "1":
             from nexora_claude import sunucu_baglama        # V22-11: geliştirme kontrol zinciri (varsayılan KAPALI)
             self._send(*sunucu_baglama.baglama().isle("POST", yol_.path, yol_.query, raw, yetki)); return
+        if yol_.path.startswith("/nexora-robot") and self._robot_uretim("POST", yol_, raw if n else b""): return
         if self.path == "/uye/asistan":                      # 5.26.0: NEXO Asistan'a soru (kurucu anahtarla da sorabilir)
             from nexora import asistan
             try: d = json.loads(raw or b"{}")
