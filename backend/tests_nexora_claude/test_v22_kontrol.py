@@ -167,3 +167,49 @@ def test_kayip_serisi_araligi_apk_ile_ayni():
     for kotu in (0, 101):
         with pytest.raises(depo.DepoHatasi):
             depo.config_dogrula("scalp", {"loss_streak_limit": kotu})
+
+
+# ---------------- V22 inceleme düzeltmeleri ----------------
+def test_tekrarlanan_resume_kimligi_kilidi_asamaz(o):
+    """Bulgu 1: eski command_id yeniden gönderilirse işçi eylemi TEKRAR çalışmaz (kilit/STOP atlanamaz)."""
+    o.post(dict(LEG_SCALP))
+    o.post({"group": "scalp", "action": "pause", "command_id": "p1"})
+    assert o.post({"group": "scalp", "action": "resume", "command_id": "R"})[1]["verified"]
+    o.post({"group": "scalp", "action": "pause", "command_id": "p2"})
+    depo.latch_ekle(o.c, O, "scalp", "RISK_STOP")
+    s, r = o.post({"group": "scalp", "action": "resume", "command_id": "R"})          # istemci yeniden denemesi
+    assert s == 409 and r["error"]["code"] == "COMMAND_SUPERSEDED" and not r["ok"]
+    assert o.yasam.durum("scalp")["state"] == "PAUSED"                               # işçi devam ETMEDİ
+
+
+def test_eski_start_kimligi_stop_sonrasi_baslatmaz(o):
+    o.post({"group": "hl", "action": "start", "command_id": "S"})
+    o.post({"group": "hl", "action": "stop", "command_id": "T"})
+    baslatma = o.motor.baslatma
+    s, r = o.post({"group": "hl", "action": "start", "command_id": "S"})
+    assert s == 409 and r["error"]["code"] == "COMMAND_SUPERSEDED"
+    assert o.motor.baslatma == baslatma and "hl" not in o.motor.calisan
+
+
+def test_ayni_kimlik_hemen_tekrar_idempotent_ve_isciye_gitmez(o):
+    o.post({"group": "hl", "action": "start", "command_id": "S"})
+    baslatma = o.motor.baslatma
+    s, r = o.post({"group": "hl", "action": "start", "command_id": "S"})
+    assert s == 200 and r["ack"]["duplicate"] and r["verified"] and o.motor.baslatma == baslatma
+
+
+def test_duraklatilmis_robotta_risk_kilidi_gizlenmez(o):
+    """Bulgu 2: PAUSED robotta sonradan gelen risk kilidi USER_PAUSE arkasına saklanmaz."""
+    o.post(dict(LEG_HL)); o.post({"group": "hl", "action": "pause"})
+    depo.latch_ekle(o.c, O, "hl", "RISK_STOP")
+    assert o.get()[1]["robots"]["hl"]["reason"] == "RISK_STOP"
+
+
+def test_sunucu_baglamasi_isci_kilidini_depodan_okur(tmp_path, monkeypatch):
+    from nexora_claude import sunucu_baglama
+    monkeypatch.setenv("NEXORA_GELISTIRME_MODEL_HASH", "dev")
+    b = sunucu_baglama.Baglama(str(tmp_path / "b.sqlite3"))
+    depo.latch_ekle(b.c, sunucu_baglama.SAHIP, "hl", "RISK_STOP")
+    assert b.yasam.kilit_sorgu("hl") == ["RISK_STOP"]
+    assert b.yasam.kilit_sorgu("scalp") == []
+    b.c.close()

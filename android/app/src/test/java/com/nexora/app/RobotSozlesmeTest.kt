@@ -125,6 +125,19 @@ class RobotSozlesmeTest {
         robotButonlari(acik, null, false, true).let { assertFalse(it.baslat || it.duzenle) }
     }
 
+    @Test fun durdurmaHerDurdurulmamisDurumdaAcik() {          // V22 inceleme bulgusu 3: STOP önceliği
+        for (j in listOf("""{"running":false,"intent":"PAUSED","worker_state":"PAUSED"}""",
+                         """{"running":false,"intent":"RUNNING","worker_state":"ERROR","worker_code":"TRANSITION_TIMEOUT:STARTING"}""",
+                         """{"running":false,"intent":"STOPPED","worker_state":"STARTING"}""",
+                         """{"running":false,"intent":"PAUSED","worker_state":"PAUSED","reason":"RISK_STOP"}""")) {
+            val b = robotButonlari(k(j), "ağ hatası", false, true)
+            assertTrue(j, b.durdur); assertFalse(j, b.baslat || b.duzenle)
+        }
+        robotButonlari(k("""{"running":false,"intent":"STOPPED","worker_state":"STOPPED"}"""), null, false, true)
+            .let { assertFalse(it.durdur); assertTrue(it.baslat) }
+        assertFalse(robotButonlari(k("""{"running":false,"intent":"PAUSED","worker_state":"PAUSED"}"""), null, true, true).durdur)
+    }
+
     @Test fun gecisZamanSinirli() {                           // V22-06
         var t = 0L; val beklemeler = mutableListOf<Long>()
         val bekle: (Long) -> Unit = { beklemeler += it; t += it }

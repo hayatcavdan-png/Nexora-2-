@@ -183,10 +183,11 @@ fun NexoraRobotPanel(d: UcDurum, group: String, send: (JSONObject, (String) -> U
         Row { Checkbox(shownRisk, { risk = it }, enabled = editable); Text("Zarar sınırında durdur", color = Nx.Metin, modifier = Modifier.padding(top = 14.dp)) }
         if (shownRisk) OutlinedTextField(value = shownLimit, onValueChange = { limit = it }, enabled = editable, singleLine = true, label = { Text("Zarar sınırı %") }, modifier = Modifier.fillMaxWidth())
         Text("Tek açık pozisyon/robot. Stop yeni girişleri keser; açık simülasyon vadesinde sonuçlanır. Funding ve ek kayma hariç.", color = Nx.Soluk, fontSize = 12.sp)
-        Button(onClick = { if (running) {
+        val durdurModu = running || butonlar.durdur          // V22: duraklatılmış/hatalı robot da durdurulabilir
+        Button(onClick = { if (durdurModu) {
             busy = true; send(JSONObject().put("group", group).put("action","stop")) { message = it; busy = false }
-        } else confirm = true }, enabled = if (running) butonlar.durdur else butonlar.baslat, modifier = Modifier.fillMaxWidth()) { Text(if (running) "ROBOTU DURDUR" else "SANAL ROBOTU BAŞLAT") }
-        if (!running && engel != null && message.isBlank()) Text(engel, color = Nx.Kehribar, fontSize = 12.sp)
+        } else confirm = true }, enabled = if (durdurModu) butonlar.durdur else butonlar.baslat, modifier = Modifier.fillMaxWidth()) { Text(if (durdurModu) "ROBOTU DURDUR" else "SANAL ROBOTU BAŞLAT") }
+        if (!durdurModu && engel != null && message.isBlank()) Text(engel, color = Nx.Kehribar, fontSize = 12.sp)
         if (message.isNotBlank()) Text(message, color = Nx.Kehribar, fontSize = 12.sp)
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Sanal robot başlatılsın mı?") },

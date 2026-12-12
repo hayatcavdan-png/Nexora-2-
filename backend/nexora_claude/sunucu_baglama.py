@@ -77,9 +77,14 @@ class Baglama:
         self.c = depo.ac(db_yol)
         depo.migrate(self.c)
         self.motor = motor or GelistirmeMotoru()
-        self.yasam = RobotYasam(self.motor)
+        self.yasam = RobotYasam(self.motor, kilit_sorgu=self._risk_kilitleri)     # işçi düzeyinde de kilit denetimi
         self.zincir = kontrol.KontrolZinciri(self.c, self.yasam, self.motor.gozlem, sahip=SAHIP)
         self.hiz = hiz or api.Hiz()
+
+    def _risk_kilitleri(self, g: str) -> list:
+        with self.zincir._db:
+            latches = json.loads(depo.robot(self.c, SAHIP, g)["latches"])
+        return [x for x in latches if x in kontrol.RISK_KILITLERI]
 
     def isle(self, method: str, yol: str, sorgu: str, govde: bytes, yetki: Optional[str]) -> tuple:
         """server.py kimliği belirler (yetki: 'kurucu'/'uye'/None); rol beyanı istemciden alınmaz."""

@@ -138,10 +138,10 @@ class KontrolZinciri:
         risk = [x for x in RISK_KILITLERI if x in latches]
         if r["intent"] != "RUNNING" and "USER_STOP" in latches:
             reason, pause = "USER_STOP", None
+        elif risk:                                # risk kilidi USER_PAUSE arkasına saklanmaz (V22 inceleme)
+            reason, pause = risk[0], None
         elif r["intent"] == "PAUSED":
             reason, pause = ("USER_PAUSE" if y.get("state") == "PAUSED" else "WORKER_" + str(y.get("state"))), None
-        elif risk:
-            reason, pause = risk[0], None
         elif r["intent"] == "RUNNING" and not isci_running:
             reason, pause = (y.get("code") or "WORKER_" + str(y.get("state"))), None
         elif running and not oz["worker_fresh"]:
@@ -227,7 +227,15 @@ class KontrolZinciri:
             mesaj = "Güvenlik kilidi: " + ",".join(ack.get("latches", [])) if kod == "LATCHED" else kod
             return self._red(409, g, cid, eylem, kod, mesaj, ack=ack_ozet, robot=self.kayit(owner, g))
         isci = None
-        if eylem == "START":
+        if ack.get("duplicate"):
+            # Tekrarlanan command_id işçi eylemini YENİDEN çalıştırmaz (depo kilit/STOP denetimi atlanmış olurdu).
+            # Komuttan sonra niyet değiştiyse (yeni STOP/PAUSE/kilit) eski kimlik geçersizdir.
+            simdi = self.kayit(owner, g)
+            if ack.get("intent_revision") is not None and simdi["intent_revision"] != ack.get("intent_revision"):
+                return self._red(409, g, cid, eylem, "COMMAND_SUPERSEDED",
+                                 "bu command_id sonrasında yeni komut uygulandı; yeni command_id ile tekrar deneyin",
+                                 ack=ack_ozet, robot=simdi)
+        elif eylem == "START":
             isci = self.yasam.baslat(g, yetki.Baglam(rol="kurucu", robot_niyeti="RUNNING"))
         elif eylem == "STOP":                     # STOP önceliği: veri/kilit/model durumundan bağımsız uygulanır
             isci = self.yasam.durdur(g)

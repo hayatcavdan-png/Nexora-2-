@@ -66,13 +66,17 @@ data class RobotButonlari(val baslat: Boolean, val durdur: Boolean, val duzenle:
 fun robotButonlari(r: JSONObject?, veriHatasi: String?, mesgul: Boolean, gecerli: Boolean): RobotButonlari {
     val engel = baslatmaEngeli(r, veriHatasi, mesgul, gecerli)
     val calisiyor = r?.bool("running") == true
-    // STOP önceliği: çalışan robot veri/kilit/model durumundan bağımsız durdurulabilir (yalnız komut sürerken değil)
-    val durdur = !mesgul && calisiyor
-    val kilitliAyar = calisiyor || r?.optJSONObject("pending") != null
+    // STOP önceliği: durdurulmamış her robot (çalışan, duraklatılmış, hata/asılı geçişte, niyeti RUNNING/PAUSED)
+    // veri/kilit/model durumundan bağımsız durdurulabilir; yalnız komut sürerken değil.
+    val isci = r?.metin("worker_state")
+    val niyet = r?.metin("intent")
+    val durdurulmamis = calisiyor || (isci != null && isci != "STOPPED") || niyet == "RUNNING" || niyet == "PAUSED"
+    val durdur = !mesgul && durdurulmamis
+    val kilitliAyar = durdurulmamis || r?.optJSONObject("pending") != null
     val duzenle = !mesgul && r != null && veriHatasi == null && r.bool("running") != null && !kilitliAyar &&
         r.optString("reason") !in ENGEL_NEDENLERI
     val baslat = duzenle && gecerli && engel == null
-    return RobotButonlari(baslat, durdur, duzenle, if (calisiyor) null else engel)
+    return RobotButonlari(baslat, durdur, duzenle, if (durdurulmamis) null else engel)
 }
 
 /**
